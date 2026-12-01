@@ -1,0 +1,1412 @@
+[
+ {
+  "name": "frame.power.on",
+  "description": "Power on (33 01 01). ptReal item / BLE write.",
+  "hex": "3301010000000000000000000000000000000033",
+  "base64": "MwEBAAAAAAAAAAAAAAAAAAAAADM="
+ },
+ {
+  "name": "frame.power.off",
+  "description": "Power off (33 01 00). Use this, never brightness 0, to turn the lamp off.",
+  "hex": "3301000000000000000000000000000000000032",
+  "base64": "MwEAAAAAAAAAAAAAAAAAAAAAADI="
+ },
+ {
+  "name": "frame.brightness.pct100",
+  "description": "Master brightness 100 % (33 04 <pct>), percent scale, clamp 1-100.",
+  "hex": "3304640000000000000000000000000000000053",
+  "base64": "MwRkAAAAAAAAAAAAAAAAAAAAAFM="
+ },
+ {
+  "name": "frame.brightness.pct50",
+  "description": "Master brightness 50 % (33 04 <pct>), percent scale, clamp 1-100.",
+  "hex": "3304320000000000000000000000000000000005",
+  "base64": "MwQyAAAAAAAAAAAAAAAAAAAAAAU="
+ },
+ {
+  "name": "frame.brightness.pct1",
+  "description": "Master brightness 1 % (33 04 <pct>), percent scale, clamp 1-100.",
+  "hex": "3304010000000000000000000000000000000036",
+  "base64": "MwQBAAAAAAAAAAAAAAAAAAAAADY="
+ },
+ {
+  "name": "frame.brightness.raw127",
+  "description": "Scale probe only: 33 04 7f = 50 % on a 0-255 scale (dreamsync LAN adapter). On a percent lamp it is out of range. Test against frame.brightness.pct50 (\u00a710.2 L17).",
+  "hex": "33047f0000000000000000000000000000000048",
+  "base64": "MwR/AAAAAAAAAAAAAAAAAAAAAEg="
+ },
+ {
+  "name": "frame.color.red.all7",
+  "description": "Colour red on all 7 segments (33 05 15 01 R G B 00x5 mask 7f 00).",
+  "hex": "33051501ff000000000000007f000000000000a2",
+  "base64": "MwUVAf8AAAAAAAAAfwAAAAAAAKI="
+ },
+ {
+  "name": "frame.color.green.all7",
+  "description": "Colour green on all 7 segments.",
+  "hex": "3305150100ff0000000000007f000000000000a2",
+  "base64": "MwUVAQD/AAAAAAAAfwAAAAAAAKI="
+ },
+ {
+  "name": "frame.color.blue.all7",
+  "description": "Colour blue on all 7 segments.",
+  "hex": "330515010000ff00000000007f000000000000a2",
+  "base64": "MwUVAQAA/wAAAAAAfwAAAAAAAKI="
+ },
+ {
+  "name": "frame.color.rgbwhite.all7",
+  "description": "RGB-mixed white ffffff on all 7 segments (not a colour temperature).",
+  "hex": "33051501ffffff00000000007f000000000000a2",
+  "base64": "MwUVAf///wAAAAAAfwAAAAAAAKI="
+ },
+ {
+  "name": "frame.color.orange.seg0",
+  "description": "Orange ff7f00 on segment 0 only (mask 01 00).",
+  "hex": "33051501ff7f00000000000001000000000000a3",
+  "base64": "MwUVAf9/AAAAAAAAAQAAAAAAAKM="
+ },
+ {
+  "name": "frame.color.purple.seg3-6",
+  "description": "Purple 8b00ff on segments 3-6 (mask 78 00).",
+  "hex": "330515018b00ff0000000000780000000000002e",
+  "base64": "MwUVAYsA/wAAAAAAeAAAAAAAAC4="
+ },
+ {
+  "name": "frame.color.red.seg0",
+  "description": "Order test: red on segment 0 (mask 01 00).",
+  "hex": "33051501ff0000000000000001000000000000dc",
+  "base64": "MwUVAf8AAAAAAAAAAQAAAAAAANw="
+ },
+ {
+  "name": "frame.color.blue.seg6",
+  "description": "Order test: blue on segment 6 (mask 40 00).",
+  "hex": "330515010000ff0000000000400000000000009d",
+  "base64": "MwUVAQAA/wAAAAAAQAAAAAAAAJ0="
+ },
+ {
+  "name": "frame.color.red.seg7probe",
+  "description": "Segment-count probe: red on bit 7 (mask 80 00); expected to light nothing on a 7-segment lamp.",
+  "hex": "33051501ff00000000000000800000000000005d",
+  "base64": "MwUVAf8AAAAAAAAAgAAAAAAAAF0="
+ },
+ {
+  "name": "frame.color.red.all15",
+  "description": "Generic 15-segment form (mask ff 7f). Reference only: do not send to an H8076.",
+  "hex": "33051501ff00000000000000ff7f00000000005d",
+  "base64": "MwUVAf8AAAAAAAAA/38AAAAAAF0="
+ },
+ {
+  "name": "frame.white.k2200.all7",
+  "description": "White 2200 K on all 7 segments: FF FF FF, kelvin u16 BE, companion RGB ff9829, mask 7f 00.",
+  "hex": "33051501ffffff0898ff98297f0000000000007c",
+  "base64": "MwUVAf///wiY/5gpfwAAAAAAAHw="
+ },
+ {
+  "name": "frame.white.k2700.all7",
+  "description": "White 2700 K on all 7 segments: FF FF FF, kelvin u16 BE, companion RGB ffae54, mask 7f 00.",
+  "hex": "33051501ffffff0a8cffae547f00000000000021",
+  "base64": "MwUVAf///wqM/65UfwAAAAAAACE="
+ },
+ {
+  "name": "frame.white.k3000.all7",
+  "description": "White 3000 K on all 7 segments: FF FF FF, kelvin u16 BE, companion RGB ffb969, mask 7f 00.",
+  "hex": "33051501ffffff0bb8ffb9697f0000000000003e",
+  "base64": "MwUVAf///wu4/7lpfwAAAAAAAD4="
+ },
+ {
+  "name": "frame.white.k4000.all7",
+  "description": "White 4000 K on all 7 segments: FF FF FF, kelvin u16 BE, companion RGB ffd5a1, mask 7f 00.",
+  "hex": "33051501ffffff0fa0ffd5a17f00000000000086",
+  "base64": "MwUVAf///w+g/9WhfwAAAAAAAIY="
+ },
+ {
+  "name": "frame.white.k5000.all7",
+  "description": "White 5000 K on all 7 segments: FF FF FF, kelvin u16 BE, companion RGB ffe7cc, mask 7f 00.",
+  "hex": "33051501ffffff1388ffe7cc7f000000000000ed",
+  "base64": "MwUVAf///xOI/+fMfwAAAAAAAO0="
+ },
+ {
+  "name": "frame.white.k6500.all7",
+  "description": "White 6500 K on all 7 segments: FF FF FF, kelvin u16 BE, companion RGB fff9fb, mask 7f 00.",
+  "hex": "33051501ffffff1964fff9fb7f00000000000022",
+  "base64": "MwUVAf///xlk//n7fwAAAAAAACI="
+ },
+ {
+  "name": "frame.white.k2000.all7",
+  "description": "White 2000 K on all 7 segments: FF FF FF, kelvin u16 BE, companion RGB ff8d0b, mask 7f 00. Outside the default 2200-6500 K range: calibration probe only.",
+  "hex": "33051501ffffff07d0ff8d0b7f0000000000000c",
+  "base64": "MwUVAf///wfQ/40LfwAAAAAAAAw="
+ },
+ {
+  "name": "frame.white.k9000.all7",
+  "description": "White 9000 K on all 7 segments: FF FF FF, kelvin u16 BE, companion RGB d9e1ff, mask 7f 00. Outside the default 2200-6500 K range: calibration probe only.",
+  "hex": "33051501ffffff2328d9e1ff7f0000000000006e",
+  "base64": "MwUVAf///yMo2eH/fwAAAAAAAG4="
+ },
+ {
+  "name": "frame.white.k4000.seg0-2",
+  "description": "4000 K on segments 0-2 only (mask 07 00). Masked white is UNKNOWN on the H8076.",
+  "hex": "33051501ffffff0fa0ffd5a107000000000000fe",
+  "base64": "MwUVAf///w+g/9WhBwAAAAAAAP4="
+ },
+ {
+  "name": "frame.white.k4000.all15",
+  "description": "teh-hippo published 15-segment 4000 K vector (mask ff 7f). Reference only.",
+  "hex": "33051501ffffff0fa0ffd5a1ff7f000000000079",
+  "base64": "MwUVAf///w+g/9Wh/38AAAAAAHk="
+ },
+ {
+  "name": "frame.segbright.pct100.all7",
+  "description": "Segment brightness 100 % on all 7 (33 05 15 02 <pct> <mask lo> <mask hi>). Restores full level after dimming.",
+  "hex": "33051502647f000000000000000000000000003a",
+  "base64": "MwUVAmR/AAAAAAAAAAAAAAAAADo="
+ },
+ {
+  "name": "frame.segbright.pct50.seg0",
+  "description": "Segment brightness 50 % on segment 0.",
+  "hex": "3305150232010000000000000000000000000012",
+  "base64": "MwUVAjIBAAAAAAAAAAAAAAAAABI="
+ },
+ {
+  "name": "frame.segbright.pct20.seg4-6",
+  "description": "Segment brightness 20 % on segments 4-6 (mask 70 00).",
+  "hex": "3305150214700000000000000000000000000045",
+  "base64": "MwUVAhRwAAAAAAAAAAAAAAAAAEU="
+ },
+ {
+  "name": "frame.segbright.pct30.seg4-6",
+  "description": "Segment brightness 30 % on segments 4-6 (mask 70 00).",
+  "hex": "330515021e70000000000000000000000000004f",
+  "base64": "MwUVAh5wAAAAAAAAAAAAAAAAAE8="
+ },
+ {
+  "name": "frame.seglevels.ramp7",
+  "description": "All 7 segment levels at once (33 05 15 03, levels 100,90..40). UNKNOWN on H8076.",
+  "hex": "33051503645a50463c322800000000000000002e",
+  "base64": "MwUVA2RaUEY8MigAAAAAAAAAAC4="
+ },
+ {
+  "name": "frame.gradient.on",
+  "description": "Gradient (\"gradual\" zone interpolation) on: 33 a3 01.",
+  "hex": "33a3010000000000000000000000000000000091",
+  "base64": "M6MBAAAAAAAAAAAAAAAAAAAAAJE="
+ },
+ {
+  "name": "frame.gradient.off",
+  "description": "Gradient off: 33 a3 00.",
+  "hex": "33a3000000000000000000000000000000000090",
+  "base64": "M6MAAAAAAAAAAAAAAAAAAAAAAJA="
+ },
+ {
+  "name": "frame.gradient14.on.legacy",
+  "description": "Older-family gradient 33 14 01. UNLIKELY on the H8076; reference only.",
+  "hex": "3314010000000000000000000000000000000026",
+  "base64": "MxQBAAAAAAAAAAAAAAAAAAAAACY="
+ },
+ {
+  "name": "frame.scene.night_light.2",
+  "description": "Firmware scene night_light code 2: 33 05 04 <code u16 LE> 00. Plays alone, no upload.",
+  "hex": "3305040200000000000000000000000000000030",
+  "base64": "MwUEAgAAAAAAAAAAAAAAAAAAADA="
+ },
+ {
+  "name": "frame.scene.rainbow.22",
+  "description": "Firmware scene rainbow code 22: 33 05 04 <code u16 LE> 00. Plays alone, no upload.",
+  "hex": "3305041600000000000000000000000000000024",
+  "base64": "MwUEFgAAAAAAAAAAAAAAAAAAACQ="
+ },
+ {
+  "name": "frame.scene.ripple.35",
+  "description": "Firmware scene ripple code 35: 33 05 04 <code u16 LE> 00. Plays alone, no upload.",
+  "hex": "3305042300000000000000000000000000000011",
+  "base64": "MwUEIwAAAAAAAAAAAAAAAAAAABE="
+ },
+ {
+  "name": "frame.scene.stacking.36",
+  "description": "Firmware scene stacking code 36: 33 05 04 <code u16 LE> 00. Plays alone, no upload.",
+  "hex": "3305042400000000000000000000000000000016",
+  "base64": "MwUEJAAAAAAAAAAAAAAAAAAAABY="
+ },
+ {
+  "name": "frame.scene.bouncing_ball.38",
+  "description": "Firmware scene bouncing_ball code 38: 33 05 04 <code u16 LE> 00. Plays alone, no upload.",
+  "hex": "3305042600000000000000000000000000000014",
+  "base64": "MwUEJgAAAAAAAAAAAAAAAAAAABQ="
+ },
+ {
+  "name": "frame.scene.bubble.40",
+  "description": "Firmware scene bubble code 40: 33 05 04 <code u16 LE> 00. Plays alone, no upload.",
+  "hex": "330504280000000000000000000000000000001a",
+  "base64": "MwUEKAAAAAAAAAAAAAAAAAAAABo="
+ },
+ {
+  "name": "frame.scene.fireworks.41",
+  "description": "Firmware scene fireworks code 41: 33 05 04 <code u16 LE> 00. Plays alone, no upload.",
+  "hex": "330504290000000000000000000000000000001b",
+  "base64": "MwUEKQAAAAAAAAAAAAAAAAAAABs="
+ },
+ {
+  "name": "frame.scene.meteor.50",
+  "description": "Firmware scene meteor code 50: 33 05 04 <code u16 LE> 00. Plays alone, no upload.",
+  "hex": "3305043200000000000000000000000000000000",
+  "base64": "MwUEMgAAAAAAAAAAAAAAAAAAAAA="
+ },
+ {
+  "name": "frame.scene.white_light.99",
+  "description": "Firmware scene white_light code 99: 33 05 04 <code u16 LE> 00. Plays alone, no upload.",
+  "hex": "3305046300000000000000000000000000000051",
+  "base64": "MwUEYwAAAAAAAAAAAAAAAAAAAFE="
+ },
+ {
+  "name": "frame.scene.layered.402",
+  "description": "Play selector for an uploaded layered (A3 type 02) custom effect: scene 402.",
+  "hex": "33050492010000000000000000000000000000a1",
+  "base64": "MwUEkgEAAAAAAAAAAAAAAAAAAKE="
+ },
+ {
+  "name": "frame.scene.leisure.34",
+  "description": "Legacy code 34 \"Leisure\" (absent from the current H6076 library). UNKNOWN.",
+  "hex": "3305042200000000000000000000000000000010",
+  "base64": "MwUEIgAAAAAAAAAAAAAAAAAAABA="
+ },
+ {
+  "name": "frame.scene.lasswellt.10191",
+  "description": "lasswellt ptReal example: scene code 10191 (0x27cf), u16 LE.",
+  "hex": "330504cf270000000000000000000000000000da",
+  "base64": "MwUEzycAAAAAAAAAAAAAAAAAANo="
+ },
+ {
+  "name": "frame.diy.flat.24",
+  "description": "DIY activate code 24 (after an A3 type 04 flat/combo DIY upload).",
+  "hex": "33050a1800000000000000000000000000000024",
+  "base64": "MwUKGAAAAAAAAAAAAAAAAAAAACQ="
+ },
+ {
+  "name": "frame.diy.painted.800",
+  "description": "DIY activate code 800 (after an A3 type 03 painted upload). UNKNOWN on H8076.",
+  "hex": "33050a200300000000000000000000000000001f",
+  "base64": "MwUKIAMAAAAAAAAAAAAAAAAAAB8="
+ },
+ {
+  "name": "frame.diy.drawing.800.h6022",
+  "description": "damient H6022 drawing play frame 33 05 0a 20 03 5a 00. Reference only.",
+  "hex": "33050a20035a0000000000000000000000000045",
+  "base64": "MwUKIANaAAAAAAAAAAAAAAAAAEU="
+ },
+ {
+  "name": "frame.music.energic.auto.s99",
+  "description": "Music energic (cloud id 1, selector byte 00, medium confidence byte), auto colour, sensitivity 99.",
+  "hex": "33050f006300000000000000000000000000005a",
+  "base64": "MwUPAGMAAAAAAAAAAAAAAAAAAFo="
+ },
+ {
+  "name": "frame.music.energic.red.s99",
+  "description": "Music energic, fixed red, sensitivity 99. Energic fixed colour needs firmware >= 1.02.00.",
+  "hex": "33050f006301ff000000000000000000000000a4",
+  "base64": "MwUPAGMB/wAAAAAAAAAAAAAAAKQ="
+ },
+ {
+  "name": "frame.music.rhythm_dynamic.auto.s99",
+  "description": "Music rhythm (cloud id 2) Dynamic, auto colour, sensitivity 99: 33 05 0f 04 63 01 00.",
+  "hex": "33050f046301000000000000000000000000005f",
+  "base64": "MwUPBGMBAAAAAAAAAAAAAAAAAF8="
+ },
+ {
+  "name": "frame.music.rhythm_calm.auto.s99",
+  "description": "Music rhythm Calm, auto colour, sensitivity 99.",
+  "hex": "33050f046300000000000000000000000000005e",
+  "base64": "MwUPBGMAAAAAAAAAAAAAAAAAAF4="
+ },
+ {
+  "name": "frame.music.rhythm_dynamic.red.s99",
+  "description": "Music rhythm Dynamic, fixed red, sensitivity 99.",
+  "hex": "33050f04630101ff0000000000000000000000a1",
+  "base64": "MwUPBGMBAf8AAAAAAAAAAAAAAKE="
+ },
+ {
+  "name": "frame.music.bounce.auto.s99",
+  "description": "Music bounce (cloud id 3, selector byte 08, medium confidence byte), auto colour, sensitivity 99.",
+  "hex": "33050f0863000000000000000000000000000052",
+  "base64": "MwUPCGMAAAAAAAAAAAAAAAAAAFI="
+ },
+ {
+  "name": "frame.music.bounce.red.s99",
+  "description": "Music bounce, fixed red, sensitivity 99.",
+  "hex": "33050f086301ff000000000000000000000000ac",
+  "base64": "MwUPCGMB/wAAAAAAAAAAAAAAAKw="
+ },
+ {
+  "name": "frame.music.hopping.auto.s99",
+  "description": "Music hopping (cloud id 4, selector byte 02, medium confidence byte), auto colour, sensitivity 99.",
+  "hex": "33050f0263000000000000000000000000000058",
+  "base64": "MwUPAmMAAAAAAAAAAAAAAAAAAFg="
+ },
+ {
+  "name": "frame.music.hopping.red.s99",
+  "description": "Music hopping, fixed red, sensitivity 99.",
+  "hex": "33050f026301ff000000000000000000000000a6",
+  "base64": "MwUPAmMB/wAAAAAAAAAAAAAAAKY="
+ },
+ {
+  "name": "frame.music.strike.auto.s99",
+  "description": "Music strike (cloud id 5, selector byte 06, LOW confidence byte), auto colour, sensitivity 99.",
+  "hex": "33050f066300000000000000000000000000005c",
+  "base64": "MwUPBmMAAAAAAAAAAAAAAAAAAFw="
+ },
+ {
+  "name": "frame.music.strike.red.s99",
+  "description": "Music strike, fixed red, sensitivity 99.",
+  "hex": "33050f066301ff000000000000000000000000a2",
+  "base64": "MwUPBmMB/wAAAAAAAAAAAAAAAKI="
+ },
+ {
+  "name": "frame.music.vibrate.auto.s99",
+  "description": "Music vibrate (cloud id 6, selector byte 07, LOW confidence byte), auto colour, sensitivity 99.",
+  "hex": "33050f076300000000000000000000000000005d",
+  "base64": "MwUPB2MAAAAAAAAAAAAAAAAAAF0="
+ },
+ {
+  "name": "frame.music.vibrate.red.s99",
+  "description": "Music vibrate, fixed red, sensitivity 99.",
+  "hex": "33050f076301ff000000000000000000000000a3",
+  "base64": "MwUPB2MB/wAAAAAAAAAAAAAAAKM="
+ },
+ {
+  "name": "frame.music.bounce.auto.s50",
+  "description": "Music Bounce, auto colour, sensitivity 50.",
+  "hex": "33050f0832000000000000000000000000000003",
+  "base64": "MwUPCDIAAAAAAAAAAAAAAAAAAAM="
+ },
+ {
+  "name": "frame.music.hopping.ff8c00.s75",
+  "description": "Music Hopping, fixed ff8c00, sensitivity 75.",
+  "hex": "33050f024b01ff8c000000000000000000000002",
+  "base64": "MwUPAksB/4wAAAAAAAAAAAAAAAI="
+ },
+ {
+  "name": "frame.music.torch.selector.s99",
+  "description": "Companion music mode torch selector (byte 50); needs the A3 type 41 palette upload first and firmware >= 1.02.00. UNKNOWN on H8076.",
+  "hex": "33050f506300000000000000000000000000000a",
+  "base64": "MwUPUGMAAAAAAAAAAAAAAAAAAAo="
+ },
+ {
+  "name": "frame.music.separation.selector.s99",
+  "description": "Companion music mode separation selector (byte 32); needs the A3 type 41 palette upload first and firmware >= 1.02.00. UNKNOWN on H8076.",
+  "hex": "33050f3263000000000000000000000000000068",
+  "base64": "MwUPMmMAAAAAAAAAAAAAAAAAAGg="
+ },
+ {
+  "name": "frame.music.skittles.selector.s99",
+  "description": "Companion music mode skittles selector (byte 4d); needs the A3 type 41 palette upload first and firmware >= 1.02.00. UNKNOWN on H8076.",
+  "hex": "33050f4d63000000000000000000000000000017",
+  "base64": "MwUPTWMAAAAAAAAAAAAAAAAAABc="
+ },
+ {
+  "name": "frame.music.candy_crush.selector.s99",
+  "description": "Companion music mode candy_crush selector (byte 4e); needs the A3 type 41 palette upload first and firmware >= 1.02.00. UNKNOWN on H8076.",
+  "hex": "33050f4e63000000000000000000000000000014",
+  "base64": "MwUPTmMAAAAAAAAAAAAAAAAAABQ="
+ },
+ {
+  "name": "frame.music.fusion.selector.s99",
+  "description": "Companion music mode fusion selector (byte 4f); needs the A3 type 41 palette upload first and firmware >= 1.02.00. UNKNOWN on H8076.",
+  "hex": "33050f4f63000000000000000000000000000015",
+  "base64": "MwUPT2MAAAAAAAAAAAAAAAAAABU="
+ },
+ {
+  "name": "frame.music.shiny.selector.s99",
+  "description": "Companion music mode shiny selector (byte 51); needs the A3 type 41 palette upload first and firmware >= 1.02.00. UNKNOWN on H8076.",
+  "hex": "33050f516300000000000000000000000000000b",
+  "base64": "MwUPUWMAAAAAAAAAAAAAAAAAAAs="
+ },
+ {
+  "name": "frame.musicv3.effect4.s99.blue",
+  "description": "Fallback probe only: 33 05 13 grammar (damient H6022 golden, effect 4, sens 99, blue).",
+  "hex": "330513046300010000ff000000000000000000bc",
+  "base64": "MwUTBGMAAQAA/wAAAAAAAAAAALw="
+ },
+ {
+  "name": "frame.musicv3.effect0.s99.auto",
+  "description": "Fallback probe only: 33 05 13 effect 0, sens 99, soft 1, firmware colours.",
+  "hex": "3305130063010000000000000000000000000047",
+  "base64": "MwUTAGMBAAAAAAAAAAAAAAAAAEc="
+ },
+ {
+  "name": "frame.read.power",
+  "description": "BLE read aa 01 (reply arrives on notify 2b10; nothing comes back over LAN).",
+  "hex": "aa010000000000000000000000000000000000ab",
+  "base64": "qgEAAAAAAAAAAAAAAAAAAAAAAKs="
+ },
+ {
+  "name": "frame.read.brightness",
+  "description": "BLE read aa 04 (reply arrives on notify 2b10; nothing comes back over LAN).",
+  "hex": "aa040000000000000000000000000000000000ae",
+  "base64": "qgQAAAAAAAAAAAAAAAAAAAAAAK4="
+ },
+ {
+  "name": "frame.read.mode",
+  "description": "BLE read aa 05 00 (reply arrives on notify 2b10; nothing comes back over LAN).",
+  "hex": "aa050000000000000000000000000000000000af",
+  "base64": "qgUAAAAAAAAAAAAAAAAAAAAAAK8="
+ },
+ {
+  "name": "frame.read.mode_sel1",
+  "description": "BLE read aa 05 01 (reply arrives on notify 2b10; nothing comes back over LAN).",
+  "hex": "aa050100000000000000000000000000000000ae",
+  "base64": "qgUBAAAAAAAAAAAAAAAAAAAAAK4="
+ },
+ {
+  "name": "frame.read.firmware",
+  "description": "BLE read aa 06 (reply arrives on notify 2b10; nothing comes back over LAN).",
+  "hex": "aa060000000000000000000000000000000000ac",
+  "base64": "qgYAAAAAAAAAAAAAAAAAAAAAAKw="
+ },
+ {
+  "name": "frame.read.hardware",
+  "description": "BLE read aa 07 03 (reply arrives on notify 2b10; nothing comes back over LAN).",
+  "hex": "aa070300000000000000000000000000000000ae",
+  "base64": "qgcDAAAAAAAAAAAAAAAAAAAAAK4="
+ },
+ {
+  "name": "frame.read.gradual",
+  "description": "BLE read aa a3 (reply arrives on notify 2b10; nothing comes back over LAN).",
+  "hex": "aaa3000000000000000000000000000000000009",
+  "base64": "qqMAAAAAAAAAAAAAAAAAAAAAAAk="
+ },
+ {
+  "name": "frame.read.segments_page1",
+  "description": "BLE read aa a5 01 (reply arrives on notify 2b10; nothing comes back over LAN).",
+  "hex": "aaa501000000000000000000000000000000000e",
+  "base64": "qqUBAAAAAAAAAAAAAAAAAAAAAA4="
+ },
+ {
+  "name": "frame.read.segments_page2",
+  "description": "BLE read aa a5 02 (reply arrives on notify 2b10; nothing comes back over LAN).",
+  "hex": "aaa502000000000000000000000000000000000d",
+  "base64": "qqUCAAAAAAAAAAAAAAAAAAAAAA0="
+ },
+ {
+  "name": "frame.read.segment_count",
+  "description": "BLE read aa 0f (reply arrives on notify 2b10; nothing comes back over LAN).",
+  "hex": "aa0f0000000000000000000000000000000000a5",
+  "base64": "qg8AAAAAAAAAAAAAAAAAAAAAAKU="
+ },
+ {
+  "name": "frame.read.ic_count",
+  "description": "BLE read aa 40 (reply arrives on notify 2b10; nothing comes back over LAN).",
+  "hex": "aa400000000000000000000000000000000000ea",
+  "base64": "qkAAAAAAAAAAAAAAAAAAAAAAAOo="
+ },
+ {
+  "name": "frame.read.wifi_mac",
+  "description": "BLE read aa 14 (reply arrives on notify 2b10; nothing comes back over LAN).",
+  "hex": "aa140000000000000000000000000000000000be",
+  "base64": "qhQAAAAAAAAAAAAAAAAAAAAAAL4="
+ },
+ {
+  "name": "frame.read.sleep",
+  "description": "BLE read aa 11 (reply arrives on notify 2b10; nothing comes back over LAN).",
+  "hex": "aa110000000000000000000000000000000000bb",
+  "base64": "qhEAAAAAAAAAAAAAAAAAAAAAALs="
+ },
+ {
+  "name": "frame.read.wake",
+  "description": "BLE read aa 12 (reply arrives on notify 2b10; nothing comes back over LAN).",
+  "hex": "aa120000000000000000000000000000000000b8",
+  "base64": "qhIAAAAAAAAAAAAAAAAAAAAAALg="
+ },
+ {
+  "name": "frame.read.timers_all",
+  "description": "BLE read aa 23 ff (reply arrives on notify 2b10; nothing comes back over LAN).",
+  "hex": "aa23ff0000000000000000000000000000000076",
+  "base64": "qiP/AAAAAAAAAAAAAAAAAAAAAHY="
+ },
+ {
+  "name": "frame.read.hard_version",
+  "description": "BLE read aa 20 (reply arrives on notify 2b10; nothing comes back over LAN).",
+  "hex": "aa2000000000000000000000000000000000008a",
+  "base64": "qiAAAAAAAAAAAAAAAAAAAAAAAIo="
+ },
+ {
+  "name": "frame.read.soft_version",
+  "description": "BLE read aa 21 (reply arrives on notify 2b10; nothing comes back over LAN).",
+  "hex": "aa2100000000000000000000000000000000008b",
+  "base64": "qiEAAAAAAAAAAAAAAAAAAAAAAIs="
+ },
+ {
+  "name": "frame.read.pact",
+  "description": "BLE read aa ef (reply arrives on notify 2b10; nothing comes back over LAN).",
+  "hex": "aaef000000000000000000000000000000000045",
+  "base64": "qu8AAAAAAAAAAAAAAAAAAAAAAEU="
+ },
+ {
+  "name": "frame.reply.segpage1.capture",
+  "description": "Captured aa a5 page 1 reply of a 7-segment device: 4 x [level R G B].",
+  "hex": "aaa50114ffd66427ffd66427ffd66414ffd6640e",
+  "base64": "qqUBFP/WZCf/1mQn/9ZkFP/WZA4="
+ },
+ {
+  "name": "frame.reply.segpage2.capture",
+  "description": "Captured aa a5 page 2 reply: segments 4-6 + one empty slot.",
+  "hex": "aaa50214ffd66414ffd66427ffd6640000000067",
+  "base64": "qqUCFP/WZBT/1mQn/9ZkAAAAAGc="
+ },
+ {
+  "name": "frame.reply.static.gradual_on",
+  "description": "H6076 static-mode reply aa 05 15 <gradual=01> <K hi K lo = 00 00> after a kelvin write (kelvin not echoed).",
+  "hex": "aa051501000000000000000000000000000000bb",
+  "base64": "qgUVAQAAAAAAAAAAAAAAAAAAALs="
+ },
+ {
+  "name": "frame.reply.scene.rainbow",
+  "description": "Mode reply layout for scene 22: aa 05 04 <code u16 LE>.",
+  "hex": "aa050416000000000000000000000000000000bd",
+  "base64": "qgUEFgAAAAAAAAAAAAAAAAAAAL0="
+ },
+ {
+  "name": "frame.reply.power.on.h6008",
+  "description": "Captured power reply aa 01 01 (on).",
+  "hex": "aa010100000000000000000000000000000000aa",
+  "base64": "qgEBAAAAAAAAAAAAAAAAAAAAAKo="
+ },
+ {
+  "name": "frame.reply.firmware.h6008",
+  "description": "Captured firmware reply aa 06 \"1.01.25\".",
+  "hex": "aa06312e30312e3235000000000000000000009b",
+  "base64": "qgYxLjAxLjI1AAAAAAAAAAAAAJs="
+ },
+ {
+  "name": "frame.ack.power.off",
+  "description": "BLE ack of 33 01 xx: 33 01 <status 00 = accepted, not proof of effect>.",
+  "hex": "3301000000000000000000000000000000000032",
+  "base64": "MwEAAAAAAAAAAAAAAAAAAAAAADI="
+ },
+ {
+  "name": "frame.provision.wifi_on",
+  "description": "BLE Wi-Fi provisioning start: 33 17 01 (then wait 3 s, A1 11 transfer, 33 17 00).",
+  "hex": "3317010000000000000000000000000000000025",
+  "base64": "MxcBAAAAAAAAAAAAAAAAAAAAACU="
+ },
+ {
+  "name": "frame.provision.wifi_off",
+  "description": "BLE Wi-Fi provisioning end: 33 17 00.",
+  "hex": "3317000000000000000000000000000000000024",
+  "base64": "MxcAAAAAAAAAAAAAAAAAAAAAACQ="
+ },
+ {
+  "name": "frame.read.api_type",
+  "description": "BLE read aa ab: provisioning API type (1 = http://app.govee.com, 2 = https://device.govee.com) and hidden-network flag. BLE only.",
+  "hex": "aaab000000000000000000000000000000000001",
+  "base64": "qqsAAAAAAAAAAAAAAAAAAAAAAAE="
+ },
+ {
+  "name": "frame.provision.a1_example.start",
+  "description": "BLE Wi-Fi credentials transfer (A1 11), start frame, for SSID \"Test\", password \"abc\", UTC+2 (damient worked example). BLE only, 300 ms between frames, after 33 17 01 and a 3 s wait; then 33 17 00. Status reply a1 11 <00 = accepted>.",
+  "hex": "a1110001000000000000000000000000000000b1",
+  "base64": "oREAAQAAAAAAAAAAAAAAAAAAALE="
+ },
+ {
+  "name": "frame.provision.a1_example.data1",
+  "description": "BLE Wi-Fi credentials transfer (A1 11), data1 frame, for SSID \"Test\", password \"abc\", UTC+2 (damient worked example). BLE only, 300 ms between frames, after 33 17 01 and a 3 s wait; then 33 17 00. Status reply a1 11 <00 = accepted>.",
+  "hex": "a1110104546573740361626300020000000000e2",
+  "base64": "oREBBFRlc3QDYWJjAAIAAAAAAOI="
+ },
+ {
+  "name": "frame.provision.a1_example.end",
+  "description": "BLE Wi-Fi credentials transfer (A1 11), end frame, for SSID \"Test\", password \"abc\", UTC+2 (damient worked example). BLE only, 300 ms between frames, after 33 17 01 and a 3 s wait; then 33 17 00. Status reply a1 11 <00 = accepted>.",
+  "hex": "a111ff000000000000000000000000000000004f",
+  "base64": "oRH/AAAAAAAAAAAAAAAAAAAAAE8="
+ },
+ {
+  "name": "a3.scene.study_2461.1of3",
+  "description": "Library scene Study (2461, 28-byte parameter, sceneType 2). Frame 1 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a300010202011a000000010001ffff01003232b8",
+  "base64": "owABAgIBGgAAAAEAAf//AQAyMrg="
+ },
+ {
+  "name": "a3.scene.study_2461.2of3",
+  "description": "Library scene Study (2461, 28-byte parameter, sceneType 2). Frame 2 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3ff02003201ffba1a0000000000000000000032",
+  "base64": "o/8CADIB/7oaAAAAAAAAAAAAADI="
+ },
+ {
+  "name": "a3.scene.study_2461.3of3",
+  "description": "Library scene Study (2461, 28-byte parameter, sceneType 2). Frame 3 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "3305049d090000000000000000000000000000a6",
+  "base64": "MwUEnQkAAAAAAAAAAAAAAAAAAKY="
+ },
+ {
+  "name": "a3.scene.forest_2156.1of7",
+  "description": "Library scene Forest (2156, 88-byte parameter, sceneType 2). Frame 1 of 7; send all 7 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a300010602031a000000010001ff0000801414c0",
+  "base64": "owABBgIDGgAAAAEAAf8AAIAUFMA="
+ },
+ {
+  "name": "a3.scene.forest_2156.2of7",
+  "description": "Library scene Forest (2156, 88-byte parameter, sceneType 2). Frame 2 of 7; send all 7 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3010080140100ff00000080000080001d0000d5",
+  "base64": "owEAgBQBAP8AAACAAACAAB0AANU="
+ },
+ {
+  "name": "a3.scene.forest_2156.3of7",
+  "description": "Library scene Forest (2156, 88-byte parameter, sceneType 2). Frame 3 of 7; send all 7 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a30200010201ff000080141400db6402ffff0061",
+  "base64": "owIAAQIB/wAAgBQUANtkAv//AGE="
+ },
+ {
+  "name": "a3.scene.forest_2156.4of7",
+  "description": "Library scene Forest (2156, 88-byte parameter, sceneType 2). Frame 4 of 7; send all 7 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a30300ff00000080000080001d00000001020140",
+  "base64": "owMA/wAAAIAAAIAAHQAAAAECAUA="
+ },
+ {
+  "name": "a3.scene.forest_2156.5of7",
+  "description": "Library scene Forest (2156, 88-byte parameter, sceneType 2). Frame 5 of 7; send all 7 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a304ff000280141400db640200ff00ffff000098",
+  "base64": "owT/AAKAFBQA22QCAP8A//8AAJg="
+ },
+ {
+  "name": "a3.scene.forest_2156.6of7",
+  "description": "Library scene Forest (2156, 88-byte parameter, sceneType 2). Frame 6 of 7; send all 7 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3ff00800000800000000000000000000000005c",
+  "base64": "o/8AgAAAgAAAAAAAAAAAAAAAAFw="
+ },
+ {
+  "name": "a3.scene.forest_2156.7of7",
+  "description": "Library scene Forest (2156, 88-byte parameter, sceneType 2). Frame 7 of 7; send all 7 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "3305046c08000000000000000000000000000056",
+  "base64": "MwUEbAgAAAAAAAAAAAAAAAAAAFY="
+ },
+ {
+  "name": "a3.scene.movie_2143.1of6",
+  "description": "Library scene Movie (2143, 67-byte parameter, sceneType 2). Frame 1 of 6; send all 6 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3000105020220000000010001ffff0080141407",
+  "base64": "owABBQICIAAAAAEAAf//AIAUFAc="
+ },
+ {
+  "name": "a3.scene.movie_2143.2of6",
+  "description": "Library scene Movie (2143, 67-byte parameter, sceneType 2). Frame 2 of 6; send all 6 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a30100e114030000ff0692fe8b00ff0000800035",
+  "base64": "owEA4RQDAAD/BpL+iwD/AACAADU="
+ },
+ {
+  "name": "a3.scene.movie_2143.3of6",
+  "description": "Library scene Movie (2143, 67-byte parameter, sceneType 2). Frame 3 of 6; send all 6 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3020080002000020a0100012424008014140089",
+  "base64": "owIAgAAgAAIKAQABJCQAgBQUAIk="
+ },
+ {
+  "name": "a3.scene.movie_2143.4of6",
+  "description": "Library scene Movie (2143, 67-byte parameter, sceneType 2). Frame 4 of 6; send all 6 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a303801403ff06feff7f00ffff001000f8000058",
+  "base64": "owOAFAP/Bv7/fwD//wAQAPgAAFg="
+ },
+ {
+  "name": "a3.scene.movie_2143.5of6",
+  "description": "Library scene Movie (2143, 67-byte parameter, sceneType 2). Frame 5 of 6; send all 6 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3ff8000000000000000000000000000000000dc",
+  "base64": "o/+AAAAAAAAAAAAAAAAAAAAAANw="
+ },
+ {
+  "name": "a3.scene.movie_2143.6of6",
+  "description": "Library scene Movie (2143, 67-byte parameter, sceneType 2). Frame 6 of 6; send all 6 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "3305045f08000000000000000000000000000065",
+  "base64": "MwUEXwgAAAAAAAAAAAAAAAAAAGU="
+ },
+ {
+  "name": "a3.scene.wez_forest_212.1of8",
+  "description": "wez reference scene FOREST (code 212, 103-byte parameter; another model). Frame 1 of 8; send all 8 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a30001070203260001000a0201ff1901b40a0ad9",
+  "base64": "owABBwIDJgABAAoCAf8ZAbQKCtk="
+ },
+ {
+  "name": "a3.scene.wez_forest_212.2of8",
+  "description": "wez reference scene FOREST (code 212, 103-byte parameter; another model). Frame 2 of 8; send all 8 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a30102c81405ffff0000ffffffffff00ffff9412",
+  "base64": "owECyBQF//8AAP//////AP//lBI="
+ },
+ {
+  "name": "a3.scene.wez_forest_212.3of8",
+  "description": "wez reference scene FOREST (code 212, 103-byte parameter; another model). Frame 3 of 8; send all 8 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a302ff00140196000000002300020f050201ff0a",
+  "base64": "owL/ABQBlgAAAAAjAAIPBQIB/wo="
+ },
+ {
+  "name": "a3.scene.wez_forest_212.4of8",
+  "description": "wez reference scene FOREST (code 212, 103-byte parameter; another model). Frame 4 of 8; send all 8 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3031401fb000001fa0a0404ff00b4ff0047ffb3",
+  "base64": "owMUAfsAAAH6CgQE/wC0/wBH/7M="
+ },
+ {
+  "name": "a3.scene.wez_forest_212.5of8",
+  "description": "wez reference scene FOREST (code 212, 103-byte parameter; another model). Frame 5 of 8; send all 8 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a304ffe3ff00000000000000001a00000001025d",
+  "base64": "owT/4/8AAAAAAAAAABoAAAABAl0="
+ },
+ {
+  "name": "a3.scene.wez_forest_212.6of8",
+  "description": "wez reference scene FOREST (code 212, 103-byte parameter; another model). Frame 6 of 8; send all 8 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a30501ff0501c8141402ee140100ff0000000092",
+  "base64": "owUB/wUByBQUAu4UAQD/AAAAAJI="
+ },
+ {
+  "name": "a3.scene.wez_forest_212.7of8",
+  "description": "wez reference scene FOREST (code 212, 103-byte parameter; another model). Frame 7 of 8; send all 8 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3ff00000000000000000000000000000000005c",
+  "base64": "o/8AAAAAAAAAAAAAAAAAAAAAAFw="
+ },
+ {
+  "name": "a3.scene.wez_forest_212.8of8",
+  "description": "wez reference scene FOREST (code 212, 103-byte parameter; another model). Frame 8 of 8; send all 8 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "330504d4000000000000000000000000000000e6",
+  "base64": "MwUE1AAAAAAAAAAAAAAAAAAAAOY="
+ },
+ {
+  "name": "a3.custom.study_ff4000_402.1of3",
+  "description": "Custom layered effect: Study recoloured to ff4000, played as scene 402. Frame 1 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a300010202011a000000010001ffff01003232b8",
+  "base64": "owABAgIBGgAAAAEAAf//AQAyMrg="
+ },
+ {
+  "name": "a3.custom.study_ff4000_402.2of3",
+  "description": "Custom layered effect: Study recoloured to ff4000, played as scene 402. Frame 2 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3ff02003201ff400000000000000000000000d2",
+  "base64": "o/8CADIB/0AAAAAAAAAAAAAAANI="
+ },
+ {
+  "name": "a3.custom.study_ff4000_402.3of3",
+  "description": "Custom layered effect: Study recoloured to ff4000, played as scene 402. Frame 3 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "33050492010000000000000000000000000000a1",
+  "base64": "MwUEkgEAAAAAAAAAAAAAAAAAAKE="
+ },
+ {
+  "name": "a3.diy.breathe.1of3",
+  "description": "Local flat DIY: breathe (family 05, variant 01, speed 50, palette red/green/blue), A3 type 04, then 33 05 0a 18 00. Frame 1 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a30001020405013209ff000000ff000000ff0064",
+  "base64": "owABAgQFATIJ/wAAAP8AAAD/AGQ="
+ },
+ {
+  "name": "a3.diy.breathe.2of3",
+  "description": "Local flat DIY: breathe (family 05, variant 01, speed 50, palette red/green/blue), A3 type 04, then 33 05 0a 18 00. Frame 2 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3ff00000000000000000000000000000000005c",
+  "base64": "o/8AAAAAAAAAAAAAAAAAAAAAAFw="
+ },
+ {
+  "name": "a3.diy.breathe.3of3",
+  "description": "Local flat DIY: breathe (family 05, variant 01, speed 50, palette red/green/blue), A3 type 04, then 33 05 0a 18 00. Frame 3 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "33050a1800000000000000000000000000000024",
+  "base64": "MwUKGAAAAAAAAAAAAAAAAAAAACQ="
+ },
+ {
+  "name": "a3.diy.fade.1of3",
+  "description": "Local flat DIY: fade (family 00, variant 01, speed 30, ff5000 / 0050ff). Frame 1 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a30001020400011e06ff50000050ff00000000bd",
+  "base64": "owABAgQAAR4G/1AAAFD/AAAAAL0="
+ },
+ {
+  "name": "a3.diy.fade.2of3",
+  "description": "Local flat DIY: fade (family 00, variant 01, speed 30, ff5000 / 0050ff). Frame 2 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3ff00000000000000000000000000000000005c",
+  "base64": "o/8AAAAAAAAAAAAAAAAAAAAAAFw="
+ },
+ {
+  "name": "a3.diy.fade.3of3",
+  "description": "Local flat DIY: fade (family 00, variant 01, speed 30, ff5000 / 0050ff). Frame 3 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "33050a1800000000000000000000000000000024",
+  "base64": "MwUKGAAAAAAAAAAAAAAAAAAAACQ="
+ },
+ {
+  "name": "a3.music.torch.1of3",
+  "description": "Companion music mode Torch: A3 type 41 palette upload then selector 33 05 0f 50 63. UNKNOWN on H8076 (needs firmware >= 1.02.00). Frame 1 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3000102415007ff0000ff7f00ffff0000ff0036",
+  "base64": "owABAkFQB/8AAP9/AP//AAD/ADY="
+ },
+ {
+  "name": "a3.music.torch.2of3",
+  "description": "Companion music mode Torch: A3 type 41 palette upload then selector 33 05 0f 50 63. UNKNOWN on H8076 (needs firmware >= 1.02.00). Frame 2 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3ff0000ff00ffff8b00ff0000000000000000d7",
+  "base64": "o/8AAP8A//+LAP8AAAAAAAAAANc="
+ },
+ {
+  "name": "a3.music.torch.3of3",
+  "description": "Companion music mode Torch: A3 type 41 palette upload then selector 33 05 0f 50 63. UNKNOWN on H8076 (needs firmware >= 1.02.00). Frame 3 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "33050f506300000000000000000000000000000a",
+  "base64": "MwUPUGMAAAAAAAAAAAAAAAAAAAo="
+ },
+ {
+  "name": "a3.music.separation.1of3",
+  "description": "Companion music mode Separation (tail 02 00 61). UNKNOWN on H8076. Frame 1 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3000102413207ff0000ff7f00ffff0000ff0054",
+  "base64": "owABAkEyB/8AAP9/AP//AAD/AFQ="
+ },
+ {
+  "name": "a3.music.separation.2of3",
+  "description": "Companion music mode Separation (tail 02 00 61). UNKNOWN on H8076. Frame 2 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3ff0000ff00ffff8b00ff0200610000000000b4",
+  "base64": "o/8AAP8A//+LAP8CAGEAAAAAALQ="
+ },
+ {
+  "name": "a3.music.separation.3of3",
+  "description": "Companion music mode Separation (tail 02 00 61). UNKNOWN on H8076. Frame 3 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "33050f3263000000000000000000000000000068",
+  "base64": "MwUPMmMAAAAAAAAAAAAAAAAAAGg="
+ },
+ {
+  "name": "a3.edge.param14.1of2",
+  "description": "Edge case: a 14-byte parameter fits the header; terminated form adds an empty FF frame (N = 2). Frame 1 of 2; send all 2 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3000102020102030405060708090a0b0c0d0ead",
+  "base64": "owABAgIBAgMEBQYHCAkKCwwNDq0="
+ },
+ {
+  "name": "a3.edge.param14.2of2",
+  "description": "Edge case: a 14-byte parameter fits the header; terminated form adds an empty FF frame (N = 2). Frame 2 of 2; send all 2 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3ff00000000000000000000000000000000005c",
+  "base64": "o/8AAAAAAAAAAAAAAAAAAAAAAFw="
+ },
+ {
+  "name": "seq.rainbow7.1of7",
+  "description": "App-made static rainbow: one colour frame per segment (seg i gets colour i). Frame 1 of 7; send all 7 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "33051501ff0000000000000001000000000000dc",
+  "base64": "MwUVAf8AAAAAAAAAAQAAAAAAANw="
+ },
+ {
+  "name": "seq.rainbow7.2of7",
+  "description": "App-made static rainbow: one colour frame per segment (seg i gets colour i). Frame 2 of 7; send all 7 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "33051501ff7f00000000000002000000000000a0",
+  "base64": "MwUVAf9/AAAAAAAAAgAAAAAAAKA="
+ },
+ {
+  "name": "seq.rainbow7.3of7",
+  "description": "App-made static rainbow: one colour frame per segment (seg i gets colour i). Frame 3 of 7; send all 7 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "33051501ffff0000000000000400000000000026",
+  "base64": "MwUVAf//AAAAAAAABAAAAAAAACY="
+ },
+ {
+  "name": "seq.rainbow7.4of7",
+  "description": "App-made static rainbow: one colour frame per segment (seg i gets colour i). Frame 4 of 7; send all 7 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "3305150100ff00000000000008000000000000d5",
+  "base64": "MwUVAQD/AAAAAAAACAAAAAAAANU="
+ },
+ {
+  "name": "seq.rainbow7.5of7",
+  "description": "App-made static rainbow: one colour frame per segment (seg i gets colour i). Frame 5 of 7; send all 7 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "330515010000ff000000000010000000000000cd",
+  "base64": "MwUVAQAA/wAAAAAAEAAAAAAAAM0="
+ },
+ {
+  "name": "seq.rainbow7.6of7",
+  "description": "App-made static rainbow: one colour frame per segment (seg i gets colour i). Frame 6 of 7; send all 7 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "330515014b0082000000000020000000000000cb",
+  "base64": "MwUVAUsAggAAAAAAIAAAAAAAAMs="
+ },
+ {
+  "name": "seq.rainbow7.7of7",
+  "description": "App-made static rainbow: one colour frame per segment (seg i gets colour i). Frame 7 of 7; send all 7 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "330515018b00ff00000000004000000000000016",
+  "base64": "MwUVAYsA/wAAAAAAQAAAAAAAABY="
+ },
+ {
+  "name": "seq.sunset_hard.1of8",
+  "description": "App-made static sunset: gradient off first, then 7 masked colour frames. Frame 1 of 8; send all 8 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "33a3000000000000000000000000000000000090",
+  "base64": "M6MAAAAAAAAAAAAAAAAAAAAAAJA="
+ },
+ {
+  "name": "seq.sunset_hard.2of8",
+  "description": "App-made static sunset: gradient off first, then 7 masked colour frames. Frame 2 of 8; send all 8 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "33051501ff40000000000000010000000000009c",
+  "base64": "MwUVAf9AAAAAAAAAAQAAAAAAAJw="
+ },
+ {
+  "name": "seq.sunset_hard.3of8",
+  "description": "App-made static sunset: gradient off first, then 7 masked colour frames. Frame 3 of 8; send all 8 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "33051501ff6000000000000002000000000000bf",
+  "base64": "MwUVAf9gAAAAAAAAAgAAAAAAAL8="
+ },
+ {
+  "name": "seq.sunset_hard.4of8",
+  "description": "App-made static sunset: gradient off first, then 7 masked colour frames. Frame 4 of 8; send all 8 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "33051501ff801000000000000400000000000049",
+  "base64": "MwUVAf+AEAAAAAAABAAAAAAAAEk="
+ },
+ {
+  "name": "seq.sunset_hard.5of8",
+  "description": "App-made static sunset: gradient off first, then 7 masked colour frames. Frame 5 of 8; send all 8 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "33051501ffa03000000000000800000000000045",
+  "base64": "MwUVAf+gMAAAAAAACAAAAAAAAEU="
+ },
+ {
+  "name": "seq.sunset_hard.6of8",
+  "description": "App-made static sunset: gradient off first, then 7 masked colour frames. Frame 6 of 8; send all 8 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "33051501dc5078000000000010000000000000c6",
+  "base64": "MwUVAdxQeAAAAAAAEAAAAAAAAMY="
+ },
+ {
+  "name": "seq.sunset_hard.7of8",
+  "description": "App-made static sunset: gradient off first, then 7 masked colour frames. Frame 7 of 8; send all 8 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "330515017828a0000000000020000000000000f2",
+  "base64": "MwUVAXgooAAAAAAAIAAAAAAAAPI="
+ },
+ {
+  "name": "seq.sunset_hard.8of8",
+  "description": "App-made static sunset: gradient off first, then 7 masked colour frames. Frame 8 of 8; send all 8 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "3305150128147800000000004000000000000026",
+  "base64": "MwUVASgUeAAAAAAAQAAAAAAAACY="
+ },
+ {
+  "name": "seq.blue_bri80.1of2",
+  "description": "Blue on all 7 plus brightness 80 % in one datagram. Frame 1 of 2; send all 2 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "330515010000ff00000000007f000000000000a2",
+  "base64": "MwUVAQAA/wAAAAAAfwAAAAAAAKI="
+ },
+ {
+  "name": "seq.blue_bri80.2of2",
+  "description": "Blue on all 7 plus brightness 80 % in one datagram. Frame 2 of 2; send all 2 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "3304500000000000000000000000000000000067",
+  "base64": "MwRQAAAAAAAAAAAAAAAAAAAAAGc="
+ },
+ {
+  "name": "seq.order_test.1of2",
+  "description": "Segment order test: segment 0 red, segment 6 blue. Frame 1 of 2; send all 2 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "33051501ff0000000000000001000000000000dc",
+  "base64": "MwUVAf8AAAAAAAAAAQAAAAAAANw="
+ },
+ {
+  "name": "seq.order_test.2of2",
+  "description": "Segment order test: segment 0 red, segment 6 blue. Frame 2 of 2; send all 2 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "330515010000ff0000000000400000000000009d",
+  "base64": "MwUVAQAA/wAAAAAAQAAAAAAAAJ0="
+ },
+ {
+  "name": "razer.arm",
+  "description": "razer B1 01: arm the streaming channel (envelope {\"msg\":{\"cmd\":\"razer\",\"data\":{\"pt\":...}}}).",
+  "hex": "bb0001b1010a",
+  "base64": "uwABsQEK"
+ },
+ {
+  "name": "razer.disarm",
+  "description": "razer B1 00: disarm.",
+  "hex": "bb0001b1000b",
+  "base64": "uwABsQAL"
+ },
+ {
+  "name": "razer.b0.zones3_rgb",
+  "description": "razer B0, gradient 0, 3 zones R,G,B (damient golden).",
+  "hex": "bb000bb00003ff000000ff000000fffc",
+  "base64": "uwALsAAD/wAAAP8AAAD//A=="
+ },
+ {
+  "name": "razer.b0.zones2",
+  "description": "razer B0, gradient 0, 2 zones red, green; damient H61A0 golden.",
+  "hex": "bb0008b00002ff000000ff0001",
+  "base64": "uwAIsAAC/wAAAP8AAQ=="
+ },
+ {
+  "name": "razer.b0.zones7_rainbow",
+  "description": "razer B0, gradient 0, 7 zones rainbow (H8076 segment count).",
+  "hex": "bb0017b00007ff0000ff7f00ffff0000ff000000ff4b00829400d3ea",
+  "base64": "uwAXsAAH/wAA/38A//8AAP8AAAD/SwCClADT6g=="
+ },
+ {
+  "name": "razer.b0.zones14_redblue",
+  "description": "razer B0, gradient 0, 14 zones alternating red/blue (H8076 IC count probe).",
+  "hex": "bb002cb0000eff00000000ffff00000000ffff00000000ffff00000000ffff00000000ffff00000000ffff00000000ff29",
+  "base64": "uwAssAAO/wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD/KQ=="
+ },
+ {
+  "name": "razer.b4.zone0red_zone14blue",
+  "description": "razer B4 zoned variant: zone 0 red, zone 14 blue. UNKNOWN which models.",
+  "hex": "bb000ab40002ff0000000000ff0e09",
+  "base64": "uwAKtAAC/wAAAAAA/w4J"
+ },
+ {
+  "name": "razer.status_pt.idle_capture",
+  "description": "status reply pt as captured on an H6008: bb 01 00 b2 00 08 (B2 armed flag 00; length bytes appear swapped, XOR unaffected).",
+  "hex": "bb0100b20008",
+  "base64": "uwEAsgAI"
+ },
+ {
+  "name": "a5.probe",
+  "description": "BLE host-colour channel probe a5 02 90 <SUM>. In the clear even on encrypted links. UNKNOWN.",
+  "hex": "a5029037",
+  "base64": "pQKQNw=="
+ },
+ {
+  "name": "a5.color.red",
+  "description": "BLE host-colour frame a5 02 83 R G B <SUM> (red). UNKNOWN on H8076.",
+  "hex": "a50283ff000029",
+  "base64": "pQKD/wAAKQ=="
+ },
+ {
+  "name": "ble.key.v1_base",
+  "description": "V1 base key, vendor-wide constant: ASCII \"MakingLifeSmarte\". Used for both the AES and the RC4 stage of the handshake frames.",
+  "hex": "4d616b696e674c696665536d61727465",
+  "base64": "TWFraW5nTGlmZVNtYXJ0ZQ=="
+ },
+ {
+  "name": "ble.key.v2_handshake",
+  "description": "V2 KEY_HANDSHAKE, vendor-wide constant (AES-128-GCM key of the E7 11 request and reply).",
+  "hex": "fc03783c7c42cb83e202a1643648aff6",
+  "base64": "/AN4PHxCy4PiAqFkNkiv9g=="
+ },
+ {
+  "name": "ble.key.v2_device",
+  "description": "V2 KEY_DEVICE, vendor-wide constant (AES-128-ECB key that derives the per-device key).",
+  "hex": "ae028b630bae6ecc4bff1b249e22f955",
+  "base64": "rgKLYwuubsxL/xskniL5VQ=="
+ },
+ {
+  "name": "ble.v1.capture.step1.plain",
+  "description": "V1 handshake step 1 plaintext from the H6008 capture: E7 01 + 17 random bytes + XOR.",
+  "hex": "e701403c9224d50c2f345c71ee3b8a9193480ddb",
+  "base64": "5wFAPJIk1QwvNFxx7juKkZNIDds="
+ },
+ {
+  "name": "ble.v1.capture.step1.wire",
+  "description": "V1 handshake step 1 as sent by the H6008 capture (E7 01 + noise, encoded under the base key \"MakingLifeSmarte\").",
+  "hex": "6250d9657e6728e3d984b1789023de6efba64d84",
+  "base64": "YlDZZX5nKOPZhLF4kCPebvumTYQ="
+ },
+ {
+  "name": "ble.v1.capture.reply1.wire",
+  "description": "V1 step 1 reply as received (decode under the base key).",
+  "hex": "86deb2b98889883fcd9f739bd9088cc823974de8",
+  "base64": "ht6yuYiJiD/Nn3Ob2QiMyCOXTeg="
+ },
+ {
+  "name": "ble.v1.capture.reply1.plain",
+  "description": "V1 step 1 reply decoded: E7 01 <16-byte session seed> <opaque> <XOR>.",
+  "hex": "e701d1ff2c5986b4e10e3c6996c4f11e4b790db7",
+  "base64": "5wHR/yxZhrThDjxplsTxHkt5Dbc="
+ },
+ {
+  "name": "ble.v1.capture.seed",
+  "description": "V1 session seed from the H6008 capture (bytes 2..17 of the decoded reply).",
+  "hex": "d1ff2c5986b4e10e3c6996c4f11e4b79",
+  "base64": "0f8sWYa04Q48aZbE8R5LeQ=="
+ },
+ {
+  "name": "ble.v1.capture.step2.plain",
+  "description": "V1 handshake step 2 plaintext from the H6008 capture: E7 02 + 17 random bytes + XOR.",
+  "hex": "e702cda8741a5f8dffee6a00843c88d66c6711bb",
+  "base64": "5wLNqHQaX43/7moAhDyI1mxnEbs="
+ },
+ {
+  "name": "ble.v1.capture.step2.wire",
+  "description": "V1 step 2 (E7 02 + noise) under the BASE key; the lamp echoes it.",
+  "hex": "e402cb2f06353acacbdc02efb46b8dfc048951e4",
+  "base64": "5ALLLwY1OsrL3ALvtGuN/ASJUeQ="
+ },
+ {
+  "name": "ble.v1.capture.poweroff.wire",
+  "description": "Power off 33 01 00 encoded under the captured session seed.",
+  "hex": "5609fb54ae001477617a47b34b10110f460393b6",
+  "base64": "Vgn7VK4AFHdhekezSxARD0YDk7Y="
+ },
+ {
+  "name": "ble.v1.a5answer.wire",
+  "description": "H6008 answer to the A5 probe as received on an encoded (V1) link: 5 bytes, base-encoded (RC4 stage only, because it is shorter than one AES block).",
+  "hex": "cdec505eb7",
+  "base64": "zexQXrc="
+ },
+ {
+  "name": "ble.v1.a5answer.plain",
+  "description": "The same answer decoded under the BASE key (not the session seed): a5 02 10 01 + XOR.",
+  "hex": "a5021001b6",
+  "base64": "pQIQAbY="
+ },
+ {
+  "name": "ble.v1.det.step1.plain",
+  "description": "Deterministic V1 step 1 for unit tests (noise 01..11; real code uses random noise).",
+  "hex": "e7010102030405060708090a0b0c0d0e0f1011e7",
+  "base64": "5wEBAgMEBQYHCAkKCwwNDg8QEec="
+ },
+ {
+  "name": "ble.v1.det.step1.wire",
+  "description": "Deterministic V1 step 1 encoded under the base key.",
+  "hex": "77d9a997f4361d197d5dd822e1ab5d6067fe51b8",
+  "base64": "d9mpl/Q2HRl9Xdgi4atdYGf+Ubg="
+ },
+ {
+  "name": "ble.v1.det.step2.plain",
+  "description": "Deterministic V1 step 2 plaintext.",
+  "hex": "e7020102030405060708090a0b0c0d0e0f1011e4",
+  "base64": "5wIBAgMEBQYHCAkKCwwNDg8QEeQ="
+ },
+ {
+  "name": "ble.v1.det.step2.wire",
+  "description": "Deterministic V1 step 2 encoded under the base key.",
+  "hex": "23ad54c1cfa7daeb130c5558f651f34f67fe51bb",
+  "base64": "I61Uwc+n2usTDFVY9lHzT2f+Ubs="
+ },
+ {
+  "name": "ble.v1.seedH6008.poweron.wire",
+  "description": "H8076 frame 33 01 01 00 00 00.. encoded under the H6008 capture seed (stand-in; each session gets its own seed).",
+  "hex": "34c5ec7b78e93e98b45bfa8238ca958a460393b7",
+  "base64": "NMXse3jpPpi0W/qCOMqVikYDk7c="
+ },
+ {
+  "name": "ble.v1.seedH6008.brightness50.wire",
+  "description": "H8076 frame 33 04 32 00 00 00.. encoded under the H6008 capture seed (stand-in; each session gets its own seed).",
+  "hex": "40180299e79fe230374fc35a281ed3a746039381",
+  "base64": "QBgCmeef4jA3T8NaKB7Tp0YDk4E="
+ },
+ {
+  "name": "ble.v1.seedH6008.red7.wire",
+  "description": "H8076 frame 33 05 15 01 ff 00.. encoded under the H6008 capture seed (stand-in; each session gets its own seed).",
+  "hex": "63d3f751e1e4b740cf7e10e35abb384f46039326",
+  "base64": "Y9P3UeHkt0DPfhDjWrs4T0YDkyY="
+ },
+ {
+  "name": "ble.v1.seedH6008.read_power.wire",
+  "description": "H8076 frame aa 01 00 00 00 00.. encoded under the H6008 capture seed (stand-in; each session gets its own seed).",
+  "hex": "e110ede1e540fb5bfa37c539a4e8c12a4603932f",
+  "base64": "4RDt4eVA+1v6N8U5pOjBKkYDky8="
+ },
+ {
+  "name": "ble.v1.seedH6008.read_firmware.wire",
+  "description": "H8076 frame aa 06 00 00 00 00.. encoded under the H6008 capture seed (stand-in; each session gets its own seed).",
+  "hex": "57c48e4f7b0522ecc9e3724ea4585f7446039328",
+  "base64": "V8SOT3sFIuzJ43JOpFhfdEYDkyg="
+ },
+ {
+  "name": "ble.v2.tehhippo.txivkey",
+  "description": "Input of the teh-hippo V2 request vector: txIvKey (8 bytes, random in real use).",
+  "hex": "fe332c0eca3eb701",
+  "base64": "/jMsDso+twE="
+ },
+ {
+  "name": "ble.v2.tehhippo.nonce",
+  "description": "Input of the teh-hippo V2 request vector: handshake nonce (12 bytes, random in real use).",
+  "hex": "38fab547fcce6a692dd093c7",
+  "base64": "OPq1R/zOamkt0JPH"
+ },
+ {
+  "name": "ble.v2.tehhippo.request",
+  "description": "V2 handshake request, txIvKey fe332c0eca3eb701, nonce 38fab5..c7, 16-byte tag.",
+  "hex": "e7110138fab547fcce6a692dd093c710712d825424fe256368b02083d7b367f36b8595c12c60cd92",
+  "base64": "5xEBOPq1R/zOamkt0JPHEHEtglQk/iVjaLAgg9ezZ/NrhZXBLGDNkg=="
+ },
+ {
+  "name": "ble.v2.h1270.devinfo",
+  "description": "V2 reply plaintext identity of a real H1270: \"H1270\" + MAC C0:EB:32:C1:19:FC reversed.",
+  "hex": "4831323730fc19c132ebc0",
+  "base64": "SDEyNzD8GcEy68A="
+ },
+ {
+  "name": "ble.v2.h1270.devicekey",
+  "description": "deviceKey = AES-128-ECB(KEY_DEVICE, devInfo || 00x5) for the H1270.",
+  "hex": "6180f19566dedc80a3adef2f8b936184",
+  "base64": "YYDxlWbe3ICjre8vi5NhhA=="
+ },
+ {
+  "name": "ble.v2.h3001.txivkey",
+  "description": "txIvKey the H3001 app sealed into its captured request (homebridge test fixture).",
+  "hex": "636a4c22846bbcf8",
+  "base64": "Y2pMIoRrvPg="
+ },
+ {
+  "name": "ble.v2.h3001.request",
+  "description": "Real H3001 app capture: V2 request with a 12-byte tag (byte 15 = 0c).",
+  "hex": "e711010e02e79909b331d0601c9d370cfa8a05bc90a0ff9095c658d69f9c03c63a5f6d5d",
+  "base64": "5xEBDgLnmQmzMdBgHJ03DPqKBbyQoP+QlcZY1p+cA8Y6X21d"
+ },
+ {
+  "name": "ble.v2.h3001.reply",
+  "description": "Real H3001 V2 handshake reply (12-byte tag).",
+  "hex": "e711004b42365199783477c70e12fd47c4b550a8f903b75415181afbe40044fd3ccccf0a5d5d878c04774f32d1de",
+  "base64": "5xEAS0I2UZl4NHfHDhL9R8S1UKj5A7dUFRga++QARP08zM8KXV2HjAR3TzLR3g=="
+ },
+ {
+  "name": "ble.v2.h3001.rxivkey",
+  "description": "rxIvKey decrypted from the H3001 reply.",
+  "hex": "c9b1b00c6f5fc66a",
+  "base64": "ybGwDG9fxmo="
+ },
+ {
+  "name": "ble.v2.h3001.devinfo",
+  "description": "devInfo decrypted from the H3001 reply (\"H3001\" + MAC reversed).",
+  "hex": "48333030310f97dfc1c4fb",
+  "base64": "SDMwMDEPl9/BxPs="
+ },
+ {
+  "name": "ble.v2.h3001.devicekey",
+  "description": "deviceKey derived from the H3001 devInfo.",
+  "hex": "ed17b57f7b4a30ed02e7d6bf42f452be",
+  "base64": "7Re1f3tKMO0C59a/QvRSvg=="
+ },
+ {
+  "name": "ble.v2.h3001.cmd.plain",
+  "description": "Plaintext of the H3001 captured command (a 33 09 frame of that model), 20 bytes with XOR.",
+  "hex": "33090b010c0701fc000208ea07b85b6f6a0000c7",
+  "base64": "MwkLAQwHAfwAAgjqB7hbb2oAAMc="
+ },
+ {
+  "name": "ble.v2.h3001.cmd.wire",
+  "description": "H3001 command (ctr 1, 12-byte tag) on the wire.",
+  "hex": "00000001a99194e788ebeaf1d31d1600c05f61298b38e21dcfa0fdb0976cb57c9a10f11a",
+  "base64": "AAAAAamRlOeI6+rx0x0WAMBfYSmLOOIdz6D9sJdstXyaEPEa"
+ },
+ {
+  "name": "ble.v2.demo.txivkey",
+  "description": "DEMO txIvKey (phone side) used by the ble.v2.demo.* vectors.",
+  "hex": "0011223344556677",
+  "base64": "ABEiM0RVZnc="
+ },
+ {
+  "name": "ble.v2.demo.rxivkey",
+  "description": "DEMO rxIvKey (lamp side) sealed into ble.v2.demo.reply.",
+  "hex": "8899aabbccddeeff",
+  "base64": "iJmqu8zd7v8="
+ },
+ {
+  "name": "ble.v2.demo.request",
+  "description": "DEMO H8076 V2 request: txIvKey 0011223344556677, nonce 00..0b, 16-byte tag.",
+  "hex": "e71101000102030405060708090a0b10564870b26a246b2a6c2bc9c245bbe91526e7879d27b550fc",
+  "base64": "5xEBAAECAwQFBgcICQoLEFZIcLJqJGsqbCvJwkW76RUm54edJ7VQ/A=="
+ },
+ {
+  "name": "ble.v2.demo.reply",
+  "description": "DEMO V2 reply built by this script: rxIvKey 8899aabbccddeeff, \"H8076\", MAC 11:22:33:44:55:66, nonce 0c..17, 16-byte tag. For parser tests only.",
+  "hex": "e711000c0d0e0f101112131415161750d304f458747393f03c047ebe54fa3a4767d7cfd5e39a9b52a2fae527c12fd71a2cae",
+  "base64": "5xEADA0ODxAREhMUFRYXUNME9Fh0c5PwPAR+vlT6Okdn18/V45qbUqL65SfBL9caLK4="
+ },
+ {
+  "name": "ble.v2.demo.devinfo",
+  "description": "DEMO devInfo \"H8076\" + MAC 11:22:33:44:55:66 reversed.",
+  "hex": "4838303736665544332211",
+  "base64": "SDgwNzZmVUQzIhE="
+ },
+ {
+  "name": "ble.v2.demo.devicekey",
+  "description": "DEMO deviceKey for the assumed identity.",
+  "hex": "b6b3eecf6fb35c43573565aa3b344459",
+  "base64": "trPuz2+zXENXNWWqOzREWQ=="
+ },
+ {
+  "name": "ble.v2.demo.ctr1.poweron",
+  "description": "DEMO V2 data frame, ctr 1, plaintext 33 01 01 00 00 00..",
+  "hex": "0000000143e730516dc0c712ee24e94c223d3f12658fd6e970e1004e1f7679f4ad7a5870d8978621",
+  "base64": "AAAAAUPnMFFtwMcS7iTpTCI9PxJlj9bpcOEATh92efStelhw2JeGIQ=="
+ },
+ {
+  "name": "ble.v2.demo.ctr2.poweroff",
+  "description": "DEMO V2 data frame, ctr 2, plaintext 33 01 00 00 00 00..",
+  "hex": "000000029ff04b4f9856856f531ffafd187e047ee39a8918e964010499344165f280f5adfde37a53",
+  "base64": "AAAAAp/wS0+YVoVvUx/6/Rh+BH7jmokY6WQBBJk0QWXygPWt/eN6Uw=="
+ },
+ {
+  "name": "ble.v2.demo.ctr3.brightness50",
+  "description": "DEMO V2 data frame, ctr 3, plaintext 33 04 32 00 00 00..",
+  "hex": "00000003dc755e3237962e3f3bae0f518c622f23da961d207e3b172876f7fe7486837d393c5f213d",
+  "base64": "AAAAA9x1XjI3li4/O64PUYxiLyPalh0gfjsXKHb3/nSGg305PF8hPQ=="
+ },
+ {
+  "name": "ble.v2.demo.ctr4.red7",
+  "description": "DEMO V2 data frame, ctr 4, plaintext 33 05 15 01 ff 00..",
+  "hex": "000000040077ad822d8416ae147a83616d9d81f16166f8b1af11757f7c16e72f501766080b9eae1c",
+  "base64": "AAAABAB3rYIthBauFHqDYW2dgfFhZvixrxF1f3wW5y9QF2YIC56uHA=="
+ },
+ {
+  "name": "ble.v2.demo.reply_from_lamp.ctr1",
+  "description": "DEMO lamp->phone V2 notification: ack 33 01 00 sealed with rxIvKey, ctr 1.",
+  "hex": "0000000108603630dda991a006ea81dd6880d40be08ea01f50a27f50e36ffd00de093e1e9bf90a12",
+  "base64": "AAAAAQhgNjDdqZGgBuqB3WiA1AvgjqAfUKJ/UONv/QDeCT4em/kKEg=="
+ },
+ {
+  "name": "ble.adv.h6022",
+  "description": "Manufacturer data as iOS returns it (company-id bytes included): flags 43 (0x40 encrypted, version 3), 88 EC, pact 2/2.",
+  "hex": "4388ec000202",
+  "base64": "Q4jsAAIC"
+ },
+ {
+  "name": "ble.adv.h6008",
+  "description": "Manufacturer data as iOS returns it (company-id bytes included): flags 43, pact 1/1.",
+  "hex": "4388ec0001010100",
+  "base64": "Q4jsAAEBAQA="
+ },
+ {
+  "name": "ble.adv.plain_v1",
+  "description": "Manufacturer data as iOS returns it (company-id bytes included): flags 01 (no 0x40: plaintext evidence), pact 1/1.",
+  "hex": "0188ec000101",
+  "base64": "AYjsAAEB"
+ },
+ {
+  "name": "ble.adv.invalid_v0",
+  "description": "Manufacturer data as iOS returns it (company-id bytes included): flags 40 with version 0 (invalid) - still counts as encryption evidence.",
+  "hex": "4088ec00010100",
+  "base64": "QIjsAAEBAA=="
+ },
+ {
+  "name": "lan.datagram.scan",
+  "description": "LAN UDP datagram, UTF-8 compact JSON, to <ip>:4001: {\"msg\":{\"cmd\":\"scan\",\"data\":{\"account_topic\":\"reserve\"}}}",
+  "hex": "7b226d7367223a7b22636d64223a227363616e222c2264617461223a7b226163636f756e745f746f706963223a2272657365727665227d7d7d",
+  "base64": "eyJtc2ciOnsiY21kIjoic2NhbiIsImRhdGEiOnsiYWNjb3VudF90b3BpYyI6InJlc2VydmUifX19"
+ },
+ {
+  "name": "lan.datagram.turn.on",
+  "description": "LAN UDP datagram, UTF-8 compact JSON, to <ip>:4003: {\"msg\":{\"cmd\":\"turn\",\"data\":{\"value\":1}}}",
+  "hex": "7b226d7367223a7b22636d64223a227475726e222c2264617461223a7b2276616c7565223a317d7d7d",
+  "base64": "eyJtc2ciOnsiY21kIjoidHVybiIsImRhdGEiOnsidmFsdWUiOjF9fX0="
+ },
+ {
+  "name": "lan.datagram.turn.off",
+  "description": "LAN UDP datagram, UTF-8 compact JSON, to <ip>:4003: {\"msg\":{\"cmd\":\"turn\",\"data\":{\"value\":0}}}",
+  "hex": "7b226d7367223a7b22636d64223a227475726e222c2264617461223a7b2276616c7565223a307d7d7d",
+  "base64": "eyJtc2ciOnsiY21kIjoidHVybiIsImRhdGEiOnsidmFsdWUiOjB9fX0="
+ },
+ {
+  "name": "lan.datagram.brightness.50",
+  "description": "LAN UDP datagram, UTF-8 compact JSON, to <ip>:4003: {\"msg\":{\"cmd\":\"brightness\",\"data\":{\"value\":50}}}",
+  "hex": "7b226d7367223a7b22636d64223a226272696768746e657373222c2264617461223a7b2276616c7565223a35307d7d7d",
+  "base64": "eyJtc2ciOnsiY21kIjoiYnJpZ2h0bmVzcyIsImRhdGEiOnsidmFsdWUiOjUwfX19"
+ },
+ {
+  "name": "lan.datagram.colorwc.red",
+  "description": "LAN UDP datagram, UTF-8 compact JSON, to <ip>:4003: {\"msg\":{\"cmd\":\"colorwc\",\"data\":{\"color\":{\"r\":255,\"g\":0,\"b\":0},\"colorTemInKelvin\":0}}}",
+  "hex": "7b226d7367223a7b22636d64223a22636f6c6f727763222c2264617461223a7b22636f6c6f72223a7b2272223a3235352c2267223a302c2262223a307d2c22636f6c6f7254656d496e4b656c76696e223a307d7d7d",
+  "base64": "eyJtc2ciOnsiY21kIjoiY29sb3J3YyIsImRhdGEiOnsiY29sb3IiOnsiciI6MjU1LCJnIjowLCJiIjowfSwiY29sb3JUZW1JbktlbHZpbiI6MH19fQ=="
+ },
+ {
+  "name": "lan.datagram.colorwc.white4000",
+  "description": "LAN UDP datagram, UTF-8 compact JSON, to <ip>:4003: {\"msg\":{\"cmd\":\"colorwc\",\"data\":{\"color\":{\"r\":0,\"g\":0,\"b\":0},\"colorTemInKelvin\":4000}}}",
+  "hex": "7b226d7367223a7b22636d64223a22636f6c6f727763222c2264617461223a7b22636f6c6f72223a7b2272223a302c2267223a302c2262223a307d2c22636f6c6f7254656d496e4b656c76696e223a343030307d7d7d",
+  "base64": "eyJtc2ciOnsiY21kIjoiY29sb3J3YyIsImRhdGEiOnsiY29sb3IiOnsiciI6MCwiZyI6MCwiYiI6MH0sImNvbG9yVGVtSW5LZWx2aW4iOjQwMDB9fX0="
+ },
+ {
+  "name": "lan.datagram.devStatus",
+  "description": "LAN UDP datagram, UTF-8 compact JSON, to <ip>:4003; reply on 4002: {\"msg\":{\"cmd\":\"devStatus\",\"data\":{}}}",
+  "hex": "7b226d7367223a7b22636d64223a22646576537461747573222c2264617461223a7b7d7d7d",
+  "base64": "eyJtc2ciOnsiY21kIjoiZGV2U3RhdHVzIiwiZGF0YSI6e319fQ=="
+ },
+ {
+  "name": "lan.datagram.status",
+  "description": "LAN UDP datagram, UTF-8 compact JSON, to <ip>:4003; reply on 4002 (undocumented): {\"msg\":{\"cmd\":\"status\",\"data\":{}}}",
+  "hex": "7b226d7367223a7b22636d64223a22737461747573222c2264617461223a7b7d7d7d",
+  "base64": "eyJtc2ciOnsiY21kIjoic3RhdHVzIiwiZGF0YSI6e319fQ=="
+ },
+ {
+  "name": "lan.datagram.ptReal.poweron",
+  "description": "LAN UDP datagram, UTF-8 compact JSON, to <ip>:4003: {\"msg\":{\"cmd\":\"ptReal\",\"data\":{\"command\":[\"MwEBAAAAAAAAAAAAAAAAAAAAADM=\"]}}}",
+  "hex": "7b226d7367223a7b22636d64223a2270745265616c222c2264617461223a7b22636f6d6d616e64223a5b224d774542414141414141414141414141414141414141414141444d3d225d7d7d7d",
+  "base64": "eyJtc2ciOnsiY21kIjoicHRSZWFsIiwiZGF0YSI6eyJjb21tYW5kIjpbIk13RUJBQUFBQUFBQUFBQUFBQUFBQUFBQUFETT0iXX19fQ=="
+ },
+ {
+  "name": "lan.datagram.ptReal.rainbow7",
+  "description": "LAN UDP datagram, UTF-8 compact JSON, to <ip>:4003: {\"msg\":{\"cmd\":\"ptReal\",\"data\":{\"command\":[\"MwUVAf8AAAAAAAAAAQAAAAAAANw=\",\"MwUVAf9/AAAAAAAAAgAAAAAAAKA=\",\"MwUVAf//AAAAAAAABAAAAAAAACY=\",\"MwUVAQD/AAAAAAAACAAAAAAAANU=\",\"MwUVAQAA/wAAAAAAEAAAAAAAAM0=\",\"MwUVAUsAggAAAAAAIAAAAAAAAMs=\",\"MwUVAYsA/wAAAAAAQAAAAAAAABY=\"]}}}",
+  "hex": "7b226d7367223a7b22636d64223a2270745265616c222c2264617461223a7b22636f6d6d616e64223a5b224d7755564166384141414141414141414151414141414141414e773d222c224d7755564166392f41414141414141414167414141414141414b413d222c224d77555641662f2f414141414141414142414141414141414143593d222c224d7755564151442f41414141414141414341414141414141414e553d222c224d775556415141412f774141414141414541414141414141414d303d222c224d7755564155734167674141414141414941414141414141414d733d222c224d775556415973412f7741414141414151414141414141414142593d225d7d7d7d",
+  "base64": "eyJtc2ciOnsiY21kIjoicHRSZWFsIiwiZGF0YSI6eyJjb21tYW5kIjpbIk13VVZBZjhBQUFBQUFBQUFBUUFBQUFBQUFOdz0iLCJNd1VWQWY5L0FBQUFBQUFBQWdBQUFBQUFBS0E9IiwiTXdVVkFmLy9BQUFBQUFBQUJBQUFBQUFBQUNZPSIsIk13VVZBUUQvQUFBQUFBQUFDQUFBQUFBQUFOVT0iLCJNd1VWQVFBQS93QUFBQUFBRUFBQUFBQUFBTTA9IiwiTXdVVkFVc0FnZ0FBQUFBQUlBQUFBQUFBQU1zPSIsIk13VVZBWXNBL3dBQUFBQUFRQUFBQUFBQUFCWT0iXX19fQ=="
+ },
+ {
+  "name": "lan.datagram.ptReal.study_2461",
+  "description": "LAN UDP datagram, UTF-8 compact JSON, to <ip>:4003: {\"msg\":{\"cmd\":\"ptReal\",\"data\":{\"command\":[\"owABAgIBGgAAAAEAAf//AQAyMrg=\",\"o/8CADIB/7oaAAAAAAAAAAAAADI=\",\"MwUEnQkAAAAAAAAAAAAAAAAAAKY=\"]}}}",
+  "hex": "7b226d7367223a7b22636d64223a2270745265616c222c2264617461223a7b22636f6d6d616e64223a5b226f77414241674942476741414141454141662f2f415141794d72673d222c226f2f3843414449422f376f614141414141414141414141414144493d222c224d7755456e516b4141414141414141414141414141414141414b593d225d7d7d7d",
+  "base64": "eyJtc2ciOnsiY21kIjoicHRSZWFsIiwiZGF0YSI6eyJjb21tYW5kIjpbIm93QUJBZ0lCR2dBQUFBRUFBZi8vQVFBeU1yZz0iLCJvLzhDQURJQi83b2FBQUFBQUFBQUFBQUFBREk9IiwiTXdVRW5Ra0FBQUFBQUFBQUFBQUFBQUFBQUtZPSJdfX19"
+ },
+ {
+  "name": "lan.datagram.razer.arm",
+  "description": "LAN UDP datagram, UTF-8 compact JSON, to <ip>:4003: {\"msg\":{\"cmd\":\"razer\",\"data\":{\"pt\":\"uwABsQEK\"}}}",
+  "hex": "7b226d7367223a7b22636d64223a2272617a6572222c2264617461223a7b227074223a22757741427351454b227d7d7d",
+  "base64": "eyJtc2ciOnsiY21kIjoicmF6ZXIiLCJkYXRhIjp7InB0IjoidXdBQnNRRUsifX19"
+ }
+]

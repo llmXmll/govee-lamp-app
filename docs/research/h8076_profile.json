@@ -1,0 +1,1999 @@
+{
+ "sku": "H8076",
+ "aliases": [
+  "H8076A"
+ ],
+ "segments": 7,
+ "segmentOrder": "bottom-to-top",
+ "brightness": {
+  "min": 1,
+  "max": 100
+ },
+ "kelvin": {
+  "min": 2200,
+  "max": 6500
+ },
+ "kelvinCloudDeclared": {
+  "min": 2000,
+  "max": 9000
+ },
+ "whiteLedKelvin": 2200,
+ "icCount": 14,
+ "segmentMaskAll": "7f00",
+ "segmentBrightness": {
+  "min": 0,
+  "max": 100
+ },
+ "musicSensitivityFrameMax": 99,
+ "transports": {
+  "autoOrder": [
+   "lan",
+   "ble",
+   "cloud",
+   "demo"
+  ],
+  "autoOrderUntilBleShips": [
+   "lan",
+   "cloud",
+   "demo"
+  ],
+  "lan": {
+   "maxFps": 10,
+   "maxFpsRazer": 20,
+   "datagramGapMs": 20,
+   "ptRealGapMs": 50,
+   "maxFramesPerPtReal": 12
+  },
+  "ble": {
+   "maxFps": 4,
+   "maxWritesPerSecond": 30,
+   "keepAliveMs": 2000,
+   "idleReleaseMs": 20000,
+   "replyTimeoutMs": 500,
+   "handshakeStepTimeoutMs": 2000,
+   "provisionGapMs": 300
+  },
+  "cloud": {
+   "maxFps": 0.1,
+   "minIntervalMs": 6000,
+   "maxWaitMs": 15000,
+   "dailyLimit": 10000
+  },
+  "demo": {
+   "maxFps": 30
+  }
+ },
+ "unverifiedOnDevice": [
+  "segments",
+  "segmentOrder",
+  "kelvin",
+  "icCount",
+  "whiteRendering",
+  "razerStreaming",
+  "bleLinkMode",
+  "bleName",
+  "musicPacketCodes",
+  "libraryScenes"
+ ],
+ "musicModes": [
+  {
+   "name": "Energic",
+   "id": 1,
+   "packetCode": 0
+  },
+  {
+   "name": "Rhythm",
+   "id": 2,
+   "packetCode": 4
+  },
+  {
+   "name": "Bounce",
+   "id": 3,
+   "packetCode": 8
+  },
+  {
+   "name": "Hopping",
+   "id": 4,
+   "packetCode": 2
+  },
+  {
+   "name": "Strike",
+   "id": 5,
+   "packetCode": 6
+  },
+  {
+   "name": "Vibrate",
+   "id": 6,
+   "packetCode": 7
+  }
+ ],
+ "features": {
+  "power": {
+   "supported": "confirmed",
+   "transport": [
+    "lan:turn",
+    "lan:ptReal",
+    "ble",
+    "cloud:powerSwitch"
+   ],
+   "confidence": "high"
+  },
+  "brightness": {
+   "supported": "confirmed",
+   "transport": [
+    "lan:brightness",
+    "lan:ptReal",
+    "ble",
+    "cloud:brightness"
+   ],
+   "confidence": "high"
+  },
+  "colorRgb": {
+   "supported": "confirmed",
+   "transport": [
+    "lan:colorwc",
+    "lan:ptReal",
+    "ble",
+    "cloud:colorRgb"
+   ],
+   "confidence": "high"
+  },
+  "colorTemperature": {
+   "supported": "confirmed",
+   "transport": [
+    "lan:colorwc",
+    "lan:ptReal",
+    "ble",
+    "cloud:colorTemperatureK"
+   ],
+   "confidence": "medium"
+  },
+  "segmentColor": {
+   "supported": "confirmed",
+   "transport": [
+    "lan:ptReal",
+    "ble",
+    "cloud:segmentedColorRgb"
+   ],
+   "confidence": "medium"
+  },
+  "segmentBrightness": {
+   "supported": "confirmed",
+   "transport": [
+    "lan:ptReal",
+    "ble",
+    "cloud:segmentedBrightness"
+   ],
+   "confidence": "medium"
+  },
+  "segmentLevelsAll": {
+   "supported": "unknown",
+   "transport": [
+    "lan:ptReal",
+    "ble"
+   ],
+   "confidence": "low"
+  },
+  "segmentWhite": {
+   "supported": "unknown",
+   "transport": [
+    "lan:ptReal",
+    "ble"
+   ],
+   "confidence": "low"
+  },
+  "gradient": {
+   "supported": "confirmed",
+   "transport": [
+    "lan:ptReal",
+    "ble",
+    "cloud:gradientToggle"
+   ],
+   "confidence": "medium"
+  },
+  "firmwareScenes": {
+   "supported": "confirmed",
+   "transport": [
+    "lan:ptReal",
+    "ble",
+    "cloud:lightScene"
+   ],
+   "confidence": "high"
+  },
+  "libraryScenes": {
+   "supported": "likely",
+   "transport": [
+    "lan:ptReal",
+    "ble",
+    "cloud:lightScene"
+   ],
+   "confidence": "medium"
+  },
+  "customLayeredEffects": {
+   "supported": "likely",
+   "transport": [
+    "lan:ptReal",
+    "ble"
+   ],
+   "confidence": "low"
+  },
+  "nightLight": {
+   "supported": "confirmed",
+   "transport": [
+    "lan:ptReal",
+    "ble",
+    "cloud:lightScene"
+   ],
+   "confidence": "high"
+  },
+  "diyCloud": {
+   "supported": "confirmed",
+   "transport": [
+    "cloud:diyScene"
+   ],
+   "confidence": "medium"
+  },
+  "diyLocalFlat": {
+   "supported": "likely",
+   "transport": [
+    "lan:ptReal",
+    "ble"
+   ],
+   "confidence": "low"
+  },
+  "diyLocalPainted": {
+   "supported": "unknown",
+   "transport": [
+    "lan:ptReal",
+    "ble"
+   ],
+   "confidence": "low"
+  },
+  "snapshotsCloud": {
+   "supported": "confirmed",
+   "transport": [
+    "cloud:snapshot"
+   ],
+   "confidence": "high"
+  },
+  "musicDeviceMic": {
+   "supported": "confirmed",
+   "transport": [
+    "lan:ptReal",
+    "ble",
+    "cloud:musicMode"
+   ],
+   "confidence": "medium"
+  },
+  "musicCompanionModes": {
+   "supported": "unknown",
+   "transport": [
+    "lan:ptReal",
+    "ble"
+   ],
+   "confidence": "low"
+  },
+  "musicPhoneMic": {
+   "supported": "likely",
+   "transport": [
+    "lan:razer",
+    "lan:ptReal",
+    "ble"
+   ],
+   "confidence": "medium"
+  },
+  "animation": {
+   "supported": "likely",
+   "transport": [
+    "lan:razer",
+    "lan:ptReal",
+    "ble"
+   ],
+   "confidence": "medium"
+  },
+  "razerStreaming": {
+   "supported": "unknown",
+   "transport": [
+    "lan:razer"
+   ],
+   "confidence": "low"
+  },
+  "hostColourA5": {
+   "supported": "unknown",
+   "transport": [
+    "ble"
+   ],
+   "confidence": "low"
+  },
+  "dreamViewToggle": {
+   "supported": "confirmed",
+   "transport": [
+    "cloud:dreamViewToggle"
+   ],
+   "confidence": "low"
+  },
+  "stateBasic": {
+   "supported": "likely",
+   "transport": [
+    "lan:devStatus",
+    "ble",
+    "cloud:state"
+   ],
+   "confidence": "medium"
+  },
+  "stateSegmentsAndMode": {
+   "supported": "likely",
+   "transport": [
+    "ble"
+   ],
+   "confidence": "medium"
+  },
+  "firmwareVersions": {
+   "supported": "likely",
+   "transport": [
+    "lan:scan",
+    "ble"
+   ],
+   "confidence": "medium"
+  },
+  "razerArmedRead": {
+   "supported": "unknown",
+   "transport": [
+    "lan:status"
+   ],
+   "confidence": "low"
+  },
+  "timers": {
+   "supported": "likely",
+   "transport": [],
+   "confidence": "low"
+  },
+  "sleepWake": {
+   "supported": "likely",
+   "transport": [],
+   "confidence": "low"
+  },
+  "powerOnBehaviour": {
+   "supported": "unlikely",
+   "transport": [],
+   "confidence": "medium"
+  },
+  "lowBlueLight": {
+   "supported": "unlikely",
+   "transport": [],
+   "confidence": "medium"
+  },
+  "wifiProvisioning": {
+   "supported": "likely",
+   "transport": [
+    "ble"
+   ],
+   "confidence": "medium"
+  },
+  "lanControl": {
+   "supported": "confirmed",
+   "transport": [
+    "lan"
+   ],
+   "confidence": "high"
+  },
+  "lanUnicastDiscovery": {
+   "supported": "likely",
+   "transport": [
+    "lan:scan-unicast"
+   ],
+   "confidence": "medium"
+  },
+  "bleControl": {
+   "supported": "likely",
+   "transport": [
+    "ble"
+   ],
+   "confidence": "medium"
+  },
+  "bleEncryptionV1": {
+   "supported": "likely",
+   "transport": [
+    "ble"
+   ],
+   "confidence": "medium"
+  },
+  "bleEncryptionV2": {
+   "supported": "unknown",
+   "transport": [
+    "ble"
+   ],
+   "confidence": "low"
+  },
+  "cloudControl": {
+   "supported": "confirmed",
+   "transport": [
+    "cloud"
+   ],
+   "confidence": "high"
+  },
+  "matter": {
+   "supported": "confirmed",
+   "transport": [],
+   "confidence": "medium"
+  }
+ },
+ "sceneCodes": [
+  {
+   "code": 2,
+   "name": "Night Light",
+   "kind": "firmware",
+   "sceneType": 0,
+   "a3Frames": 0,
+   "h8076": "confirmed",
+   "confidence": "high",
+   "cloud": {
+    "id": 1245,
+    "paramId": 1320,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 22,
+   "name": "Rainbow",
+   "kind": "firmware",
+   "sceneType": 0,
+   "a3Frames": 0,
+   "h8076": "confirmed",
+   "confidence": "high",
+   "cloud": {
+    "id": 1256,
+    "paramId": 1331,
+    "source": "H6076 library ids"
+   },
+   "variant": "A"
+  },
+  {
+   "code": 35,
+   "name": "Ripple",
+   "kind": "firmware",
+   "sceneType": 0,
+   "a3Frames": 0,
+   "h8076": "confirmed",
+   "confidence": "high",
+   "cloud": {
+    "id": 1261,
+    "paramId": 1336,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 36,
+   "name": "Stacking",
+   "kind": "firmware",
+   "sceneType": 0,
+   "a3Frames": 0,
+   "h8076": "confirmed",
+   "confidence": "high",
+   "cloud": {
+    "id": 1253,
+    "paramId": 1328,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 38,
+   "name": "Bouncing Ball",
+   "kind": "firmware",
+   "sceneType": 0,
+   "a3Frames": 0,
+   "h8076": "confirmed",
+   "confidence": "high",
+   "cloud": {
+    "id": 1254,
+    "paramId": 1329,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 40,
+   "name": "Bubble",
+   "kind": "firmware",
+   "sceneType": 0,
+   "a3Frames": 0,
+   "h8076": "confirmed",
+   "confidence": "high",
+   "cloud": {
+    "id": 1255,
+    "paramId": 1330,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 41,
+   "name": "Fireworks",
+   "kind": "firmware",
+   "sceneType": 0,
+   "a3Frames": 0,
+   "h8076": "confirmed",
+   "confidence": "high",
+   "cloud": {
+    "id": 1247,
+    "paramId": 1322,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 50,
+   "name": "Meteor",
+   "kind": "firmware",
+   "sceneType": 0,
+   "a3Frames": 0,
+   "h8076": "confirmed",
+   "confidence": "high",
+   "cloud": {
+    "id": 1257,
+    "paramId": 1332,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 99,
+   "name": "White Light",
+   "kind": "firmware",
+   "sceneType": 0,
+   "a3Frames": 0,
+   "h8076": "confirmed",
+   "confidence": "high",
+   "cloud": {
+    "id": 17289,
+    "paramId": 27444,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2143,
+   "name": "Movie",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 5,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 1242,
+    "paramId": 1317,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2144,
+   "name": "Tunnel",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 6,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 1243,
+    "paramId": 1318,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2145,
+   "name": "The Piano",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 7,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 1246,
+    "paramId": 1321,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2146,
+   "name": "Electro Dance",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 8,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 1248,
+    "paramId": 1323,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2147,
+   "name": "Accumulation",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 5,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 1249,
+    "paramId": 1324,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2148,
+   "name": "Release",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 8,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 1250,
+    "paramId": 1325,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2149,
+   "name": "Fight",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 4,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 1251,
+    "paramId": 1326,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2150,
+   "name": "Swing",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 9,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 1252,
+    "paramId": 1327,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2151,
+   "name": "Fire",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 7,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 1258,
+    "paramId": 1333,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2152,
+   "name": "Sunrise",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 7,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 1259,
+    "paramId": 1334,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2153,
+   "name": "Sunset",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 7,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 1260,
+    "paramId": 1335,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2154,
+   "name": "Wave",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 10,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 1262,
+    "paramId": 1337,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2155,
+   "name": "Cherry blossoms",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 4,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 1263,
+    "paramId": 1338,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2156,
+   "name": "Forest",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 6,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 1264,
+    "paramId": 1339,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2157,
+   "name": "Dreamland",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 8,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 1265,
+    "paramId": 1340,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2158,
+   "name": "Cheerful",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 6,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 1266,
+    "paramId": 1341,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2159,
+   "name": "Rush",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 5,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 1267,
+    "paramId": 1342,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2160,
+   "name": "Heartbeat",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 4,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 1268,
+    "paramId": 1343,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2161,
+   "name": "Romantic",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 4,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 1269,
+    "paramId": 1344,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2451,
+   "name": "Karst Cave A",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 5,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2687,
+    "paramId": 2795,
+    "source": "H6076 library ids"
+   },
+   "variant": "A"
+  },
+  {
+   "code": 2452,
+   "name": "Glacier",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 6,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2688,
+    "paramId": 2796,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2453,
+   "name": "Lake",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 10,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2689,
+    "paramId": 2797,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2454,
+   "name": "Journey of Flowers",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 9,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2690,
+    "paramId": 2798,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2455,
+   "name": "Downpour",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 6,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2691,
+    "paramId": 2799,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2456,
+   "name": "Rustling leaves",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 4,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2692,
+    "paramId": 2800,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2457,
+   "name": "Morning",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 3,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2693,
+    "paramId": 2801,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2458,
+   "name": "Night",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 4,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2694,
+    "paramId": 2802,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2459,
+   "name": "Volcano",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 7,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2695,
+    "paramId": 2803,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2460,
+   "name": "Work",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 2,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2696,
+    "paramId": 2804,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2461,
+   "name": "Study",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 2,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2697,
+    "paramId": 2805,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2462,
+   "name": "Technology",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 6,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2698,
+    "paramId": 2806,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2463,
+   "name": "Candy",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 6,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2699,
+    "paramId": 2807,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2464,
+   "name": "Game",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 5,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2700,
+    "paramId": 2808,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2465,
+   "name": "Sweet",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 9,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2701,
+    "paramId": 2809,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2466,
+   "name": "Dreamlike",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 3,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2702,
+    "paramId": 2810,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2467,
+   "name": "Light",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 6,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2703,
+    "paramId": 2811,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2468,
+   "name": "Tenderness",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 7,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2704,
+    "paramId": 2812,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2469,
+   "name": "Warm",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 6,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2705,
+    "paramId": 2813,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2470,
+   "name": "Profound",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 6,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2706,
+    "paramId": 2814,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2471,
+   "name": "Leisurely",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 4,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2707,
+    "paramId": 2815,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2472,
+   "name": "Blossom",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 11,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2708,
+    "paramId": 2816,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2473,
+   "name": "Halloween",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 5,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2709,
+    "paramId": 2817,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2474,
+   "name": "Christmas",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 5,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2710,
+    "paramId": 2818,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2475,
+   "name": "Mother's Day",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 5,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2711,
+    "paramId": 2819,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2476,
+   "name": "Father's Day",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 5,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2712,
+    "paramId": 2820,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2477,
+   "name": "Carnival",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 9,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2713,
+    "paramId": 2821,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2478,
+   "name": "Party",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 9,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2714,
+    "paramId": 2822,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2479,
+   "name": "Birthday",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 8,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2715,
+    "paramId": 2823,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 2480,
+   "name": "Valentine's Day",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 6,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2716,
+    "paramId": 2824,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 10188,
+   "name": "Rainbow B",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 3,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 1256,
+    "paramId": 11228,
+    "source": "H6076 library ids"
+   },
+   "variant": "B"
+  },
+  {
+   "code": 11057,
+   "name": "Desert B",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 6,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 10093,
+    "paramId": 16963,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 11058,
+   "name": "Sand Grains",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 4,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 10094,
+    "paramId": 16964,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 11216,
+   "name": "Aurora",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 5,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 10671,
+    "paramId": 17876,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13497,
+   "name": "Mountain Forest",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 7,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17281,
+    "paramId": 27435,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13498,
+   "name": "River",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 6,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17282,
+    "paramId": 27436,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13499,
+   "name": "Desert",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 5,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17283,
+    "paramId": 27437,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13500,
+   "name": "Deep sea",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 6,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17284,
+    "paramId": 27438,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13501,
+   "name": "Karst Cave B",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 5,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 2687,
+    "paramId": 27439,
+    "source": "H6076 library ids"
+   },
+   "variant": "B"
+  },
+  {
+   "code": 13502,
+   "name": "Flower Field",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 10,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17285,
+    "paramId": 27440,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13503,
+   "name": "Sky",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 7,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17286,
+    "paramId": 27441,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13504,
+   "name": "Twilight",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 3,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17287,
+    "paramId": 27442,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13505,
+   "name": "Thunderstorm",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 4,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17288,
+    "paramId": 27443,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13506,
+   "name": "Leisure",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 4,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17290,
+    "paramId": 27445,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13507,
+   "name": "Meditation",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 6,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17291,
+    "paramId": 27446,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13508,
+   "name": "Dance Party",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 5,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17292,
+    "paramId": 27447,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13509,
+   "name": "Quiet",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 4,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17293,
+    "paramId": 27448,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13510,
+   "name": "Happy",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 8,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17294,
+    "paramId": 27449,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13511,
+   "name": "Tension",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 5,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17295,
+    "paramId": 27450,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13512,
+   "name": "Unspoken Love",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 5,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17296,
+    "paramId": 27451,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13513,
+   "name": "Enthusiastic",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 9,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17297,
+    "paramId": 27452,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13514,
+   "name": "Easter",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 7,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17298,
+    "paramId": 27453,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13545,
+   "name": "New Years",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 12,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17299,
+    "paramId": 27454,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13546,
+   "name": "Saint Patrick's Day",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 2,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17300,
+    "paramId": 27455,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13547,
+   "name": "Thanksgiving",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 7,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17301,
+    "paramId": 27456,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13548,
+   "name": "Christmas Tree",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 10,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17302,
+    "paramId": 27457,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 13549,
+   "name": "Christmas Gift",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 8,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 17303,
+    "paramId": 27458,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15367,
+   "name": "Warm Sun",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 6,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26269,
+    "paramId": 36942,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15368,
+   "name": "Star",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 4,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26270,
+    "paramId": 36943,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15369,
+   "name": "Lakeside",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 4,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26271,
+    "paramId": 36944,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15370,
+   "name": "Floating Mist",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 3,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26272,
+    "paramId": 36945,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15371,
+   "name": "Bouquet",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 8,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26273,
+    "paramId": 36946,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15372,
+   "name": "Lavender",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 5,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26274,
+    "paramId": 36947,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15373,
+   "name": "Sunflower",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 3,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26275,
+    "paramId": 36948,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15374,
+   "name": "Carnations",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 3,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26276,
+    "paramId": 36949,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15375,
+   "name": "Violets",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 3,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26277,
+    "paramId": 36950,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15376,
+   "name": "Afternoon Tea",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 3,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26278,
+    "paramId": 36951,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15377,
+   "name": "Sleep",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 2,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26279,
+    "paramId": 36952,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15378,
+   "name": "Naps",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 3,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26280,
+    "paramId": 36953,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15379,
+   "name": "Dine Together",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 3,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26281,
+    "paramId": 36954,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15380,
+   "name": "Yoga",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 3,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26282,
+    "paramId": 36955,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15381,
+   "name": "Pixie",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 5,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26283,
+    "paramId": 36956,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15382,
+   "name": "Halloween B",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 8,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26284,
+    "paramId": 36957,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15383,
+   "name": "Children's Day",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 8,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26285,
+    "paramId": 36958,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15384,
+   "name": "Family Day",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 6,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26286,
+    "paramId": 36959,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15386,
+   "name": "Baroque",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 5,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26287,
+    "paramId": 36961,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15387,
+   "name": "Rococo Style",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 8,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26288,
+    "paramId": 36962,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15388,
+   "name": "Impressionism",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 6,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26289,
+    "paramId": 36963,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15389,
+   "name": "Minimalism",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 3,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26290,
+    "paramId": 36964,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15390,
+   "name": "Pop Art",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 5,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26291,
+    "paramId": 36965,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15391,
+   "name": "Memphis Style",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 10,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26292,
+    "paramId": 36966,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 15392,
+   "name": "Cyberpunk",
+   "kind": "library",
+   "sceneType": 2,
+   "a3Frames": 10,
+   "h8076": "likely",
+   "confidence": "medium",
+   "cloud": {
+    "id": 26293,
+    "paramId": 36967,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 34,
+   "name": "Leisure",
+   "kind": "legacy",
+   "sceneType": 0,
+   "a3Frames": 0,
+   "h8076": "unknown",
+   "confidence": "low",
+   "cloud": {
+    "id": 1244,
+    "paramId": 1319,
+    "source": "H6076 library ids"
+   }
+  },
+  {
+   "code": 10231,
+   "name": "Spring",
+   "kind": "legacy",
+   "sceneType": 2,
+   "a3Frames": 7,
+   "h8076": "unknown",
+   "confidence": "low"
+  },
+  {
+   "code": 10232,
+   "name": "Summer",
+   "kind": "legacy",
+   "sceneType": 2,
+   "a3Frames": 7,
+   "h8076": "unknown",
+   "confidence": "low"
+  }
+ ]
+}
