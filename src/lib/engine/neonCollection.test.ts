@@ -4,7 +4,7 @@
  * two calm programs, on lamps of 7, 14 and 15 segments (the count is a profile value, so no
  * program may depend on one).
  */
-import { luminance, rgbToHsv, type RGB } from '../color';
+import { rgbToHsv, type RGB } from '../color';
 import { H8076_PROFILE } from '../govee/profile';
 import { BUILTIN_PROGRAMS } from './builtins';
 import { FLASH_RULE, lampLevels, maxSwingsInWindow } from './flash';
@@ -45,19 +45,21 @@ function inPalette(c: RGB): boolean {
   return s >= MIN_SATURATION && HUES.some(([lo, hi]) => h >= lo && h <= hi);
 }
 
-/** Lit segments (luminance > 8%) and how many of them are in the palette, over `times`. */
-function paletteShare(p: LightProgram, count: number, times: number[]): { lit: number; ok: number } {
+/** Samples, lit segments (HSV value > 8%) and how many of those are in the palette, over `times`. */
+function paletteShare(p: LightProgram, count: number, times: number[]): { samples: number; lit: number; ok: number } {
   const params = defaultParamValues(p);
+  let samples = 0;
   let lit = 0;
   let ok = 0;
   for (const t of times) {
     for (const c of renderFrame(p, t, params, count).colors) {
-      if (luminance(c) <= 0.08) continue;
+      samples++;
+      if (rgbToHsv(c).v <= 0.08) continue;
       lit++;
       if (inPalette(c)) ok++;
     }
   }
-  return { lit, ok };
+  return { samples, lit, ok };
 }
 
 /** Whole-lamp levels at every `step` ms up to `until`. */
@@ -124,6 +126,18 @@ test('no program names a segment index or a segment count', () => {
   }
 });
 
+test('no random layer reuses the seed of another built-in on the same effect (so no palette-and-seed near-copies)', () => {
+  const signature = (l: LightProgram['layers'][number]): string | null => (l.seed === undefined ? null : `${l.effect}|${l.seed}`);
+  const others = BUILTIN_PROGRAMS.filter((p) => !COLLECTION.includes(p));
+  const used = new Set(others.flatMap((p) => p.layers.map(signature)).filter((s): s is string => s !== null));
+  for (const p of COLLECTION) {
+    for (const layer of p.layers) {
+      const s = signature(layer);
+      expect({ id: p.id, reused: s !== null && used.has(s), layer: s }).toMatchObject({ id: p.id, reused: false });
+    }
+  }
+});
+
 test('at most two programs are energetic', () => {
   expect(COLLECTION.filter((p) => p.tags?.includes('energetic')).length).toBeLessThanOrEqual(2);
 });
@@ -141,13 +155,11 @@ describe.each(SEGMENT_COUNTS)('on a lamp of %i segments', (count) => {
     }
   });
 
-  test('palette holds: rendered every 100 ms for 12 s, >= 85% of lit segments fall in the collection hues with saturation >= 85%', () => {
+  test('palette holds: rendered every 100 ms for 12 s, >= 5% of samples are lit and >= 85% of lit segments fall in the collection hues with saturation >= 85%', () => {
     for (const p of rendered) {
-      const { lit, ok } = paletteShare(p, count, range(0, PALETTE_MS, 100));
-      expect({ id: p.id, holds: lit === 0 || ok / lit >= 0.85, share: lit ? ok / lit : 1 }).toMatchObject({
-        id: p.id,
-        holds: true,
-      });
+      const { samples, lit, ok } = paletteShare(p, count, range(0, PALETTE_MS, 100));
+      expect({ id: p.id, lit: lit / samples, enoughLit: lit >= 0.05 * samples }).toMatchObject({ id: p.id, enoughLit: true });
+      expect({ id: p.id, holds: ok / lit >= 0.85, share: ok / lit }).toMatchObject({ id: p.id, holds: true });
     }
   });
 

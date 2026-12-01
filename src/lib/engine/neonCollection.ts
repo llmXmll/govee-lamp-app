@@ -106,13 +106,14 @@ export const NEON_COLLECTION: LightProgram[] = [
   neon('black-light', {
     name: 'Black Light',
     emoji: '🔮',
-    description: 'Ultraviolet: deep indigo and violet drifting slowly, brighter at the floor.',
+    description: 'Ultraviolet: deep indigo and violet drifting slowly, with a half-minute UV pulse, brighter at the floor.',
     kind: 'animated',
     brightness: 70,
     fps: 10,
     tags: ['neon', 'calm', 'ultraviolet', 'bedroom'],
     layers: [
-      { effect: 'aurora', colors: ['#7000ff', '#9a10ff', '#b020ff', '#5000e0'], speed: 7, seed: 21 },
+      { effect: 'aurora', colors: ['#7000ff', '#9a10ff', '#b020ff', '#5000e0'], speed: 7, seed: 47 },
+      { effect: 'breathe', colors: ['#9a10ff'], speed: 6, intensity: 60, blend: 'max' },
       { effect: 'gradient', colors: ['#ffffff', '#e0e0e0', '#b0b0b0', '#707070'], speed: 0, blend: 'multiply' },
     ],
   }),

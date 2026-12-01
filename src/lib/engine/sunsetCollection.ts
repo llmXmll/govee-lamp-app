@@ -24,7 +24,7 @@ export const SUNSET_COLLECTION: LightProgram[] = [
     tags: ['sunset', 'calm', 'gold', 'cozy', 'evening'],
     layers: [
       { effect: 'gradient', colors: ['kelvin:2200', '#ffb000', '#ffd060'], speed: 0 },
-      { effect: 'aurora', colors: ['#ffffff', '#d0d0d0', '#f0f0f0', '#b8b8b8'], speed: 8, seed: 3, blend: 'multiply', opacity: 40 },
+      { effect: 'aurora', colors: ['#ffffff', '#d0d0d0', '#f0f0f0', '#b8b8b8'], speed: 8, seed: 33, blend: 'multiply', opacity: 40 },
     ],
   }),
   sunset('horizon-line', {
@@ -55,12 +55,12 @@ export const SUNSET_COLLECTION: LightProgram[] = [
     description: 'The sun is gone: the whole lamp drifts from rose through orchid to violet and back.',
     kind: 'animated',
     durationMs: 60000,
-    brightness: 60,
+    brightness: 75,
     fps: 10,
     tags: ['sunset', 'calm', 'afterglow', 'bedroom'],
     layers: [
       { effect: 'colorCycle', colors: ['#ff4f8a', '#e050c0', '#c848ff', '#e050c0'] },
-      { effect: 'gradient', colors: ['#ffffff', '#c0c0c0', '#606060', '#282828'], speed: 0, blend: 'multiply' },
+      { effect: 'gradient', colors: ['#ffffff', '#d0d0d0', '#909090', '#505050'], speed: 0, blend: 'multiply' },
     ],
   }),
   sunset('desert-dusk', {
@@ -72,9 +72,9 @@ export const SUNSET_COLLECTION: LightProgram[] = [
     fps: 10,
     tags: ['sunset', 'desert', 'stars', 'nature'],
     layers: [
-      { effect: 'sparkle', colors: ['#000000', '#ffd0ff', '#ffe0ff'], speed: 15, intensity: 12, seed: 23 },
+      { effect: 'sparkle', colors: ['#000000', '#ffd0ff', '#ffe0ff'], speed: 15, intensity: 12, seed: 53 },
       { effect: 'gradient', colors: ['#000000', '#000000', '#000000', '#404040', '#ffffff'], speed: 0, blend: 'multiply' },
-      { effect: 'gradient', colors: ['#ff8a2a', '#ff7a30', '#ff6a40', '#e04a7a', '#c040b8', '#b038e0', '#30104a'], speed: 0, blend: 'add' },
+      { effect: 'gradient', colors: ['#ff8a2a', '#ff7a30', '#ff6a40', '#e04a7a', '#c040b8', '#b038e0', '#401050'], speed: 0, blend: 'add' },
       { effect: 'aurora', colors: ['#ffffff', '#c8c8c8', '#e8e8e8', '#b0b0b0'], speed: 10, seed: 8, blend: 'multiply', opacity: 35 },
     ],
   }),
@@ -87,8 +87,9 @@ export const SUNSET_COLLECTION: LightProgram[] = [
     fps: 10,
     tags: ['sunset', 'pink', 'soft', 'clouds'],
     layers: [
-      { effect: 'aurora', colors: ['#ff6aa0', '#ff80c0', '#ff5ab8', '#e070ff'], speed: 14, seed: 12 },
-      { effect: 'wave', colors: ['#ffd0e0', '#000000'], speed: 8, intensity: 100, direction: 'up', blend: 'screen', opacity: 30 },
+      { effect: 'gradient', colors: ['#a03070', '#c040a0'], speed: 0 },
+      { effect: 'aurora', colors: ['#ff6aa0', '#ff80c0', '#ff5ab8', '#e070ff'], speed: 14, seed: 12, blend: 'max' },
+      { effect: 'wave', colors: ['#ffd0e0', '#000000'], speed: 8, intensity: 100, direction: 'up', blend: 'screen', opacity: 20 },
     ],
   }),
   sunset('last-light', {

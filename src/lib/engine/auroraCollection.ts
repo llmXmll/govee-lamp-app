@@ -18,15 +18,16 @@ export const AURORA_COLLECTION: LightProgram[] = [
   aurora('northern-lights', {
     name: 'Northern Lights',
     emoji: '🌌',
-    description: 'Green, teal and violet ribbons drift above a dark horizon, with a few faint stars.',
+    description: 'Slow green ribbons drift above a dark horizon, fringed with violet at the very top.',
     kind: 'animated',
     brightness: 90,
     fps: 10,
     tags: ['aurora', 'nature', 'night', 'drift'],
     layers: [
-      { effect: 'aurora', colors: ['#00ff8c', '#00d1b2', '#2f80ff', '#7b3dff'], speed: 12, seed: 3 },
-      { effect: 'gradient', colors: ['#303030', '#ffffff', '#ffffff', '#a0a0a0'], speed: 0, blend: 'multiply' },
-      { effect: 'sparkle', colors: ['#000000', '#b8d8ff'], speed: 12, intensity: 8, seed: 11, blend: 'add', opacity: 70 },
+      { effect: 'aurora', colors: ['#00ff8c', '#30ff60', '#00d1b2', '#20e0a0'], speed: 8, seed: 67 },
+      { effect: 'gradient', colors: ['#404040', '#ffffff', '#ffffff', '#b0b0b0'], speed: 0, blend: 'multiply' },
+      { effect: 'gradient', colors: ['#000000', '#000000', '#000000', '#200c40', '#7b3dff'], speed: 0, blend: 'add' },
+      { effect: 'sparkle', colors: ['#000000', '#b8d8ff'], speed: 12, intensity: 8, seed: 59, blend: 'add', opacity: 70 },
     ],
   }),
   aurora('polar-curtain', {
@@ -39,7 +40,7 @@ export const AURORA_COLLECTION: LightProgram[] = [
     tags: ['aurora', 'curtain', 'sway'],
     layers: [
       { effect: 'gradient', colors: ['#00ff8c', '#00ffd0', '#0050ff', '#00ffd0', '#00ff8c'], speed: 12, direction: 'bounce' },
-      { effect: 'aurora', colors: ['#ffffff', '#b0b0b0', '#e0e0e0', '#808080'], speed: 12, seed: 6, blend: 'multiply', opacity: 50 },
+      { effect: 'aurora', colors: ['#ffffff', '#b0b0b0', '#e0e0e0', '#808080'], speed: 12, seed: 43, blend: 'multiply', opacity: 50 },
       { effect: 'gradient', colors: ['#606060', '#c0c0c0', '#ffffff', '#ffffff'], speed: 0, blend: 'multiply' },
     ],
   }),
@@ -48,12 +49,12 @@ export const AURORA_COLLECTION: LightProgram[] = [
     emoji: '🍃',
     description: 'A soft veil of pure aurora green hangs from the top and fades toward the floor.',
     kind: 'animated',
-    brightness: 60,
+    brightness: 80,
     fps: 10,
     tags: ['aurora', 'calm', 'green', 'bedroom'],
     layers: [
-      { effect: 'aurora', colors: ['#00c870', '#00a060', '#20e090', '#008050'], speed: 8, seed: 4 },
-      { effect: 'gradient', colors: ['#202020', '#808080', '#ffffff'], speed: 0, blend: 'multiply' },
+      { effect: 'aurora', colors: ['#00e070', '#00b868', '#30f0a0', '#00a060'], speed: 8, seed: 71 },
+      { effect: 'gradient', colors: ['#505050', '#a0a0a0', '#ffffff'], speed: 0, blend: 'multiply' },
     ],
   }),
   aurora('ion-sky', {
@@ -65,7 +66,7 @@ export const AURORA_COLLECTION: LightProgram[] = [
     fps: 15,
     tags: ['aurora', 'energetic', 'storm', 'sparkle'],
     layers: [
-      { effect: 'aurora', colors: ['#2040c0', '#5030d0', '#1a60b0', '#6a30ff'], speed: 10, seed: 7, opacity: 70 },
+      { effect: 'aurora', colors: ['#2040c0', '#5030d0', '#1a60b0', '#6a30ff'], speed: 10, seed: 27, opacity: 70 },
       { effect: 'meteor', colors: ['#60f0ff', '#2f80ff'], speed: 24, intensity: 30, direction: 'up', blend: 'add', opacity: 70 },
       { effect: 'sparkle', colors: ['#000000', '#c8a0ff', '#80ffd0'], speed: 28, intensity: 18, seed: 13, blend: 'add' },
     ],
@@ -73,15 +74,15 @@ export const AURORA_COLLECTION: LightProgram[] = [
   aurora('starry-night', {
     name: 'Starry Night',
     emoji: '🌠',
-    description: 'A dim deep-blue sky where pale stars slowly brighten and fade.',
+    description: 'A very dim navy sky where a few sharp blue-white stars brighten and fade.',
     kind: 'animated',
-    brightness: 35,
+    brightness: 40,
     fps: 5,
-    params: [{ key: 'stars', label: 'Stars', type: 'number', default: 10, min: 2, max: 30, step: 2 }],
+    params: [{ key: 'stars', label: 'Stars', type: 'number', default: 12, min: 2, max: 30, step: 2 }],
     tags: ['aurora', 'calm', 'stars', 'sleep', 'bedroom'],
     layers: [
-      { effect: 'gradient', colors: ['#0a1e5a', '#061440', '#030a28'], speed: 0 },
-      { effect: 'sparkle', colors: ['#000000', '#c8dcff', '#e0ecff'], speed: 10, intensity: '$stars', seed: 37, blend: 'add' },
+      { effect: 'gradient', colors: ['#061440', '#040c2c', '#020618'], speed: 0 },
+      { effect: 'sparkle', colors: ['#000000', '#dce8ff', '#f0f4ff'], speed: 14, intensity: '$stars', seed: 37, blend: 'add' },
     ],
   }),
   aurora('dawn-aurora', {
@@ -95,7 +96,7 @@ export const AURORA_COLLECTION: LightProgram[] = [
     fps: 10,
     tags: ['aurora', 'calm', 'dawn', 'pastel', 'wake'],
     layers: [
-      { effect: 'aurora', colors: ['#40ffb0', '#80e0ff', '#a0a0ff', '#60d0e0'], speed: 10, seed: 8 },
+      { effect: 'aurora', colors: ['#40ffb0', '#80e0ff', '#a0a0ff', '#60d0e0'], speed: 10, seed: 61 },
       { effect: 'gradient', colors: ['#000000', '#102030', '#204060'], speed: 0, blend: 'add' },
       {
         effect: 'keyframes',
