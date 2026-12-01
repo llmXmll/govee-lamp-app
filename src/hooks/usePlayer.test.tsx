@@ -45,9 +45,7 @@ function fakeLamp(initial: Partial<LampState>) {
     admitFrame: (frame: Frame) => frame,
     cancelSequence: () => {},
     sendFrame: async () => {},
-    playScene: async () => {},
-    setMusic: async () => {},
-    setBrightness: async () => {},
+    playNative: async () => {},
     set(patch: Partial<LampState>) {
       state = { ...state, ...patch };
       listeners.forEach((fn) => fn(state));

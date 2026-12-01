@@ -6,7 +6,7 @@ import { kelvinToRgb, type RGB } from '../color';
 import { H8076_PROFILE } from '../govee/profile';
 import type { LampState } from '../govee/types';
 import { INITIAL_LAMP_STATE } from './service';
-import { applyChange, lookLevels, looksOpaque, resolveStep, type LampLook } from './stepModel';
+import { applyChange, lookLevels, looksOpaque, nativeChanges, resolveStep, type LampLook } from './stepModel';
 
 const red: RGB = { r: 255, g: 0, b: 0 };
 const blue: RGB = { r: 0, g: 0, b: 255 };
@@ -91,4 +91,18 @@ test('lookLevels: a scene or music is an opaque lit lamp, off is dark', () => {
   expect(lookLevels(applyChange(look(), { kind: 'scene', scene: { code: 22 } }, P), P.segments)).toEqual({ r: 0.8, g: 0.8, b: 0.8 });
   expect(lookLevels(look({ on: false }), P.segments)).toEqual({ r: 0, g: 0, b: 0 });
   expect(lookLevels(look(), P.segments).r).toBeCloseTo(0.8, 10);
+});
+
+test('nativeChanges: a native program start is its own brightness first (the lamp dims before the scene lights it), then the scene or music', () => {
+  const scene = { kind: 'scene', scene: { code: 22 } } as const;
+  const music = { kind: 'music', music: { mode: 2, sensitivity: 50 } } as const;
+  expect(nativeChanges({ native: scene, brightness: 1 })).toEqual([{ kind: 'brightness', value: 1 }, scene]);
+  expect(nativeChanges({ native: music, brightness: null })).toEqual([music]);
+  expect(nativeChanges({ brightness: 40 })).toEqual([{ kind: 'brightness', value: 40 }]);
+  expect(nativeChanges({})).toEqual([]);
+  // the look they leave: an opaque lamp at the program's brightness
+  const after = nativeChanges({ native: scene, brightness: 1 }).reduce((l, c) => applyChange(l, c, P), look());
+  expect(looksOpaque(after)).toBe(true);
+  expect(after.state).toMatchObject({ on: true, brightness: 1, scene: { code: 22 } });
+  expect(lookLevels(after, P.segments)).toEqual({ r: 0.01, g: 0.01, b: 0.01 });
 });

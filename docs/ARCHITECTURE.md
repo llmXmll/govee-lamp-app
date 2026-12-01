@@ -78,6 +78,9 @@ export interface LampService {
   playScene(scene: SceneRef): Promise<void>;
   setMusic(options: MusicOptions): Promise<void>;
   setGradient(on: boolean): Promise<void>;
+  playNative(start: Partial<NativeStart>): Promise<void>;  // used by the player for a native program: scene/music
+                                              // and its own brightness, judged by the limiter as one look
+                                              // (brightness first), delayed while the window is full (Task 18)
   sendFrame(frame: Frame): Promise<void>;     // used by the player: transport.frame() if available,
                                               // else uniform -> color/white, else diff + segmentColors
   run(action: Action): Promise<void>;         // executes any Action incl. sequence/runProgram/stopProgram
@@ -113,9 +116,17 @@ segments ?? fill(color or the kelvin white) scaled by brightness and per-segment
 music is an opaque lamp at brightness/100, and entering one is a full swing on every channel; a brightness
 step never implies power on). Before a sequence's output step runs, the service asks the limiter for the look
 the step would leave; a rejected step is delayed, never dropped (at most 1 s + 50 ms, then it runs recorded;
-a step that stops the program does so before waiting), keeping the step order and the 250 ms floor. Manual
-controls from the UI (top-level, not sequences) are human-paced: they are neither judged nor delayed and
-already cancel sequences.
+a step that stops the program does so before waiting), keeping the step order and the 250 ms floor. A
+waiting step takes priority: while one waits, the player's frames that would add a swing are held
+(`admitFrame` returns null; frames that change nothing pass) so the window drains and the step goes out
+within 1 s without a forced record; the forced record at the deadline stays only as the last resort (manual
+taps can keep the window full). A `runProgram` step of a native program is judged as the look it leaves
+(`ProgramRunner.nativeStart` -> `nativeChanges`: the scene or music at the program's brightness, an opaque
+look; the same scene or music at another brightness is judged by that brightness), and the player's native
+start then runs through `playNative` without being judged twice; a native program started from the UI is
+judged and delayed by `playNative` itself. Manual controls from the UI (top-level, not sequences) are
+human-paced: never delayed, but recorded in the limiter (as a forced record), so its history is what the
+lamp really showed and the next program or step is judged against it; they already cancel sequences.
 
 ### `src/lib/lamp/connection.ts`
 ```ts
@@ -150,7 +161,10 @@ export const player: {
 // builtins.ts
 export const BUILTIN_PROGRAMS: LightProgram[];           // ids prefixed "builtin-"
 ```
-Player rules: `static` -> render once at t=0 and send; `native` -> `lamp.playScene` / `lamp.setMusic`;
+Player rules: `static` -> render once at t=0 and send; `native` -> `lamp.playNative({ native, brightness })`
+(one judged look: the scene or music and the program's own brightness; never the manual controls, so the
+limiter sees and judges it like any other change; `Player.nativeStart(program, params)` gives that start and
+`ProgramRunner.nativeStart(programId, params)` lets a sequence judge a runProgram step before it runs);
 `animated` -> tick at `min(program.fps ?? 10, settings.maxFps, transport.capabilities.maxFps)`, drop
 a frame if the previous send has not finished (no queue build-up), keep the screen awake while playing
 (expo-keep-awake), stop when the app goes to background. Flash safety (Task 18): every frame passes the
@@ -281,7 +295,8 @@ signatures; `docs/superpowers/plans/2026-12-01-lamp-studio-v1.md` says which tas
   exported singletons (`lamp`, `player`, `chat`) are wired to the real modules.
 - **Lamp service extras.** `LampService.setStatus(patch)` (used by connection.ts and the player),
   `registerProgramRunner(runner)` with `ProgramRunner.isPlaying()` = "a program is active" (animated,
-  or a static/native program not yet replaced), `groupSegmentColors(colors)`.
+  or a static/native program not yet replaced) and `ProgramRunner.nativeStart(programId, params)` (what a
+  native program does to the lamp when it starts, for the sequence's flash judging), `groupSegmentColors(colors)`.
   Rapid commands are coalesced per command kind (one call in flight + latest pending value), so slider
   drags never queue up. `setGradient` and `setBrightness` do not stop a running program.
 - **Connection.** `connectLamp()` only reads the store; it never rejects (failures are in the returned

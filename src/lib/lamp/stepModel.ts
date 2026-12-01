@@ -29,6 +29,27 @@ export type LampChange =
   /** A player frame as the service sends it, and the whole-lamp color it leaves in the state. */
   | { kind: 'frame'; frame: Frame; color: RGB | null };
 
+/** A native program's scene or music, as a lamp change. */
+export type NativeChange = Extract<LampChange, { kind: 'scene' } | { kind: 'music' }>;
+
+/** What a native program does to the lamp when it starts: its scene or music, and its own brightness if it sets one. */
+export interface NativeStart {
+  native: NativeChange;
+  brightness: number | null;
+}
+
+/**
+ * The changes a native program start (or a part of one: the music color or the brightness alone)
+ * makes, in the order the lamp gets them: the brightness first, so the lamp dims (or brightens)
+ * before the scene lights every segment, then the scene or music.
+ */
+export function nativeChanges(start: Partial<NativeStart>): LampChange[] {
+  const changes: LampChange[] = [];
+  if (start.brightness != null) changes.push({ kind: 'brightness', value: start.brightness });
+  if (start.native) changes.push(start.native);
+  return changes;
+}
+
 /** The step kinds that are lamp changes (the others: runProgram, stopProgram, wait). */
 export const CHANGE_STEP_KINDS: ReadonlySet<string> = new Set([
   'power',
@@ -190,6 +211,13 @@ export function applyChange(look: LampLook, change: LampChange, profile: LampPro
 /** A lit lamp showing a scene or music: its real look is unknown (entering or leaving it is a full swing). */
 export function looksOpaque(look: LampLook): boolean {
   return look.state.on && (look.state.scene !== null || look.state.music !== null);
+}
+
+/** Whether both looks are the same opaque one (the same scene code or music mode, lit): a brightness apart, no change of look. */
+export function sameOpaqueLook(a: LampLook, b: LampLook): boolean {
+  if (!looksOpaque(a) || !looksOpaque(b)) return false;
+  if (a.state.scene && b.state.scene) return a.state.scene.code === b.state.scene.code;
+  return a.state.music !== null && b.state.music !== null && a.state.music.mode === b.state.music.mode;
 }
 
 /** The whole-lamp level the look shows (flash.ts lampLevelsOfState with the per-segment brightness). */

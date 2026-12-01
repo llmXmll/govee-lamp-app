@@ -6,6 +6,7 @@ import { createDemoTransport, DEMO_CAPABILITIES } from '../govee/demo';
 import { H8076_PROFILE } from '../govee/profile';
 import type { Frame, LampState, LampTransport, MusicOptions, SceneRef } from '../govee/types';
 import { createLampService, INITIAL_LAMP_STATE, registerProgramRunner } from '../lamp/service';
+import { lookLevels } from '../lamp/stepModel';
 import { useAppStore } from '../store/store';
 import { BUILTIN_PROGRAMS } from './builtins';
 import { createFlashLimiter, FLASH_RULE, lampLevels, lampLevelsOfState, maxSwingsInWindow } from './flash';
@@ -132,11 +133,6 @@ function setup(opts: SetupOptions = {}) {
   const keepAwake: boolean[] = [];
   const backgroundListeners = new Set<() => void>();
   let rendersFail = false;
-  let player: Player | null = null;
-  // Like the lamp service: a manual control (scene, music) stops the running program, synchronously.
-  const stopRunningProgram = () => {
-    if (player && player.getState().programId !== null) player.stop();
-  };
 
   const lamp: PlayerDeps['lamp'] = {
     profile: { ...H8076_PROFILE, segments: opts.segments ?? H8076_PROFILE.segments },
@@ -158,21 +154,21 @@ function setup(opts: SetupOptions = {}) {
       }
       return Promise.resolve();
     },
-    playScene: async (scene) => {
-      stopRunningProgram();
-      commands.push('scene');
-      scenes.push(scene);
-      await commandDone();
-    },
-    setMusic: async (options) => {
-      stopRunningProgram();
-      commands.push('music');
-      music.push(options);
-      await commandDone();
-    },
-    setBrightness: async (percent) => {
-      commands.push('brightness');
-      brightness.push(percent);
+    // Like the service's playNative: the scene or music, then the program's own brightness.
+    playNative: async ({ native, brightness: percent }) => {
+      if (native?.kind === 'scene') {
+        commands.push('scene');
+        scenes.push(native.scene);
+      }
+      if (native?.kind === 'music') {
+        commands.push('music');
+        music.push(native.music);
+      }
+      if (native) await commandDone();
+      if (percent != null) {
+        commands.push('brightness');
+        brightness.push(percent);
+      }
     },
   };
 
@@ -206,7 +202,6 @@ function setup(opts: SetupOptions = {}) {
   };
 
   const created = createPlayer(deps);
-  player = created;
   return {
     player: created,
     sent,
@@ -287,7 +282,7 @@ test('static: renders once at t=0, sends one frame, state {programId, playing:fa
   expect(h.sent).toHaveLength(1);
 });
 
-test('native scene -> lamp.playScene({code,name}); native music -> lamp.setMusic with parsed rgb', async () => {
+test('native scene -> lamp.playNative with the scene {code,name}; native music -> with the music options and parsed rgb', async () => {
   const h = setup();
 
   await h.player.play(SCENE);
@@ -495,7 +490,7 @@ test('setParam on a native program sets the brightness when its brightness param
   expect(h.music).toHaveLength(1); // the music mode is not re-sent for a brightness change
 });
 
-test('a native program stopped or replaced while its scene command is in flight does not set its brightness', async () => {
+test('a native program stopped or replaced while its start is in flight: the start is one look the lamp gets whole, and nothing more follows', async () => {
   const h = setup({ holdLampCommands: true });
 
   const stopped = h.player.play({ ...SCENE, brightness: 30 });
@@ -509,7 +504,8 @@ test('a native program stopped or replaced while its scene command is in flight 
   await h.releaseLampCommands();
   await replaced;
 
-  expect(h.brightness).toEqual([]);
+  expect(h.commands.filter((c) => c !== 'cancelSequence')).toEqual(['scene', 'brightness', 'scene', 'frame', 'brightness']);
+  expect(h.brightness).toEqual([30, 30]); // each start carried its own brightness (one judged look)
   expect(h.player.getState().programId).toBe('p-static');
 });
 
@@ -525,8 +521,8 @@ test('a brightness param changed while the scene command is in flight wins over 
   expect(h.brightness.slice(-1)).toEqual([40]); // the lamp ends on the latest value
 });
 
-test("a native program is not stopped by the lamp service reacting to the player's own scene/music command", async () => {
-  const h = setup(); // the fake lamp stops the running program on scene/music, like the lamp service
+test("a native program stays the active program after its own lamp.playNative (the service does not take over for it)", async () => {
+  const h = setup();
 
   await h.player.play(ANIMATED);
   await h.player.play(SCENE); // the player stops the animation itself
@@ -539,7 +535,7 @@ test("a native program is not stopped by the lamp service reacting to the player
     native: { kind: 'music', mode: 3, sensitivity: 40, color: '$tint' },
     params: [{ key: 'tint', label: 'Color', type: 'color', default: '#0000ff' }],
   });
-  h.player.setParam('tint', '#ff0000'); // re-sends setMusic
+  h.player.setParam('tint', '#ff0000'); // re-sends the music through playNative
   expect(h.music).toHaveLength(2);
   expect(h.player.getState().programId).toBe('p-music');
 
@@ -1043,9 +1039,7 @@ describe('flash limiter', () => {
           sendFrame: async (f) => {
             sent.push(f);
           },
-          playScene: async () => {},
-          setMusic: async () => {},
-          setBrightness: async () => {},
+          playNative: async () => {},
         },
         getMaxFps: () => 30,
         render: flashing,
@@ -1254,6 +1248,38 @@ describe('flash limiter', () => {
       expect(h.demo.log.filter((e) => e.cmd === 'segmentBrightness')).toHaveLength(20);
       expect(worst(h.transport)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
       expect(worst(h.states)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+    });
+
+    test.each([7, 14, 15])('[runProgram native scene at brightness 1, runProgram odd-mask at brightness 100] x 20 at %i segments: the native start is judged and recorded; lamp state and transport stay within FLASH_RULE', async (segments) => {
+      const dim: LightProgram = { id: 'p-dim', name: 'Dim scene', kind: 'native', layers: [], native: { kind: 'scene', code: 22 }, brightness: 1 };
+      const bright: LightProgram = { ...oddMaskFor(segments), id: 'p-odd100', brightness: 100 };
+      const h = await e2e(segments, [dim, bright]);
+      const looks: { t: number; v: Levels }[] = [];
+      h.svc.subscribe(() => looks.push({ t: monotonicNow(), v: lookLevels(h.svc.getLook(), segments) }));
+      let recorded = 0;
+      const levels = jest.spyOn(h.svc.flashLimiter, 'admitLevels');
+      const opaque = jest.spyOn(h.svc.flashLimiter, 'admitOpaque');
+      const run = h.svc.run({
+        kind: 'sequence',
+        repeat: 20,
+        steps: [
+          { kind: 'runProgram', programId: dim.id },
+          { kind: 'runProgram', programId: bright.id },
+        ],
+      });
+      await h.runFor(14_000);
+      await run;
+      h.p.stop();
+      for (const spy of [levels, opaque]) {
+        spy.mock.results.forEach((r, i) => {
+          if (r.value === true || spy.mock.calls[i][spy === levels ? 2 : 1] === true) recorded++;
+        });
+      }
+      const scenes = h.demo.log.filter((e) => e.cmd === 'scene').length;
+      expect(scenes).toBe(20);
+      expect(recorded).toBeGreaterThanOrEqual(scenes); // every native start went through the limiter
+      expect(worst(looks)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+      expect(worst(h.transport)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
     });
 
     test("the player's judged frame is what reached the lamp: the brightness slider moved mid-program", async () => {

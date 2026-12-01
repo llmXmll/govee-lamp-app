@@ -344,4 +344,16 @@ describe('createFlashLimiter: levels, opaque looks and forced records', () => {
     expect(limiter.admitLevels({ r: 0.8, g: 0, b: 0 }, 1015)).toBe(false); // 20..70 still inside
     expect(limiter.admitLevels({ r: 0.8, g: 0, b: 0 }, 1075)).toBe(true);
   });
+
+  test('wouldSwing tells whether levels would complete a swing on some channel, recording nothing', () => {
+    const limiter = createFlashLimiter();
+    expect(limiter.wouldSwing({ r: 0.8, g: 0, b: 0 })).toBe(false); // a first value is no swing
+    expect(limiter.admitLevels({ r: 0.8, g: 0, b: 0 }, 0)).toBe(true);
+    expect(limiter.wouldSwing({ r: 0, g: 0, b: 0 })).toBe(true);
+    expect(limiter.wouldSwing({ r: 0.7, g: 0, b: 0 })).toBe(false); // under the threshold
+    expect(limiter.wouldSwing({ r: 0.8, g: 0.3, b: 0 })).toBe(true); // on another channel
+    expect(limiter.wouldSwing({ r: 0, g: 0, b: 0 })).toBe(true); // asking recorded nothing
+    expect(limiter.admitOpaque(10)).toBe(true);
+    expect(limiter.wouldSwing({ r: 0.8, g: 0, b: 0 })).toBe(true); // anything after an opaque look
+  });
 });

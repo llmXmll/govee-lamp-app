@@ -17,6 +17,8 @@
  * - A sequence's output steps start at least SEQUENCE_MIN_STEP_MS apart, and each is judged by the
  *   lamp's flash limiter before it runs (photosensitivity; see flashLimiter). Every control and step
  *   is one LampChange (stepModel.ts): applyChange gives both the optimistic state and what is judged.
+ *   A native program (scene/music at its brightness) is judged like any other change (playNative);
+ *   manual controls are never delayed but are recorded, so the limiter's history stays true.
  *
  * The program player registers itself with `registerProgramRunner` so this module does not import
  * the engine (no import cycle).
@@ -43,10 +45,13 @@ import {
   isSceneCode,
   lookLevels,
   looksOpaque,
+  nativeChanges,
   resolveSegmentBrightness,
   resolveStep,
+  sameOpaqueLook,
   type LampChange,
   type LampLook,
+  type NativeStart,
 } from './stepModel';
 
 export type ConnectionStatus = {
@@ -63,6 +68,12 @@ export interface ProgramRunner {
   play(programId: string, params?: ParamValues): Promise<void>;
   stop(): void;
   isPlaying(): boolean;
+  /**
+   * What a native program does to the lamp when it starts (its scene or music and its own
+   * brightness), so a sequence can judge a runProgram step before it runs; null for any other
+   * program or an unknown id.
+   */
+  nativeStart(programId: string, params?: ParamValues): NativeStart | null;
 }
 
 export interface LampService {
@@ -72,8 +83,10 @@ export interface LampService {
    * asks it through admitFrame for every frame it hands to sendFrame; the service asks it for a
    * sequence's output steps (the level the lamp state would show after the step, stepModel.ts;
    * entering a scene or music: an opaque full swing) before they run, delaying a step until it may go
-   * (at most windowMs + 50 ms, then it runs recorded). Manual controls (top-level, from the UI) are
-   * human-paced and are neither judged nor delayed.
+   * (at most windowMs + 50 ms, then it runs recorded); while a step waits, the player's frames
+   * that would add a swing are held so the window drains. Manual controls (top-level, from the UI)
+   * are human-paced: never delayed, but recorded, so the next program or step is judged against the
+   * lamp as it really is.
    */
   readonly flashLimiter: FlashLimiter;
   /** What the lamp shows as the app believes it: the state plus the per-segment brightness. */
@@ -105,6 +118,14 @@ export interface LampService {
   playScene(scene: SceneRef): Promise<void>;
   setMusic(options: MusicOptions): Promise<void>;
   setGradient(on: boolean): Promise<void>;
+  /**
+   * Used by the player for a native program: its scene or music and/or its own brightness
+   * (stepModel.ts nativeChanges: the brightness goes first). Judged by the flash limiter as the look
+   * they leave and delayed while the window is full, like a frame (from a sequence's own runProgram
+   * step the step was judged already); a newer look makes a waiting start moot. Does not take over:
+   * the player stopped the previous program itself.
+   */
+  playNative(start: Partial<NativeStart>): Promise<void>;
   /**
    * Used by the player. transport.frame() when capabilities.frameStreaming, else a uniform frame
    * becomes color() (or white() when frame.kelvin), else only the segments that changed since the
@@ -267,6 +288,10 @@ class LampServiceImpl implements LampService {
   private sequence: SequenceRun | null = null;
   /** Above 0 while a sequence's own step runs (its synchronous part): it must not cancel the sequence. */
   private ownStep = 0;
+  /** Above 0 while a step or native start waits for the flash limiter: frames that would add a swing are held. */
+  private waitingSteps = 0;
+  /** Bumped by every whole look (a look, a frame, power, a native start): an older native start still waiting is moot. */
+  private lookEpoch = 0;
   /** Per-segment brightness as sent (0-100), not part of LampState. */
   private segmentBrightness: number[];
 
@@ -383,25 +408,30 @@ class LampServiceImpl implements LampService {
 
   setGradient = this.guard((on: boolean) => this.runChange({ kind: 'gradient', on }));
 
-  /** Every control and step: commits the change's optimistic look (applyChange) and sends it. */
-  private async runChange(change: LampChange): Promise<void> {
+  /**
+   * Every control and step: commits the change's optimistic look (applyChange) and sends it. A
+   * manual control (`record`) is never delayed but recorded in the flash limiter; a sequence's own
+   * step was judged and recorded by admitStep before it ran.
+   */
+  private async runChange(change: LampChange, record = true): Promise<void> {
     switch (change.kind) {
       case 'power':
         this.takeOver();
-        this.commitChange(change);
+        this.lookEpoch++;
+        this.commitChange(change, record);
         return this.send('power', (t) => t.power(change.on));
       case 'brightness': {
-        const next = this.commitChange(change);
+        const next = this.commitChange(change, record);
         return this.send('brightness', (t) => t.brightness(next.state.brightness));
       }
       case 'gradient':
-        this.commitChange(change);
+        this.commitChange(change, record);
         return this.send('gradient', (t) => t.gradient(change.on));
       case 'segmentBrightness': {
         const { segments, value } = resolveSegmentBrightness(change, this.profile);
         if (segments.length === 0) return;
         this.takeOver();
-        this.commitChange(change);
+        this.commitChange(change, record);
         for (const i of segments) this.unsentSegmentBrightness.set(i, value);
         return this.send('segmentBrightness', (t) => this.flushSegmentBrightness(t));
       }
@@ -409,32 +439,63 @@ class LampServiceImpl implements LampService {
         const changes = change.colors.slice(0, this.profile.segments);
         if (!changes.some(Boolean)) return;
         changes.forEach((c, i) => c && this.unsentSegments.add(i));
-        return this.show(change, null);
+        return this.show(change, null, record);
       }
       case 'color':
-        return this.show(change, (t, s) => t.color(s.color ?? change.rgb));
+        return this.show(change, (t, s) => t.color(s.color ?? change.rgb), record);
       case 'white':
-        return this.show(change, (t, s) => t.white(s.kelvin ?? change.kelvin));
+        return this.show(change, (t, s) => t.white(s.kelvin ?? change.kelvin), record);
       case 'scene':
-        if (!isSceneCode(change.scene.code)) {
-          this.showError(`Unknown scene ${change.scene.code}.`);
-          return;
-        }
-        return this.show(change, (t, s) => t.scene(s.scene ?? change.scene));
       case 'music':
-        if (!this.profile.musicModes.some((m) => m.id === change.music.mode)) {
-          this.showError(`Unknown music mode ${change.music.mode}.`);
-          return;
-        }
-        return this.show(change, (t, s) => t.music(s.music ?? change.music));
+        if (!this.canShow(change)) return;
+        return this.show(change, lookCommandFor(change), record);
       case 'frame':
         return; // frames go through sendFrame
     }
   }
 
-  /** The optimistic look after `change`, committed to the state (what the UI shows at once). */
-  private commitChange(change: LampChange): LampLook {
+  /** Whether the lamp can take the scene or music (an unknown one is reported). */
+  private canShow(change: Extract<LampChange, { kind: 'scene' } | { kind: 'music' }>): boolean {
+    if (change.kind === 'scene' && !isSceneCode(change.scene.code)) {
+      this.showError(`Unknown scene ${change.scene.code}.`);
+      return false;
+    }
+    if (change.kind === 'music' && !this.profile.musicModes.some((m) => m.id === change.music.mode)) {
+      this.showError(`Unknown music mode ${change.music.mode}.`);
+      return false;
+    }
+    return true;
+  }
+
+  playNative = this.guard(async (start: Partial<NativeStart>) => {
+    const changes = nativeChanges(start);
+    if (start.native && !this.canShow(start.native)) return;
+    if (changes.length === 0) return;
+    // A whole new look makes an older native start still waiting moot; a brightness alone does not.
+    const epoch = start.native ? ++this.lookEpoch : this.lookEpoch;
+    const after = () => changes.reduce((look, c) => applyChange(look, c, this.profile), this.getLook());
+    // From a sequence's own runProgram step (ownStep) admitStep judged and recorded the start already.
+    if (this.ownStep === 0 && !this.admitLook(after(), false)) {
+      if (!(await this.awaitLook(after, sleep, () => this.lookEpoch !== epoch))) return;
+    }
+    for (const change of changes) {
+      if (change.kind === 'brightness') {
+        const next = this.commitChange(change, false);
+        await this.send('brightness', (t) => t.brightness(next.state.brightness));
+      } else if (change.kind === 'scene' || change.kind === 'music') {
+        await this.show(change, lookCommandFor(change), false, false);
+      }
+    }
+  });
+
+  /**
+   * The optimistic look after `change`, committed to the state (what the UI shows at once). With
+   * `record` (a manual control: never delayed) the limiter records the change first, so its history
+   * stays true; a judged change (a step, a frame, a native start) was recorded when it was admitted.
+   */
+  private commitChange(change: LampChange, record: boolean): LampLook {
     const next = applyChange(this.getLook(), change, this.profile);
+    if (record) this.admitLook(next, true);
     this.segmentBrightness = next.segmentBrightness;
     this.apply(next.state);
     return next;
@@ -443,6 +504,8 @@ class LampServiceImpl implements LampService {
   admitFrame = (frame: Frame): Frame | null => {
     const { sent, color } = this.planFrame(frame);
     const after = applyChange(this.getLook(), { kind: 'frame', frame: sent, color }, this.profile);
+    // A step waiting for the limiter goes first: frames that would add a swing are held so the window drains.
+    if (this.waitingSteps > 0 && this.flashLimiter.wouldSwing(lookLevels(after, this.profile.segments))) return null;
     return this.admitLook(after, false) ? sent : null;
   };
 
@@ -463,12 +526,17 @@ class LampServiceImpl implements LampService {
 
   /**
    * Whether the flash limiter admits the look the lamp is about to show (recorded if so): entering
-   * a scene or music is an opaque full swing, anything else is judged by its whole-lamp level. With
-   * `force` it is recorded regardless (the change goes to the lamp anyway).
+   * a scene or music (or another one) is an opaque full swing, the same scene or music at another
+   * brightness is judged by that brightness, anything else by its whole-lamp level. With `force` it
+   * is recorded regardless (the change goes to the lamp anyway).
    */
   private admitLook(after: LampLook, force: boolean): boolean {
     const t = monotonicNow();
-    if (looksOpaque(after) && !looksOpaque(this.getLook())) return this.flashLimiter.admitOpaque(t, force);
+    const current = this.getLook();
+    if (looksOpaque(after)) {
+      if (!sameOpaqueLook(current, after)) return this.flashLimiter.admitOpaque(t, force);
+      if (after.state.brightness === current.state.brightness) return true; // the look the lamp shows already
+    }
     return this.flashLimiter.admitLevels(lookLevels(after, this.profile.segments), t, force);
   }
 
@@ -479,10 +547,11 @@ class LampServiceImpl implements LampService {
     const brightnessChanged = this.frameResync || sentFrame.brightness !== this.state.brightness;
     this.frameResync = false;
     this.lastFrame = sentFrame;
+    this.lookEpoch++;
     this.replaceLook(null); // the frame repaints the whole lamp: looks and paints still waiting are moot
     if (brightnessChanged) this.dropPending('brightness'); // and its brightness is newer than the slider's
     const wasOff = !this.state.on;
-    this.commitChange({ kind: 'frame', frame: sentFrame, color });
+    this.commitChange({ kind: 'frame', frame: sentFrame, color }, false); // judged by admitFrame
     const [, sent] = await Promise.all([
       wasOff ? this.send('power', (t) => t.power(true)) : undefined,
       this.exec((t) => {
@@ -551,14 +620,16 @@ class LampServiceImpl implements LampService {
 
   /**
    * Color / white / scene / music (`look`), or a segment paint (null, its segments already in
-   * unsentSegments): take over, show it, turn the lamp on if needed and queue it on the look lane.
+   * unsentSegments): take over (unless it is the player's own native start), show it, turn the lamp
+   * on if needed and queue it on the look lane.
    */
-  private async show(change: LampChange, look: LookCommand | null): Promise<void> {
-    this.takeOver();
+  private async show(change: LampChange, look: LookCommand | null, record: boolean, takeOver = true): Promise<void> {
+    if (takeOver) this.takeOver();
+    this.lookEpoch++;
     this.lastFrame = null;
     this.programBrightness = null;
     const wasOff = !this.state.on;
-    const next = this.commitChange(change);
+    const next = this.commitChange(change, record);
     if (look) this.replaceLook({ command: (t) => look(t, next.state), color: next.state.color });
     await Promise.all([
       wasOff ? this.send('power', (t) => t.power(true)) : undefined,
@@ -621,10 +692,11 @@ class LampServiceImpl implements LampService {
     await Promise.all([brightness, frameColors(t, frame, previous)]);
   }
 
-  private async runStep(a: PrimitiveAction): Promise<void> {
+  /** Runs one step; `judged`: a sequence's own step, judged and recorded by admitStep (a top-level run is a manual control). */
+  private async runStep(a: PrimitiveAction, judged = false): Promise<void> {
     switch (a.kind) {
       case 'runProgram':
-        return this.runProgram(a.programId, a.params);
+        return this.runProgram(a.programId, paramValues(a.params));
       case 'stopProgram':
         runner?.stop();
         return;
@@ -636,7 +708,7 @@ class LampServiceImpl implements LampService {
           return;
         }
         const change = resolveStep(a, this.profile, (message) => this.showError(message));
-        if (change) await this.runChange(change);
+        if (change) await this.runChange(change, !judged);
       }
     }
   }
@@ -648,7 +720,7 @@ class LampServiceImpl implements LampService {
   private runStepSafely = this.guard((step: PrimitiveAction) => {
     this.ownStep++;
     try {
-      return this.runStep(step);
+      return this.runStep(step, true);
     } finally {
       this.ownStep--;
     }
@@ -687,41 +759,65 @@ class LampServiceImpl implements LampService {
 
   /**
    * Waits until the flash limiter admits what a sequence step would leave on the lamp (applyChange
-   * of the look; nothing for runProgram, which the player judges frame by frame, or wait). A step
-   * that stops the program does so before waiting, so the program's frames cannot keep the window
-   * full. The wait is capped at windowMs + STEP_RETRY_MS: by then every earlier swing has left the
-   * window unless a program's frames keep it full (a brightness or gradient step leaves the program
-   * running), and a sequence must not stall behind a program; a step that runs at the deadline is
-   * recorded all the same (nothing reaches the lamp unrecorded). Ends at once when cancelled.
+   * of the look; a runProgram of a native program: the scene or music at its brightness; nothing
+   * for other programs, which the player judges frame by frame, or wait). A step that stops the
+   * program does so before waiting. Ends at once when cancelled.
    */
   private async admitStep(step: PrimitiveAction, sequence: SequenceRun): Promise<void> {
-    let change: LampChange | null;
-    try {
-      change = resolveStep(step, this.profile);
-    } catch {
-      return; // a malformed step: nothing to judge, runStepSafely reports it
-    }
-    if (!change) return;
-    const after = () => applyChange(this.getLook(), change, this.profile);
+    const changes = this.stepChanges(step);
+    if (changes.length === 0) return;
+    const after = () => changes.reduce((look, c) => applyChange(look, c, this.profile), this.getLook());
     if (this.admitLook(after(), false)) return;
-    if (change.kind !== 'brightness' && change.kind !== 'gradient') this.stopProgram();
-    const deadline = monotonicNow() + FLASH_RULE.windowMs + STEP_RETRY_MS;
-    while (monotonicNow() < deadline) {
-      await sequence.sleep(STEP_RETRY_MS);
-      if (sequence.cancelled) return;
-      if (this.admitLook(after(), false)) return;
-    }
-    this.admitLook(after(), true);
+    if (!changes.every((c) => c.kind === 'brightness' || c.kind === 'gradient')) this.stopProgram();
+    await this.awaitLook(after, (ms) => sequence.sleep(ms), () => sequence.cancelled);
   }
 
-  private async runProgram(programId: string, params: ParamValue[] = []): Promise<void> {
+  /** The changes a sequence step makes to the lamp (none for a malformed step: runStepSafely reports it). */
+  private stepChanges(step: PrimitiveAction): LampChange[] {
+    try {
+      if (step.kind === 'runProgram') return nativeChanges(runner?.nativeStart(step.programId, paramValues(step.params)) ?? {});
+      const change = resolveStep(step, this.profile);
+      return change ? [change] : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Retries every STEP_RETRY_MS until the limiter admits (and records) the look `after()` would
+   * leave. The waiting look goes first: meanwhile the player's frames that would add a swing are
+   * held (admitFrame), so the window drains and the look goes out within windowMs. The wait is
+   * capped at windowMs + STEP_RETRY_MS (manual taps, never delayed, could keep the window full, and
+   * a sequence must not stall behind the user): at the deadline the look is recorded regardless and
+   * goes out, as the last resort (nothing reaches the lamp unrecorded). False when `cancelled()`
+   * ended the wait.
+   */
+  private async awaitLook(
+    after: () => LampLook,
+    sleep: (ms: number) => Promise<void>,
+    cancelled: () => boolean,
+  ): Promise<boolean> {
+    this.waitingSteps++;
+    try {
+      const deadline = monotonicNow() + FLASH_RULE.windowMs + STEP_RETRY_MS;
+      while (monotonicNow() < deadline) {
+        await sleep(STEP_RETRY_MS);
+        if (cancelled()) return false;
+        if (this.admitLook(after(), false)) return true;
+      }
+      this.admitLook(after(), true);
+      return true;
+    } finally {
+      this.waitingSteps--;
+    }
+  }
+
+  private async runProgram(programId: string, params: ParamValues): Promise<void> {
     if (!runner) {
       this.showError('Programs are not available right now.');
       return;
     }
-    const values: ParamValues = {};
-    for (const { key, value } of params) values[key] = value;
-    await runner.play(programId, values);
+    await runner.play(programId, params);
   }
 
   private stopProgram(): void {
@@ -871,6 +967,18 @@ class SequenceRun {
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** The transport command for a scene or music look, given the state it was committed as. */
+function lookCommandFor(change: Extract<LampChange, { kind: 'scene' } | { kind: 'music' }>): LookCommand {
+  return change.kind === 'scene' ? (t, s) => t.scene(s.scene ?? change.scene) : (t, s) => t.music(s.music ?? change.music);
+}
+
+/** A runProgram step's params as the player takes them. */
+function paramValues(params: ParamValue[] = []): ParamValues {
+  const values: ParamValues = {};
+  for (const { key, value } of params) values[key] = value;
+  return values;
+}
 
 /** Calls every listener; one that throws is logged and skipped, so it cannot break the others or a lane. */
 function notify<T>(listeners: Set<(value: T) => void>, value: T): void {

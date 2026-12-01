@@ -173,6 +173,8 @@ export interface FlashLimiter {
    * nothing reaches the lamp unrecorded); the result still says whether it was within the rule.
    */
   admitLevels(levels: Levels, tMs: number, force?: boolean): boolean;
+  /** Whether showing `levels` now would complete a swing on some channel (a change the rule counts); records nothing. */
+  wouldSwing(levels: Levels): boolean;
   /**
    * Whether the lamp may switch to a look of unknown level at `tMs` (a scene, a music mode). True
    * records one full swing on every channel and makes the next output a swing too (anything is a
@@ -214,6 +216,8 @@ export function createFlashLimiter(rule: Readonly<FlashRule> = FLASH_RULE): Flas
   };
   reset();
   const recent = (ch: Channel, tMs: number) => ends[ch].filter((end) => tMs - end < rule.windowMs);
+  const wouldSwing = (levels: Levels): boolean =>
+    CHANNELS.some((ch) => stepRun(runs[ch], levels[ch], rule.threshold).swing);
   const admitLevels = (levels: Levels, tMs: number, force = false): boolean => {
     const next = CHANNELS.map((ch) => stepRun(runs[ch], levels[ch], rule.threshold));
     const blocked = CHANNELS.some((ch, i) => next[i].swing && recent(ch, tMs).length >= rule.maxSwings);
@@ -227,6 +231,7 @@ export function createFlashLimiter(rule: Readonly<FlashRule> = FLASH_RULE): Flas
   return {
     admit: (frame, tMs) => admitLevels(lampLevels(frame), tMs),
     admitLevels,
+    wouldSwing,
     admitOpaque(tMs, force = false) {
       const blocked = CHANNELS.some((ch) => recent(ch, tMs).length >= rule.maxSwings);
       if (blocked && !force) return false;
