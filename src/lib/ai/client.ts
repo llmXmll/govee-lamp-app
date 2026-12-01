@@ -1,13 +1,12 @@
 /**
  * Anthropic client for the user's own API key, on their own phone.
- *
- * CONTRACT STUB: implemented test-first by the plan task that owns this file.
  */
-import type Anthropic from '@anthropic-ai/sdk';
+import Anthropic from '@anthropic-ai/sdk';
 
-import { notImplemented } from '../notImplemented';
-
-/** new Anthropic({ apiKey, dangerouslyAllowBrowser: true }) */
-export function createClient(_apiKey: string): Anthropic {
-  return notImplemented('createClient');
+/**
+ * The key is the owner's own and never leaves their device except to call the API, so the SDK's
+ * browser guard is switched off (the web build looks like a browser to it).
+ */
+export function createClient(apiKey: string): Anthropic {
+  return new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
 }
