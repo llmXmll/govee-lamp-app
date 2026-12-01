@@ -14,13 +14,13 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { AppState } from 'react-native';
 
-import { parseColorValue, type RGB } from '../color';
+import { clamp, parseColorValue, type RGB } from '../color';
 import type { Frame } from '../govee/types';
 import { lamp, registerProgramRunner, type LampService, type ProgramRunner } from '../lamp/service';
 import { useAppStore } from '../store/store';
 import { BUILTIN_PROGRAMS } from './builtins';
 import { defaultParamValues } from './normalize';
-import type { LightProgram, NativeProgram, ParamValues, ProgramSpec } from './program';
+import type { LightProgram, NativeProgram, NumValue, ParamValues, ProgramSpec } from './program';
 import { renderFrame } from './render';
 
 export type PlayerState = {
@@ -52,7 +52,10 @@ export interface Player {
 }
 
 export interface PlayerDeps {
-  lamp: Pick<LampService, 'profile' | 'sendFrame' | 'playScene' | 'setMusic' | 'getTransport'>;
+  lamp: Pick<
+    LampService,
+    'profile' | 'sendFrame' | 'playScene' | 'setMusic' | 'getTransport' | 'getState' | 'setBrightness'
+  >;
   getMaxFps(): number;
   render(program: ProgramSpec, tMs: number, params: ParamValues, segmentCount: number): Frame;
   defaults(program: ProgramSpec): ParamValues;
@@ -81,6 +84,10 @@ export function createPlayer(deps: PlayerDeps): Player {
   let interval: unknown = null;
   let stopWatchingBackground: (() => void) | null = null;
   let awake = false;
+  /** Counts program runs (every play / stop), so late async steps can tell they are stale. */
+  let run = 0;
+  /** Above 0 while one of the player's own lamp commands runs its synchronous part. */
+  let ownCommandDepth = 0;
   // One frame send at a time. Animation frames are dropped while the lamp is busy; a static frame
   // waits instead (only the latest one), so the lamp ends on the last value without a backlog.
   let sending = false;
@@ -121,9 +128,7 @@ export function createPlayer(deps: PlayerDeps): Player {
   /** Renders with the lamp's current brightness unless the program sets its own. */
   function render(program: LightProgram, tMs: number, params: ParamValues): Frame {
     const frame = deps.render(program, tMs, params, deps.lamp.profile.segments);
-    if (program.brightness !== undefined) return frame;
-    const brightness = currentBrightness(deps.lamp);
-    return brightness === null ? frame : { ...frame, brightness };
+    return program.brightness !== undefined ? frame : { ...frame, brightness: deps.lamp.getState().brightness };
   }
 
   function fpsFor(program: LightProgram): number {
@@ -132,14 +137,35 @@ export function createPlayer(deps: PlayerDeps): Player {
     return fps >= 1 ? fps : 1;
   }
 
+  /**
+   * Runs one of the player's own lamp commands (scene, music, brightness). The lamp service stops
+   * the running program on manual controls, synchronously before its first await: a stop() during
+   * that synchronous part comes from this very command and is ignored. Stops at any other time work.
+   */
+  function ownCommand(command: () => Promise<void>): Promise<void> {
+    ownCommandDepth++;
+    try {
+      return command();
+    } finally {
+      ownCommandDepth--;
+    }
+  }
+
   function applyNative(native: NativeProgram, params: ParamValues): Promise<void> {
-    if (native.kind === 'scene') return deps.lamp.playScene({ code: native.code, name: native.name });
-    return deps.lamp.setMusic({
-      mode: native.mode,
-      sensitivity: native.sensitivity,
-      autoColor: native.autoColor,
-      rgb: musicColor(native.color, params),
-    });
+    return ownCommand(() =>
+      native.kind === 'scene'
+        ? deps.lamp.playScene({ code: native.code, name: native.name })
+        : deps.lamp.setMusic({
+            mode: native.mode,
+            sensitivity: native.sensitivity,
+            autoColor: native.autoColor,
+            rgb: musicColor(native.color, params),
+          }),
+    );
+  }
+
+  function applyBrightness(percent: number): Promise<void> {
+    return ownCommand(() => deps.lamp.setBrightness(percent));
   }
 
   /** Ends whatever is playing (ticks, background watch, a waiting static frame), then commits `next`. */
@@ -149,11 +175,13 @@ export function createPlayer(deps: PlayerDeps): Player {
     stopWatchingBackground?.();
     stopWatchingBackground = null;
     waiting = null;
+    run++;
     setAwake(next.playing);
     setState(next);
   }
 
   function stop() {
+    if (ownCommandDepth > 0) return; // the lamp service reacting to the player's own command
     switchTo(IDLE_PLAYER_STATE);
   }
 
@@ -164,8 +192,14 @@ export function createPlayer(deps: PlayerDeps): Player {
       const active = { programId: program.id, program, params: merged, startedAt };
       const native = program.kind === 'native' ? program.native : undefined;
       if (native) {
+        // Stops the previous program here: the lamp service's stop during the command is ignored.
         switchTo({ ...active, playing: false, fps: 0 });
-        return applyNative(native, merged);
+        const thisRun = run;
+        await applyNative(native, merged);
+        // After the scene/music command, unless the program was stopped or replaced meanwhile.
+        const brightness = ownBrightness(program.brightness, merged);
+        if (brightness !== null && run === thisRun) await applyBrightness(brightness);
+        return;
       }
       const first = render(program, 0, merged);
       if (program.kind !== 'animated') {
@@ -191,7 +225,12 @@ export function createPlayer(deps: PlayerDeps): Player {
       setState({ ...state, params });
       if (program.kind === 'animated') return; // the next tick renders with it
       if (program.kind === 'native' && program.native) {
-        if (program.native.kind === 'music') void applyNative(program.native, params);
+        // Only what uses the param goes to the lamp again: the music color and/or the brightness.
+        const { native } = program;
+        const ref = `$${key}`;
+        if (native.kind === 'music' && native.color === ref) void applyNative(native, params);
+        const brightness = program.brightness === ref ? ownBrightness(ref, params) : null;
+        if (brightness !== null) void applyBrightness(brightness);
         return;
       }
       show(render(program, 0, params), true);
@@ -215,13 +254,10 @@ export function createPlayer(deps: PlayerDeps): Player {
   };
 }
 
-/**
- * The lamp's current brightness, when the injected lamp can report its state (the app's lamp
- * service can); frames of programs without their own brightness keep it ("leave as is").
- */
-function currentBrightness(source: PlayerDeps['lamp']): number | null {
-  const reader = source as PlayerDeps['lamp'] & Partial<Pick<LampService, 'getState'>>;
-  return typeof reader.getState === 'function' ? reader.getState().brightness : null;
+/** A native program's own brightness (a number or "$param"), clamped to 1-100; null = unset (leave the lamp's). */
+function ownBrightness(value: NumValue | undefined, params: ParamValues): number | null {
+  const resolved = typeof value === 'string' && value.startsWith('$') ? params[value.slice(1)] : value;
+  return typeof resolved === 'number' && Number.isFinite(resolved) ? clamp(resolved, 1, 100) : null;
 }
 
 /** A native music color ("#hex", a name, "kelvin:K" or "$param"); unparseable = the lamp's own. */

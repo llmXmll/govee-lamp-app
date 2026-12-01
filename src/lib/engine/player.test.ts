@@ -13,6 +13,7 @@ import {
   createProgramRunner,
   findProgram,
   IDLE_PLAYER_STATE,
+  type Player,
   type PlayerDeps,
   type PlayerState,
 } from './player';
@@ -92,10 +93,10 @@ interface SetupOptions {
   /** null = no lamp connected */
   transportMaxFps?: number | null;
   lampBrightness?: number;
-  /** false = a lamp with only the PlayerDeps methods (no getState) */
-  lampReportsState?: boolean;
   /** sendFrame promises stay pending until releaseSends() */
   holdSends?: boolean;
+  /** playScene / setMusic promises stay pending until releaseLampCommands() */
+  holdLampCommands?: boolean;
 }
 
 function setup(opts: SetupOptions = {}) {
@@ -104,28 +105,48 @@ function setup(opts: SetupOptions = {}) {
   const sent: Frame[] = [];
   const scenes: SceneRef[] = [];
   const music: MusicOptions[] = [];
+  const brightness: number[] = [];
+  /** Scene, music and brightness commands in call order. */
+  const commands: string[] = [];
   const heldSends: (() => void)[] = [];
-  const renders: { name: string; tMs: number; params: ParamValues; segmentCount: number }[] = [];
+  const heldCommands: (() => void)[] = [];
+  const commandDone = () =>
+    opts.holdLampCommands ? new Promise<void>((resolve) => heldCommands.push(resolve)) : Promise.resolve();
+  const renders:{ name: string; tMs: number; params: ParamValues; segmentCount: number }[] = [];
   const intervals = new Map<number, { fn: () => void; ms: number }>();
   let nextHandle = 1;
   let now = 1_000;
   const keepAwake: boolean[] = [];
   const backgroundListeners = new Set<() => void>();
+  let player: Player | null = null;
+  // Like the lamp service: a manual control (scene, music) stops the running program, synchronously.
+  const stopRunningProgram = () => {
+    if (player && player.getState().programId !== null) player.stop();
+  };
 
-  // Like the app's lamp service, the fake lamp can also report its state (unless told not to).
-  const lamp = {
-    ...(opts.lampReportsState === false ? {} : { getState: () => lampState }),
+  const lamp: PlayerDeps['lamp'] = {
     profile: H8076_PROFILE,
+    getState: () => lampState,
     getTransport: () => transport,
-    sendFrame: (frame: Frame) => {
+    sendFrame: (frame) => {
       sent.push(frame);
       return opts.holdSends ? new Promise<void>((resolve) => heldSends.push(resolve)) : Promise.resolve();
     },
-    playScene: async (scene: SceneRef) => {
+    playScene: async (scene) => {
+      stopRunningProgram();
+      commands.push('scene');
       scenes.push(scene);
+      await commandDone();
     },
-    setMusic: async (options: MusicOptions) => {
+    setMusic: async (options) => {
+      stopRunningProgram();
+      commands.push('music');
       music.push(options);
+      await commandDone();
+    },
+    setBrightness: async (percent) => {
+      commands.push('brightness');
+      brightness.push(percent);
     },
   };
 
@@ -157,11 +178,15 @@ function setup(opts: SetupOptions = {}) {
     },
   };
 
+  const created = createPlayer(deps);
+  player = created;
   return {
-    player: createPlayer(deps),
+    player: created,
     sent,
     scenes,
     music,
+    brightness,
+    commands,
     renders,
     keepAwake,
     /** Active interval periods in ms. */
@@ -177,6 +202,10 @@ function setup(opts: SetupOptions = {}) {
     },
     async releaseSends() {
       heldSends.splice(0).forEach((resolve) => resolve());
+      await flush();
+    },
+    async releaseLampCommands() {
+      heldCommands.splice(0).forEach((resolve) => resolve());
       await flush();
     },
     goBackground() {
@@ -379,12 +408,74 @@ test('setParam on native music re-sends setMusic with the "$param" color; a scen
   expect(h.player.getState().params).toEqual({ level: 3 });
 });
 
-test('a lamp that cannot report its state gets the rendered brightness', async () => {
-  const h = setup({ lampReportsState: false });
+const B_PARAM: ParamDef = { key: 'b', label: 'Brightness', type: 'number', default: 55 };
 
-  await h.player.play(STATIC);
+test('a native program sets its own brightness after the scene/music command ("$param" resolved, clamped 1-100)', async () => {
+  const h = setup();
 
-  expect(h.sent[0].brightness).toBe(100);
+  await h.player.play({ ...SCENE, brightness: 30 });
+  await h.player.play({ ...MUSIC, brightness: '$b', params: [B_PARAM] });
+  await h.player.play({ ...SCENE, brightness: 500 });
+  expect(h.brightness).toEqual([30, 55, 100]);
+
+  // unset: the lamp keeps its brightness
+  await h.player.play(SCENE);
+  await h.player.play(MUSIC);
+  expect(h.brightness).toEqual([30, 55, 100]);
+
+  expect(h.commands).toEqual(['scene', 'brightness', 'music', 'brightness', 'scene', 'brightness', 'scene', 'music']);
+});
+
+test('setParam on a native program sets the brightness when its brightness param changes, and nothing else', async () => {
+  const h = setup();
+
+  await h.player.play({ ...MUSIC, brightness: '$b', params: [B_PARAM, LEVEL_PARAM] });
+  h.player.setParam('b', 40);
+  h.player.setParam('level', 3); // not used by the lamp command
+  await flush();
+
+  expect(h.brightness).toEqual([55, 40]);
+  expect(h.music).toHaveLength(1); // the music mode is not re-sent for a brightness change
+});
+
+test('a native program stopped or replaced while its scene command is in flight does not set its brightness', async () => {
+  const h = setup({ holdLampCommands: true });
+
+  const stopped = h.player.play({ ...SCENE, brightness: 30 });
+  h.player.stop(); // the user stops while the lamp is still busy
+  expect(h.player.getState()).toEqual(IDLE_PLAYER_STATE);
+  await h.releaseLampCommands();
+  await stopped;
+
+  const replaced = h.player.play({ ...SCENE, brightness: 30 });
+  await h.player.play(STATIC); // something else takes over meanwhile
+  await h.releaseLampCommands();
+  await replaced;
+
+  expect(h.brightness).toEqual([]);
+  expect(h.player.getState().programId).toBe('p-static');
+});
+
+test("a native program is not stopped by the lamp service reacting to the player's own scene/music command", async () => {
+  const h = setup(); // the fake lamp stops the running program on scene/music, like the lamp service
+
+  await h.player.play(ANIMATED);
+  await h.player.play(SCENE); // the player stops the animation itself
+  expect(h.player.getState().programId).toBe('p-scene');
+  expect(h.intervalPeriods()).toEqual([]);
+  expect(h.keepAwake).toEqual([true, false]);
+
+  await h.player.play({
+    ...MUSIC,
+    native: { kind: 'music', mode: 3, sensitivity: 40, color: '$tint' },
+    params: [{ key: 'tint', label: 'Color', type: 'color', default: '#0000ff' }],
+  });
+  h.player.setParam('tint', '#ff0000'); // re-sends setMusic
+  expect(h.music).toHaveLength(2);
+  expect(h.player.getState().programId).toBe('p-music');
+
+  h.player.stop(); // a normal stop still stops
+  expect(h.player.getState()).toEqual(IDLE_PLAYER_STATE);
 });
 
 test('fps below 1 falls back to 1 fps (never a tight timer loop)', async () => {
