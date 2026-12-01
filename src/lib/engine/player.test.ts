@@ -7,6 +7,7 @@ import { H8076_PROFILE } from '../govee/profile';
 import type { Frame, LampState, LampTransport, MusicOptions, SceneRef } from '../govee/types';
 import { createLampService, INITIAL_LAMP_STATE, registerProgramRunner } from '../lamp/service';
 import { lookLevels } from '../lamp/stepModel';
+import type { PrimitiveAction } from '../lamp/actions';
 import { useAppStore } from '../store/store';
 import { BUILTIN_PROGRAMS } from './builtins';
 import { createFlashLimiter, FLASH_RULE, lampLevels, lampLevelsOfState, maxSwingsInWindow } from './flash';
@@ -1107,7 +1108,8 @@ describe('flash limiter', () => {
     const worst = (samples: { t: number; v: Levels }[]) =>
       Math.max(...(['r', 'g', 'b'] as const).map((ch) => maxSwingsInWindow(samples.map((s) => ({ t: s.t, v: s.v[ch] })))));
 
-    async function e2e(segments = 15, programs: LightProgram[] = [oddMask, BLACK_STATIC], latencyMs = 0) {
+    /** `sceneLevel`: what the lamp physically shows on every channel while a scene or music is on (default: its brightness). */
+    async function e2e(segments = 15, programs: LightProgram[] = [oddMask, BLACK_STATIC], latencyMs = 0, sceneLevel: number | null = null) {
       jest.useFakeTimers();
       const svc = createLampService({ ...H8076_PROFILE, segments });
       const demo = createDemoTransport({ latencyMs });
@@ -1161,7 +1163,10 @@ describe('flash limiter', () => {
           seen = demo.log.length;
           if (latencyMs > 0) continue; // the demo answers queryState after its latency: sample the log instead
           const st = await demo.queryState();
-          if (st) transport.push({ t: monotonicNow(), v: lampLevelsOfState({ ...INITIAL_LAMP_STATE, ...st }, segments, segmentBrightness) });
+          if (!st) continue;
+          const full = { ...INITIAL_LAMP_STATE, ...st };
+          const opaque = full.on && (full.scene || full.music) && sceneLevel !== null;
+          transport.push({ t: monotonicNow(), v: opaque ? { r: sceneLevel, g: sceneLevel, b: sceneLevel } : lampLevelsOfState(full, segments, segmentBrightness) });
         }
       }
       const shownLevels = () => shown.map((f, i) => ({ t: shownAt[i], v: lampLevels(f) }));
@@ -1413,6 +1418,27 @@ describe('flash limiter', () => {
       expect(results.filter(Boolean).length).toBeLessThan(results.length);
       expect(worst(h.transport)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
       expect(worst(looks)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+    });
+
+    describe('a scene whose real look is not its brightness (Night Light is dim at 100 %, a red scene has no green or blue): leaving it is a swing', () => {
+      const sequences: [string, (n: number) => PrimitiveAction[]][] = [
+        ['scene, odd-mask', () => [{ kind: 'scene', code: 22 }, { kind: 'runProgram', programId: 'p-odd100' }]],
+        ['native scene, odd-mask', () => [{ kind: 'runProgram', programId: 'p-ns' }, { kind: 'runProgram', programId: 'p-odd100' }]],
+        ['scene, white', () => [{ kind: 'scene', code: 22 }, { kind: 'color', color: '#ffffff' }]],
+      ];
+      const cases: [string, number, number][] = [7, 14, 15].flatMap((n) => sequences.map(([name]): [string, number, number] => [name, n, 0])).concat(sequences.map(([name]): [string, number, number] => [name, 15, 1]));
+      test.each(cases)('%s x 20 at %i segments, the scene physically at level %i: the transport stays within FLASH_RULE', async (name, segments, real) => {
+        const steps = sequences.find(([label]) => label === name)![1](segments);
+        const bright: LightProgram = { ...oddMaskFor(segments), id: 'p-odd100', brightness: 100 };
+        const ns: LightProgram = { id: 'p-ns', name: 'Scene', kind: 'native', layers: [], native: { kind: 'scene', code: 22 }, brightness: 100 };
+        const h = await e2e(segments, [bright, ns], 0, real);
+        void h.svc.setBrightness(100);
+        const run = h.svc.run({ kind: 'sequence', repeat: 20, steps });
+        await h.runFor(20_000);
+        await run;
+        h.p.stop();
+        expect(worst(h.transport)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+      }, 60_000);
     });
 
     describe('a stale native start never lands on the lamp', () => {

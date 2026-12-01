@@ -7,6 +7,7 @@ import { BUILTIN_PROGRAMS } from './builtins';
 import { kelvinToRgb } from '../color';
 import { INITIAL_LAMP_STATE } from '../lamp/service';
 import { FLASH_RULE, countSwings, createFlashLimiter, lampLevels, lampLevelsOfState, maxSwingsInWindow } from './flash';
+import type { Levels } from './flash';
 import { defaultParamValues } from './normalize';
 import type { ProgramSpec } from './program';
 import { renderFrame } from './render';
@@ -330,32 +331,40 @@ describe('createFlashLimiter: levels, opaque looks and forced records', () => {
     expect(limiter.admitLevels({ r: 0, g: 0, b: 0 }, 1025)).toBe(true);
   });
 
-  test('admitOpaque is one full swing on every channel for the look itself, and a sample of the physical run (the level it completes a swing to counts too)', () => {
+  test('admitOpaque: a change into or out of a scene is a swing (the entry, and one exit on the first value after it), on top of the physical run the look is a sample of', () => {
     const limiter = createFlashLimiter();
     expect(limiter.admitLevels({ r: 0.8, g: 0, b: 0 }, 0)).toBe(true);
     expect(limiter.admitOpaque(1, 10)).toBe(true); // the entry swing (1); 0.8 -> 1 is no move
-    expect(limiter.admitLevels({ r: 0.8, g: 0, b: 0 }, 20)).toBe(true); // back from the scene at nearly the same level: no swing
-    for (let i = 0; i < 5; i++) expect(limiter.admitLevels({ r: i % 2 ? 0.8 : 0, g: 0, b: 0 }, 30 + i * 10)).toBe(true);
-    // swings so far: opaque (10), 30, 40, 50, 60, 70 = 6, the lamp dark
-    expect(limiter.admitOpaque(0.5, 80)).toBe(false);
-    expect(limiter.admitLevels({ r: 0, g: 0, b: 0 }, 80)).toBe(true); // the level it already shows: no change
-    expect(limiter.admitLevels({ r: 0.8, g: 0, b: 0 }, 80)).toBe(false); // a 7th swing
-    expect(limiter.admitOpaque(1, 80, true)).toBe(false); // forced: the entry swing and the 0 -> 1 swing it completes
-    expect(limiter.admitLevels({ r: 1, g: 1, b: 1 }, 1025)).toBe(true); // lit still: no change
-    expect(limiter.admitLevels({ r: 0, g: 0, b: 0 }, 1025)).toBe(false); // 30..80 still inside: 7
-    expect(limiter.admitLevels({ r: 0, g: 0, b: 0 }, 1085)).toBe(true);
-    // a scene at the same level as the lamp is the entry swing only; one at another level completes that move too
+    expect(limiter.wouldSwing({ r: 0.8, g: 1, b: 1 })).toBe(true); // out of a scene: a swing, whatever the level
+    expect(limiter.admitLevels({ r: 0.8, g: 0, b: 0 }, 20)).toBe(true); // the exit (2), at nearly the same level
+    for (let i = 0; i < 4; i++) expect(limiter.admitLevels({ r: i % 2 ? 0.8 : 0, g: 0, b: 0 }, 30 + i * 10)).toBe(true);
+    // swings on red so far: entry (10), exit (20), 30, 40, 50, 60 = 6, the lamp at 0.8
+    expect(limiter.admitOpaque(0.5, 70)).toBe(false);
+    expect(limiter.admitLevels({ r: 0.8, g: 0, b: 0 }, 70)).toBe(true); // the level it already shows: no change
+    expect(limiter.admitLevels({ r: 0, g: 0, b: 0 }, 70)).toBe(false); // a 7th swing
+    expect(limiter.admitOpaque(0, 70, true)).toBe(false); // forced: the entry, and the 0.8 -> 0 swing it completes
+    expect(limiter.admitLevels({ r: 0, g: 0, b: 0 }, 1015)).toBe(false); // the exit: 20..70 still inside (7)
+    expect(limiter.admitLevels({ r: 0, g: 0, b: 0 }, 1075)).toBe(true); // the exit, once the window slid
+    // a scene entered at the lamp's level is the entry swing; one entered at another level completes that move too
     const l2 = createFlashLimiter();
     expect(l2.admitLevels({ r: 1, g: 1, b: 1 }, 0)).toBe(true);
     for (let i = 1; i <= 5; i++) expect(l2.admitLevels({ r: 1 - (i % 2), g: 1 - (i % 2), b: 1 - (i % 2) }, i * 10)).toBe(true); // 5 swings, ending dark
     expect(l2.admitOpaque(0, 60)).toBe(true); // 6: the entry
-    expect(l2.admitLevels({ r: 0, g: 0, b: 0 }, 70)).toBe(true); // no change
-    expect(l2.admitLevels({ r: 1, g: 1, b: 1 }, 70)).toBe(false); // the 7th
+    expect(l2.admitLevels({ r: 0, g: 0, b: 0 }, 70)).toBe(false); // the exit would be a 7th, even back at the same level
     const l3 = createFlashLimiter();
     expect(l3.admitLevels({ r: 1, g: 1, b: 1 }, 0)).toBe(true);
-    for (let i = 1; i <= 4; i++) expect(l3.admitLevels({ r: 1 - (i % 2), g: 1 - (i % 2), b: 1 - (i % 2) }, i * 10)).toBe(true); // 4 swings, ending lit
-    expect(l3.admitOpaque(0, 50)).toBe(true); // the entry (5) and the 1 -> 0 swing it completes (6)
-    expect(l3.admitLevels({ r: 1, g: 1, b: 1 }, 60)).toBe(false); // the 7th
+    for (let i = 1; i <= 3; i++) expect(l3.admitLevels({ r: 1 - (i % 2), g: 1 - (i % 2), b: 1 - (i % 2) }, i * 10)).toBe(true); // 3 swings, ending dark
+    expect(l3.admitOpaque(1, 40)).toBe(true); // the entry (4) and the 0 -> 1 swing it completes (5)
+    expect(l3.admitLevels({ r: 1, g: 1, b: 1 }, 50)).toBe(true); // the exit (6)
+    expect(l3.admitLevels({ r: 0, g: 0, b: 0 }, 60)).toBe(false); // the 7th
+    // two scenes in a row: one exit, after the last
+    const l4 = createFlashLimiter();
+    expect(l4.admitLevels({ r: 1, g: 1, b: 1 }, 0)).toBe(true);
+    expect(l4.admitOpaque(1, 10)).toBe(true);
+    expect(l4.admitOpaque(1, 20)).toBe(true);
+    expect(l4.recorded(20)).toEqual({ r: 2, g: 2, b: 2 });
+    expect(l4.admitLevels({ r: 1, g: 1, b: 1 }, 30)).toBe(true);
+    expect(l4.recorded(30)).toEqual({ r: 3, g: 3, b: 3 });
   });
 
   test('wouldSwing tells whether levels would complete a swing on some channel, recording nothing', () => {
@@ -366,10 +375,10 @@ describe('createFlashLimiter: levels, opaque looks and forced records', () => {
     expect(limiter.wouldSwing({ r: 0.7, g: 0, b: 0 })).toBe(false); // under the threshold
     expect(limiter.wouldSwing({ r: 0.8, g: 0.3, b: 0 })).toBe(true); // on another channel
     expect(limiter.wouldSwing({ r: 0, g: 0, b: 0 })).toBe(true); // asking recorded nothing
-    expect(limiter.admitOpaque(1, 10)).toBe(true); // on red 0.8 -> 1 is no move (the entry swing only); on g and b 0 -> 1 is one
-    expect(limiter.wouldSwing({ r: 0.8, g: 1, b: 1 })).toBe(false); // the look was a sample of the run: 1 -> 0.8 is no move
-    expect(limiter.wouldSwing({ r: 0.7, g: 1, b: 1 })).toBe(true); // 1 -> 0.7 is
-    expect(limiter.wouldSwing({ r: 0.8, g: 0, b: 0 })).toBe(true); // and so is 1 -> 0 on green and blue
+    expect(limiter.admitOpaque(1, 10)).toBe(true);
+    expect(limiter.wouldSwing({ r: 0.8, g: 1, b: 1 })).toBe(true); // anything out of a scene is a swing, even at its level
+    expect(limiter.admitLevels({ r: 0.8, g: 1, b: 1 }, 20)).toBe(true); // the exit
+    expect(limiter.wouldSwing({ r: 0.8, g: 1, b: 1 })).toBe(false); // and now the run goes on as the physical one
   });
 
   test('after an opaque look at full brightness a dark value is a swing (1 -> 0) and a rise after it another: nothing of the run is lost', () => {
@@ -378,20 +387,20 @@ describe('createFlashLimiter: levels, opaque looks and forced records', () => {
     expect(limiter.admitLevels(L(1), 0)).toBe(true);
     expect(limiter.admitOpaque(1, 100)).toBe(true); // 1
     expect(limiter.wouldSwing(L(0))).toBe(true);
-    expect(limiter.admitLevels(L(0), 200)).toBe(true); // 2: 1 -> 0 across the look
+    expect(limiter.admitLevels(L(0), 200)).toBe(true); // 2 and 3: the exit, and 1 -> 0 across the look
     expect(limiter.wouldSwing(L(0.6))).toBe(true); // 0 -> 0.6 is a reversal of 0.6
     expect(limiter.wouldSwing(L(0.2))).toBe(false);
     const tail: boolean[] = [];
     for (const [v, t] of [
-      [0.6, 300], // 3
-      [0, 400], // 4
-      [0.6, 500], // 5
-      [0, 600], // 6
-      [0.6, 700], // a 7th: rejected
+      [0.6, 300], // 4
+      [0, 400], // 5
+      [0.6, 500], // 6
+      [0, 600], // a 7th: rejected
+      [0.2, 700], // still a 7th (0.6 -> 0.2)
     ] as const) {
       tail.push(limiter.admitLevels(L(v), t));
     }
-    expect(tail).toEqual([true, true, true, true, false]);
+    expect(tail).toEqual([true, true, true, false, false]);
   });
 
   test('the run restarted after an opaque look keeps the opaque level: a small move out of it is not a swing until it reaches the threshold', () => {
@@ -401,13 +410,13 @@ describe('createFlashLimiter: levels, opaque looks and forced records', () => {
     expect(limiter.admitOpaque(0.3, 10)).toBe(true); // the scene at brightness 30: swing 1
     const admitted = (
       [
-        [0.5, 100], // out of the scene: 0.3 -> 0.5 is no move of 0.25 yet
-        [0.7, 1150], // 0.3 -> 0.7 completes here: swing 2 (an old limiter counted it at 100 and lost it)
-        [0, 1250], // 3
-        [0.7, 1350], // 4
-        [0, 1450], // 5
-        [0.7, 1550], // 6
-        [0, 1650], // 1150..1650: 6 in the window
+        [0.5, 100], // out of the scene: the exit swing (2); 0.3 -> 0.5 is no physical move of 0.25 yet
+        [0.7, 1150], // 0.3 -> 0.7 completes here: swing 3 (an old limiter counted it at 100 and lost it)
+        [0, 1250], // 4
+        [0.7, 1350], // 5
+        [0, 1450], // 6 (10 and 100 have left the window)
+        [0.7, 1550], // 1150..1550: 5
+        [0, 1650], // 6
         [0.7, 1750], // a 7th in (750, 1750]: rejected
       ] as const
     ).map(([v, t]) => limiter.admitLevels(L(v), t));
@@ -415,7 +424,7 @@ describe('createFlashLimiter: levels, opaque looks and forced records', () => {
     // the restarted run has the direction of the move out of the opaque level when that move is big enough
     const l2 = createFlashLimiter();
     expect(l2.admitOpaque(1, 0)).toBe(true); // the first sample
-    expect(l2.admitLevels(L(0.5), 10)).toBe(true); // 1 -> 0.5: falling
+    expect(l2.admitLevels(L(0.5), 10)).toBe(true); // the exit; 1 -> 0.5: falling
     expect(l2.wouldSwing(L(0.3))).toBe(false); // still falling
     expect(l2.wouldSwing(L(0.74))).toBe(false); // a reversal under the threshold
     expect(l2.wouldSwing(L(0.75))).toBe(true);
@@ -428,13 +437,13 @@ describe('createFlashLimiter: levels, opaque looks and forced records', () => {
       [
         [0, 0],
         ['opaque', 100], // the scene at brightness 20: the entry swing (1); 0 -> 0.2 is no move yet
-        [0.2, 150], // no move either
-        [0.44, 1200], // 0 -> 0.44 completes here (2): the run from 0 carried across the look
-        [0, 1300], // 3
-        [0.44, 1400], // 4
-        [0, 1500], // 5
-        [0.44, 1600], // 6 (100 has left the window)
-        [0, 1700], // 1200..1700: 6
+        [0.2, 150], // the exit swing (2); no physical move either
+        [0.44, 1200], // 0 -> 0.44 completes here (3): the run from 0 carried across the look
+        [0, 1300], // 4
+        [0.44, 1400], // 5
+        [0, 1500], // 6 (100 and 150 have left the window)
+        [0.44, 1600], // 1200..1600: 5
+        [0, 1700], // 6
         [0.44, 1800], // a physical 7th in (800, 1800]: rejected
       ] as const
     ).map(([v, t]) => (v === 'opaque' ? limiter.admitOpaque(0.2, t) : limiter.admitLevels(L(v), t)));
@@ -511,20 +520,26 @@ describe('createFlashLimiter: levels, opaque looks and forced records', () => {
       // levels plus one entry swing per opaque look, and is never short of a physical swing in any window.
       const counter = createFlashLimiter({ windowMs: 1e9, maxSwings: 1e9, threshold: THRESHOLD });
       const history: number[] = [];
+      let before = 0;
       for (const e of events) {
         const levels = { r: e.v, g: e.v, b: e.v }; // one physical level: an opaque look sets every channel
-        const swing = counter.wouldSwing(levels);
-        if (e.opaque) {
-          counter.admitOpaque(e.v, e.t);
-          history.push(e.t);
-          if (swing) history.push(e.t);
-        } else {
-          counter.admitLevels(levels, e.t);
-          if (swing) history.push(e.t);
-        }
+        if (e.opaque) counter.admitOpaque(e.v, e.t);
+        else counter.admitLevels(levels, e.t);
+        const total = counter.recorded(e.t).r;
+        for (let i = before; i < total; i++) history.push(e.t);
+        before = total;
       }
       const physical = swingTimes(events);
-      const expected = [...physical, ...events.filter((e) => e.opaque).map((e) => e.t)].sort((a, b) => a - b);
+      const exits: number[] = [];
+      let pending = false;
+      for (const e of events) {
+        if (e.opaque) pending = true;
+        else if (pending) {
+          exits.push(e.t);
+          pending = false;
+        }
+      }
+      const expected = [...physical, ...events.filter((e) => e.opaque).map((e) => e.t), ...exits].sort((a, b) => a - b);
       expect(history).toEqual(expected);
       for (const end of physical) expect(inWindow(history, end)).toBeGreaterThanOrEqual(inWindow(physical, end));
       // Under the real rule: what the limiter admits never has more than maxSwings physical swings in any window.
@@ -539,4 +554,102 @@ describe('createFlashLimiter: levels, opaque looks and forced records', () => {
     }
     expect(opaqueSequences).toBeGreaterThan(15_000);
   });
+
+  test('property (20 000 sequences, >= 3 opaque looks per second): what the limiter admits never has more than the rule allows physically, whether a scene shows its brightness or anything else; the history is never short of a physical swing', () => {
+    const THRESHOLD = FLASH_RULE.threshold;
+    const swingTimes = (vals: { t: number; v: number }[]): number[] => {
+      const out: number[] = [];
+      let started = false;
+      let lo = 0;
+      let hi = 0;
+      let dir = 0;
+      let ext = 0;
+      const size = THRESHOLD - 1e-9;
+      for (const { t, v } of vals) {
+        if (!started) {
+          started = true;
+          lo = hi = ext = v;
+          continue;
+        }
+        if (dir === 0) {
+          lo = Math.min(lo, v);
+          hi = Math.max(hi, v);
+          if (v - lo >= size) {
+            dir = 1;
+            ext = v;
+            out.push(t);
+          } else if (hi - v >= size) {
+            dir = -1;
+            ext = v;
+            out.push(t);
+          }
+          continue;
+        }
+        if (dir > 0 ? v >= ext : v <= ext) {
+          ext = v;
+          continue;
+        }
+        if (Math.abs(ext - v) >= size) {
+          dir = -dir;
+          ext = v;
+          out.push(t);
+        }
+      }
+      return out;
+    };
+    const inWindow = (times: number[], end: number) => times.filter((x) => x > end - FLASH_RULE.windowMs && x <= end).length;
+    let seed = 99;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const pick = <T,>(a: readonly T[]): T => a[Math.floor(rnd() * a.length)];
+    const LEVELS = [0, 0.3, 0.6, 1] as const;
+    const CH = ['r', 'g', 'b'] as const;
+    type Event = { t: number; levels: Levels; opaque: boolean; L: number };
+    for (const model of ['brightness', 'unknown'] as const) {
+      for (let k = 0; k < 10_000; k++) {
+        let t = 0;
+        const events: Event[] = [];
+        const n = 30 + Math.floor(rnd() * 30);
+        for (let i = 0; i < n; i++) {
+          t += pick([20, 33, 50, 83, 100, 166, 250]);
+          const opaque = rnd() < 0.45; // >= 3 opaque looks per second on average
+          const L = pick(LEVELS);
+          // what the lamp really shows: the scene at its brightness, or (unknown model) anything per channel
+          const levels: Levels = opaque
+            ? model === 'brightness'
+              ? { r: L, g: L, b: L }
+              : { r: pick(LEVELS), g: pick(LEVELS), b: pick(LEVELS) }
+            : { r: pick([0, 0.2, 0.3, 0.44, 0.5, 0.7, 1]), g: pick([0, 0.3, 0.6, 1]), b: pick([0, 0.24, 0.5, 1]) };
+          events.push({ t, levels, opaque, L });
+        }
+        const limiter = createFlashLimiter();
+        // the same history without a window or a cap: the swings recorded so far, in all
+        const total = createFlashLimiter({ ...FLASH_RULE, windowMs: Number.MAX_SAFE_INTEGER, maxSwings: Number.MAX_SAFE_INTEGER });
+        const admitted: Event[] = [];
+        for (const e of events) {
+          if (e.opaque ? limiter.admitOpaque(e.L, e.t) : limiter.admitLevels(e.levels, e.t)) {
+            admitted.push(e);
+            if (e.opaque) total.admitOpaque(e.L, e.t);
+            else total.admitLevels(e.levels, e.t);
+            // the history is never short of what the lamp physically showed so far, on any channel:
+            // in every window when the scene shows its brightness; in all when it shows anything else
+            // (the exit is recorded when the look is left, the physical swing completes at the next
+            // value, so inside one window the two can be one apart)
+            const recorded = limiter.recorded(e.t);
+            const soFar = total.recorded(e.t);
+            for (const ch of CH) {
+              const physical = swingTimes(admitted.map((x) => ({ t: x.t, v: x.levels[ch] })));
+              expect([model, k, ch, recorded[ch]]).toEqual([model, k, ch, expect.any(Number)]);
+              if (model === 'brightness') expect(recorded[ch]).toBeGreaterThanOrEqual(inWindow(physical, e.t));
+              expect(soFar[ch]).toBeGreaterThanOrEqual(physical.length);
+            }
+          }
+        }
+        for (const ch of CH) {
+          const physical = swingTimes(admitted.map((x) => ({ t: x.t, v: x.levels[ch] })));
+          for (const end of physical) expect([model, k, ch, inWindow(physical, end)]).toEqual([model, k, ch, expect.any(Number)]);
+          for (const end of physical) expect(inWindow(physical, end)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+        }
+      }
+    }
+  }, 300_000);
 });

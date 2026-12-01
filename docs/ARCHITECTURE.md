@@ -130,9 +130,12 @@ at once (no await between admission and the sends), and the player's `stop()`/`p
 so a start still waiting is moot: nothing of a stale start is sent or recorded. In the limiter, an opaque look
 (`admitOpaque(level, t)`, level = brightness/100 on every channel) is a sample of the lamp's physical run like
 any other level (a swing it completes counts, a swing that spans it is counted when it completes, never
-before) plus one full entry swing for the look itself; the run is never replaced, so the limiter's history is
-never short of a swing the lamp physically showed in any 1 s window (property-tested over 20 000 random
-sequences). Manual controls from the UI (top-level, not sequences) are
+before) plus one full entry swing for the look itself, and the first change admitted after the look records
+one exit swing on top of its own (a change into or out of a scene or music is a full swing; `wouldSwing` is
+true while that exit is pending); the run is never replaced, so the limiter's history is never short of a
+swing the lamp physically showed (in any 1 s window when the scene shows its brightness, in all when it shows
+anything else), and what it admits never flashes more than the rule allows whatever the scene really looks
+like (property-tested over 20 000 random sequences in both models). Manual controls from the UI (top-level, not sequences) are
 human-paced: never delayed, but recorded in the limiter (as a forced record), so its history is what the
 lamp really showed and the next program or step is judged against it; they already cancel sequences.
 

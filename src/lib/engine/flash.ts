@@ -174,15 +174,22 @@ export interface FlashLimiter {
    * nothing reaches the lamp unrecorded); the result still says whether it was within the rule.
    */
   admitLevels(levels: Levels, tMs: number, force?: boolean): boolean;
-  /** Whether showing `levels` now would complete a swing on some channel (a change the rule counts); records nothing. */
+  /**
+   * Whether showing `levels` now would count as a swing on some channel (a change that completes a
+   * swing, or any change while an exit from an opaque look is pending); records nothing.
+   */
   wouldSwing(levels: Levels): boolean;
   /**
    * Whether the lamp may switch to an opaque look (a scene, a music mode) at `tMs`: a lamp whose
    * real look is unknown, at `level` (brightness / 100) on every channel. True records it as a sample
    * of the physical run (a swing it completes counts) plus one full entry swing on every channel for
-   * the look itself; false leaves no trace. `force` as for admitLevels.
+   * the look itself, and leaves one exit swing pending: the first change admitted after the look
+   * records it on top of its own (a change into or out of a scene or music is a full swing). False
+   * leaves no trace. `force` as for admitLevels.
    */
   admitOpaque(level: number, tMs: number, force?: boolean): boolean;
+  /** The swings recorded per channel in the window ending at `tMs` (diagnostics and tests). */
+  recorded(tMs: number): Levels;
   /** Forgets the shown frames. */
   reset(): void;
 }
@@ -212,22 +219,29 @@ export function createFlashLimiter(rule: Readonly<FlashRule> = FLASH_RULE): Flas
   let runs: Record<Channel, Run>;
   /** Times at which the admitted frames completed a swing, per channel, inside the window. */
   let ends: Record<Channel, number[]>;
+  /** An opaque look was the last thing admitted: the next change out of it is a swing too. */
+  let exitPending: boolean;
   const reset = () => {
     runs = { r: NO_RUN, g: NO_RUN, b: NO_RUN };
     ends = { r: [], g: [], b: [] };
+    exitPending = false;
   };
   reset();
   const recent = (ch: Channel, tMs: number) => ends[ch].filter((end) => tMs - end < rule.windowMs);
   const wouldSwing = (levels: Levels): boolean =>
-    CHANNELS.some((ch) => stepRun(runs[ch], levels[ch], rule.threshold).swing);
+    exitPending || CHANNELS.some((ch) => stepRun(runs[ch], levels[ch], rule.threshold).swing);
   const admitLevels = (levels: Levels, tMs: number, force = false): boolean => {
     const next = CHANNELS.map((ch) => stepRun(runs[ch], levels[ch], rule.threshold));
-    const blocked = CHANNELS.some((ch, i) => next[i].swing && recent(ch, tMs).length >= rule.maxSwings);
+    const exit = exitPending ? 1 : 0;
+    // what the change adds per channel: the swing it completes, plus the exit from an opaque look
+    const adds = next.map((n) => (n.swing ? 1 : 0) + exit);
+    const blocked = CHANNELS.some((ch, i) => adds[i] > 0 && recent(ch, tMs).length + adds[i] > rule.maxSwings);
     if (blocked && !force) return false;
     CHANNELS.forEach((ch, i) => {
       runs[ch] = next[i].run;
-      if (next[i].swing) ends[ch] = [...recent(ch, tMs), tMs];
+      if (adds[i] > 0) ends[ch] = [...recent(ch, tMs), ...Array<number>(adds[i]).fill(tMs)];
     });
+    exitPending = false;
     return !blocked;
   };
   return {
@@ -242,8 +256,10 @@ export function createFlashLimiter(rule: Readonly<FlashRule> = FLASH_RULE): Flas
         runs[ch] = next.run;
         ends[ch] = [...recent(ch, tMs), tMs, ...(next.swing ? [tMs] : [])]; // the entry swing, plus the one the level completes
       }
+      exitPending = true; // and leaving the look will be one more
       return !blocked;
     },
+    recorded: (tMs) => ({ r: recent('r', tMs).length, g: recent('g', tMs).length, b: recent('b', tMs).length }),
     reset,
   };
 }
