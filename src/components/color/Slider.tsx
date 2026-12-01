@@ -9,7 +9,7 @@ import {
   useTapGesture,
 } from 'react-native-gesture-handler';
 import Animated, { interpolateColor, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
 import { AppText } from '@/components/ui/AppText';
 import { useThrottledDrag } from '@/components/ui/useThrottledDrag';
@@ -43,6 +43,8 @@ const TRACK_HEIGHT = 10;
 const DRAG_SLOP = 4;
 /** Vertical movement (points) that leaves the touch to a scrolling parent instead. */
 const SCROLL_SLOP = 8;
+/** A touch that moved further than this (points) is a drag or a scroll, never a tap. */
+const TAP_SLOP = 10;
 /** The thumb grows by this much (and glows red) while a finger holds it. */
 const LIFT_SCALE = 0.15;
 const SHADOW = { rest: { opacity: 0.5, radius: 4 }, lifted: { opacity: 0.7, radius: 10 } };
@@ -93,6 +95,10 @@ export function Slider({
   /** Last value of the drag in progress, and whether the drag reported any. */
   const last = useSharedValue(value);
   const moved = useSharedValue(false);
+  /** Where the thumb rests or is springing to (-1 before its first placement). */
+  const resting = useSharedValue(-1);
+  /** Where the current tap went down. */
+  const tapStart = useSharedValue({ x: 0, y: 0 });
 
   const drag = useThrottledDrag<number>(
     (v) => {
@@ -106,16 +112,25 @@ export function Slider({
     sameValue,
   );
 
-  // At rest the thumb shows the `value` prop (placed at once the first time, then with a spring).
+  // At rest the thumb shows the `value` prop: placed at once the first time, then with a spring. A
+  // thumb already resting on (or settling onto) that spot is left alone, so the release bounce plays
+  // out; only a value the parent changed (clamped, rejected, set elsewhere) starts a new spring. The
+  // checks and the set run in one UI-thread job, so a drag that begins meanwhile wins.
   const placed = useRef(false);
   const idle = dragValue === null;
   useEffect(() => {
     current.set(value);
-    if (!idle || travel === 0 || dragging.get()) return;
+    if (!idle || travel === 0) return;
     const target = fractionOf(value, min, max) * travel;
-    thumbX.set(placed.current ? withSpring(target, Motion.snappy) : target);
+    const animate = placed.current;
     placed.current = true;
-  }, [value, min, max, travel, idle, current, dragging, thumbX]);
+    scheduleOnUI(() => {
+      'worklet';
+      if (dragging.get() || Math.abs(resting.get() - target) < 0.01) return;
+      resting.set(target);
+      thumbX.set(animate ? withSpring(target, Motion.snappy) : target);
+    });
+  }, [value, min, max, travel, idle, current, dragging, resting, thumbX]);
 
   /** Puts the thumb under the finger and returns the value there. */
   const follow = (x: number) => {
@@ -141,7 +156,9 @@ export function Slider({
   const settle = (v: number) => {
     'worklet';
     const room = Math.max(0, trackWidth.get() - THUMB);
-    thumbX.set(withSpring(fractionOf(v, min, max) * room, Motion.bouncy));
+    const target = fractionOf(v, min, max) * room;
+    resting.set(target);
+    thumbX.set(withSpring(target, Motion.bouncy));
     lift.set(withSpring(0, Motion.bouncy));
   };
   const report = (v: number) => {
@@ -182,8 +199,16 @@ export function Slider({
   const tap = useTapGesture({
     testID: testID ? `${testID}-tap` : undefined,
     enabled: !disabled,
+    // A touch that moved (a scroll over the slider, a drag the pan gave up) never jumps the value.
+    maxDistance: TAP_SLOP,
+    onBegin: (e) => {
+      'worklet';
+      tapStart.set({ x: e.x, y: e.y });
+    },
     onActivate: (e) => {
       'worklet';
+      const start = tapStart.get();
+      if (Math.hypot(e.x - start.x, e.y - start.y) > TAP_SLOP) return;
       const v = valueUnder(e.x);
       settle(v);
       if (v !== current.get()) drag.end(v);
@@ -262,7 +287,7 @@ export function Slider({
               <Animated.View style={[styles.fill, fillStyle]} />
             )}
           </View>
-          <Animated.View style={[styles.thumb, thumbStyle]} />
+          <Animated.View testID={testID ? `${testID}-thumb` : undefined} style={[styles.thumb, thumbStyle]} />
         </View>
       </GestureDetector>
     </GestureHandlerRootView>

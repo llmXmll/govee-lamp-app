@@ -117,3 +117,19 @@ describe('glowColor', () => {
     expect(glowColor([])).toEqual(black);
   });
 });
+
+describe.each([7, 15])('LampPreview with %i segments (the count comes from `colors`)', (count) => {
+  const colors: RGB[] = Array.from({ length: count }, (_, i) => ({ r: i * 17, g: 100, b: 200 }));
+
+  it('draws one segment per color, segment 0 at the bottom, each one pressable', async () => {
+    const onSegmentPress = jest.fn();
+    await render(<LampPreview colors={colors} brightness={80} on onSegmentPress={onSegmentPress} />);
+    const segs = segments();
+    expect(segs).toHaveLength(count);
+    expect(segs[0]).toBe(screen.getByTestId(`lamp-preview-seg-${count - 1}`));
+    expect(segs[count - 1]).toBe(screen.getByTestId('lamp-preview-seg-0'));
+    expect(segs[0]).toHaveAccessibleName(`Segment ${count}, #${((count - 1) * 17).toString(16).padStart(2, '0')}64c8`);
+    await fireEvent.press(segs[0]);
+    expect(onSegmentPress).toHaveBeenCalledWith(count - 1);
+  });
+});

@@ -1,11 +1,30 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { useState } from 'react';
 import { createGestureController } from 'react-native-gesture-handler/jest-utils';
+import * as Reanimated from 'react-native-reanimated';
+
+import { Motion } from '@/constants/theme';
 
 import { haptic } from '@/lib/haptics';
 
 import { Slider } from './Slider';
 
 jest.mock('@/lib/haptics', () => ({ haptic: jest.fn() }));
+// The real withSpring, recorded: which spring config drives the thumb.
+jest.mock('react-native-reanimated', () => {
+  const actual = jest.requireActual<typeof import('react-native-reanimated')>('react-native-reanimated');
+  return { __esModule: true, ...actual, default: actual.default, withSpring: jest.fn(actual.withSpring) };
+});
+
+/** Reanimated's current animated style of an element (TypeScript sees the web stub, hence the cast). */
+const getAnimatedStyle = Reanimated.getAnimatedStyle as unknown as (element: { props: Record<string, unknown> }) => {
+  transform?: Record<string, number>[];
+};
+/** How far the thumb is drawn from the start of its travel (points). */
+const thumbX = () => {
+  const transform = getAnimatedStyle(screen.getByTestId('s-thumb')).transform ?? [];
+  return transform.find((t) => 'translateX' in t)?.translateX ?? NaN;
+};
 
 const increment = { nativeEvent: { actionName: 'increment' } };
 const decrement = { nativeEvent: { actionName: 'decrement' } };
@@ -203,6 +222,65 @@ describe('Slider gestures (track 228 pt: the 28 pt thumb travels 200 pt, value =
     pan.begin({ x: 114 });
     pan.activate({ x: 114 });
     pan.end({ x: 150 });
+    await advance(60);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onChangeEnd).not.toHaveBeenCalled();
+  });
+
+  it('the thumb follows the finger on the UI thread', async () => {
+    const { pan } = await renderSlider();
+    pan.begin({ x: 14, y: 22 });
+    pan.activate({ x: 18, y: 22 });
+    pan.update({ x: 114, y: 22 });
+    await advance(16);
+    expect(thumbX()).toBeCloseTo(100);
+    pan.update({ x: 64, y: 22 }); // inside the 50 ms window: no report yet, the thumb moves anyway
+    await advance(16);
+    expect(thumbX()).toBeCloseTo(50);
+    pan.end({ x: 64, y: 22 });
+    await advance(60);
+  });
+
+  it('a tap settles the thumb with the bouncy release spring (it overshoots), even after the parent takes the value', async () => {
+    function Controlled() {
+      const [value, setValue] = useState(0);
+      return <Slider testID="s" value={value} min={0} max={100} onChange={setValue} />;
+    }
+    await render(<Controlled />);
+    await fireEvent.layout(screen.getByTestId('s'), { width: 228, height: 44 });
+    await advance(16);
+    expect(thumbX()).toBe(0);
+    const tap = createGestureController('s-tap');
+    const withSpring = jest.mocked(Reanimated.withSpring);
+    withSpring.mockClear();
+    await act(async () => {
+      tap.begin({ x: 114, y: 22 });
+      tap.activate({ x: 114, y: 22 });
+      tap.end({ x: 114, y: 22 });
+    });
+    const xs: number[] = [];
+    for (let t = 0; t < 1000; t += 16) {
+      await advance(16);
+      xs.push(thumbX());
+    }
+    // Motion.bouncy (damping 0.6) overshoots the 100 pt target by about 9 pt; Motion.snappy would not.
+    expect(Math.max(...xs)).toBeGreaterThan(105);
+    expect(xs.at(-1)).toBeCloseTo(100, 0);
+    // Every spring that drove the thumb to 100 was the bouncy one: the parent taking the value did not
+    // restart it with Motion.snappy.
+    const toThumb = withSpring.mock.calls.filter(([to]) => to === 100);
+    expect(toThumb.length).toBeGreaterThan(0);
+    expect(toThumb.map(([, config]) => config)).toEqual(toThumb.map(() => Motion.bouncy));
+  });
+
+  it('a touch that moves like a scroll is never a tap: the value stays', async () => {
+    const { onChange, onChangeEnd, pan } = await renderSlider({ value: 20 });
+    const tap = createGestureController('s-tap');
+    tap.begin({ x: 114, y: 22 });
+    pan.begin({ x: 114, y: 22 });
+    pan.fail(); // moved 40 pt down: more than the 8 pt that leave the touch to a scroll view
+    tap.activate({ x: 170, y: 62 }); // the finger lifts down and to the right
+    tap.end({ x: 170, y: 62 });
     await advance(60);
     expect(onChange).not.toHaveBeenCalled();
     expect(onChangeEnd).not.toHaveBeenCalled();

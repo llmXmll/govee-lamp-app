@@ -88,11 +88,9 @@ export function useThrottledDrag<T>(
   return {
     change: (value: T) => {
       'worklet';
-      // A new drag while the previous one still waits for its last report: end that one now.
-      if (ending.get()) {
-        pending.set(null);
-        flush();
-      }
+      // A new drag while the previous one still waits for its last report: send that drag's last
+      // onChange and its end now (`pending` still holds its final value).
+      if (ending.get()) flush();
       queue(value);
       deliver();
     },

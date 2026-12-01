@@ -29,8 +29,9 @@ const LONG_PRESS = [{ name: 'longpress' }];
 
 /**
  * One row of a list or settings group; a button when it has a press handler. The row's button is
- * its icon and text: the right slot stays outside it, so a switch or button there is its own
- * element for VoiceOver (and never swallowed by the row).
+ * its icon, text and chevron; the right slot sits beside it, outside the button, so a switch or
+ * button there is its own element for VoiceOver and the keyboard, and pressing it never presses
+ * the row (also on web, where a click would otherwise bubble to the row).
  */
 export function ListRow({ title, subtitle, icon, right, onPress, onLongPress, destructive, testID }: ListRowProps) {
   const main = (
@@ -55,25 +56,18 @@ export function ListRow({ title, subtitle, icon, right, onPress, onLongPress, de
 
   if (!onPress && !onLongPress) {
     return (
-      <View testID={testID} style={styles.row}>
+      <View testID={testID} style={[styles.row, styles.padded]}>
         <View style={styles.main}>{main}</View>
         {right}
       </View>
     );
   }
   return (
-    // The whole row takes touches (press spring, light haptic); screen readers get the main part
-    // as the button and the right slot as separate elements.
-    <PressableScale
-      testID={testID}
-      accessible={false}
-      scaleTo={0.98}
-      onPress={onPress}
-      onLongPress={onLongPress}
-      style={styles.row}>
-      <View
-        accessible
-        accessibilityRole="button"
+    <View style={styles.row}>
+      {/* The press area spans the full row height (press spring, light haptic). */}
+      <PressableScale
+        testID={testID}
+        scaleTo={0.98}
         accessibilityLabel={title}
         accessibilityValue={subtitle ? { text: subtitle } : undefined}
         accessibilityActions={onLongPress ? LONG_PRESS : undefined}
@@ -82,50 +76,62 @@ export function ListRow({ title, subtitle, icon, right, onPress, onLongPress, de
           haptic('light');
           onLongPress();
         }}
-        onAccessibilityTap={
-          onPress
-            ? () => {
-                haptic('light');
-                onPress();
-              }
-            : undefined
-        }
-        style={styles.main}>
+        onPress={onPress}
+        onLongPress={onLongPress}
+        style={[styles.main, styles.press, right ? styles.pressBeforeRight : styles.pressFull]}>
         {main}
-      </View>
-      {right ?? (onPress ? (
-        <SymbolView
-          name="chevron.right"
-          size={CHEVRON}
-          weight="semibold"
-          tintColor={Colors.textFaint}
-          fallback={
-            <AppText variant="h3" color="textFaint" aria-hidden>
-              ›
-            </AppText>
-          }
-        />
-      ) : null)}
-    </PressableScale>
+        {!right && onPress ? (
+          <SymbolView
+            name="chevron.right"
+            size={CHEVRON}
+            weight="semibold"
+            tintColor={Colors.textFaint}
+            fallback={
+              <AppText variant="h3" color="textFaint" aria-hidden>
+                ›
+              </AppText>
+            }
+          />
+        ) : null}
+      </PressableScale>
+      {right ? <View style={styles.right}>{right}</View> : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
+    alignItems: 'stretch',
     minHeight: MIN_HEIGHT,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.sm,
     borderRadius: Radius.md,
     borderCurve: 'continuous',
+  },
+  padded: {
+    alignItems: 'center',
+    gap: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.sm,
   },
   main: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
+  },
+  press: {
+    paddingLeft: Spacing.lg,
+    paddingVertical: Spacing.sm,
+  },
+  pressFull: {
+    paddingRight: Spacing.lg,
+  },
+  pressBeforeRight: {
+    paddingRight: Spacing.md,
+  },
+  right: {
+    justifyContent: 'center',
+    paddingRight: Spacing.lg,
   },
   icon: {
     width: ICON_BOX,

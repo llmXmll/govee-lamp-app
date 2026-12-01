@@ -7,6 +7,11 @@ import { haptic } from '@/lib/haptics';
 import { PressableScale } from './PressableScale';
 
 jest.mock('@/lib/haptics', () => ({ haptic: jest.fn() }));
+// The real Reanimated, with useReducedMotion switchable per test.
+jest.mock('react-native-reanimated', () => {
+  const actual = jest.requireActual<typeof import('react-native-reanimated')>('react-native-reanimated');
+  return { __esModule: true, ...actual, default: actual.default, useReducedMotion: jest.fn(actual.useReducedMotion) };
+});
 
 /**
  * Reanimated's current animated style of an element. Jest runs Reanimated's native test helper;
@@ -14,6 +19,7 @@ jest.mock('@/lib/haptics', () => ({ haptic: jest.fn() }));
  */
 const getAnimatedStyle = Reanimated.getAnimatedStyle as unknown as (element: { props: Record<string, unknown> }) => {
   transform?: Record<string, number>[];
+  opacity?: number;
 };
 const hapticMock = jest.mocked(haptic);
 
@@ -105,6 +111,37 @@ describe('PressableScale', () => {
       jest.advanceTimersByTime(1000);
       expect(scaleOf(button)).toBeCloseTo(1, 3);
     } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('with Reduce Motion on, fades to 0.6 opacity over 150 ms instead of scaling', async () => {
+    jest.useFakeTimers();
+    jest.mocked(Reanimated.useReducedMotion).mockReturnValue(true);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined); // ReducedMotionConfig says it overrides
+    try {
+      // The system flag on as well, as on an iPhone with Reduce Motion: Reanimated would then skip
+      // animations that follow the system setting.
+      await render(
+        <>
+          <Reanimated.ReducedMotionConfig mode={Reanimated.ReduceMotion.Always} />
+          <PressableScale testID="go" onPress={jest.fn()} />
+        </>,
+      );
+      const button = screen.getByTestId('go');
+      await fireEvent(button, 'pressIn');
+      jest.advanceTimersByTime(75);
+      const midway = getAnimatedStyle(button).opacity ?? 1;
+      expect(midway).toBeGreaterThan(0.6);
+      expect(midway).toBeLessThan(1);
+      expect(scaleOf(button)).toBe(1);
+      jest.advanceTimersByTime(200);
+      expect(getAnimatedStyle(button).opacity).toBeCloseTo(0.6, 3);
+    } finally {
+      jest
+        .mocked(Reanimated.useReducedMotion)
+        .mockImplementation(jest.requireActual<typeof import('react-native-reanimated')>('react-native-reanimated').useReducedMotion);
+      warn.mockRestore();
       jest.useRealTimers();
     }
   });

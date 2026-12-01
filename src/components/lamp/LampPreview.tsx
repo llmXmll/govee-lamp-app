@@ -8,7 +8,7 @@ import { Colors, HitTarget, LampArt, Radius } from '@/constants/theme';
 import { BLACK, clamp, rgb, toHex, type RGB } from '@/lib/color';
 
 export type LampPreviewProps = {
-  /** One color per segment, index 0 = bottom (H8076: 15 segments). */
+  /** One color per segment, index 0 = bottom. The count is the lamp profile's (`lamp.profile.segments`), not fixed. */
   colors: RGB[];
   /** 0-100 */
   brightness: number;

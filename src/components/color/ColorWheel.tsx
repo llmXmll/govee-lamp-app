@@ -1,7 +1,8 @@
 import { memo, useEffect, useId, useState } from 'react';
 import { StyleSheet, View, type AccessibilityActionEvent } from 'react-native';
-import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
+import { GestureDetector, GestureHandlerRootView, GestureStateManager, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import { scheduleOnUI } from 'react-native-worklets';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg';
 
 import { useThrottledDrag } from '@/components/ui/useThrottledDrag';
@@ -95,7 +96,8 @@ const WheelArt = memo(function WheelArt({ size, id }: { size: number; id: string
 /**
  * Hue/saturation wheel (react-native-svg): hue by angle, saturation by distance from the center,
  * value 1. Touch down anywhere on the disc to pick, then drag (past the rim keeps the rim color); a
- * touch that starts outside the disc is ignored. The marker follows the finger on the UI thread;
+ * touch that starts outside the disc (the corners of the box) fails the gesture, so a scrolling
+ * parent keeps it. The marker follows the finger on the UI thread;
  * `onChange` gets at most one color per 50 ms and `onChangeEnd` the exact final one. The drag wins
  * over a scrolling parent from its first point of movement.
  */
@@ -112,6 +114,8 @@ export function ColorWheel({ value, onChange, onChangeEnd, size = 260, testID }:
   const lift = useSharedValue(0);
   /** A touch that began on the disc is in progress. */
   const touching = useSharedValue(false);
+  /** From a touch's start until its `onChangeEnd` has been delivered: the marker shows the touch, not `value`. */
+  const settling = useSharedValue(false);
   /** The `value` prop, for the UI thread. */
   const current = useSharedValue(value);
   /** Last color of the touch in progress, and whether the touch reported any. */
@@ -123,21 +127,31 @@ export function ColorWheel({ value, onChange, onChangeEnd, size = 260, testID }:
   const drag = useThrottledDrag<RGB>(
     onChange,
     (color) => {
+      // The touch is over (unless a new one began meanwhile): the marker may follow `value` again.
+      scheduleOnUI(() => {
+        'worklet';
+        if (!touching.get()) settling.set(false);
+      });
       onChangeEnd?.(color);
       setEnds((n) => n + 1);
     },
     equalRGB,
   );
 
-  // At rest the marker shows the `value` prop.
+  // At rest the marker shows the `value` prop. The check and the springs run in one UI-thread job,
+  // so a touch that begins meanwhile always wins.
   useEffect(() => {
     current.set(value);
-    if (touching.get()) return;
     const p = colorToPoint(value, size);
-    markerX.set(withSpring(p.x, Motion.gentle));
-    markerY.set(withSpring(p.y, Motion.gentle));
-    markerColor.set(toHex(value));
-  }, [value, size, ends, current, touching, markerX, markerY, markerColor]);
+    const hex = toHex(value);
+    scheduleOnUI(() => {
+      'worklet';
+      if (touching.get() || settling.get()) return;
+      markerX.set(withSpring(p.x, Motion.gentle));
+      markerY.set(withSpring(p.y, Motion.gentle));
+      markerColor.set(hex);
+    });
+  }, [value, size, ends, current, touching, settling, markerX, markerY, markerColor]);
 
   /** Moves the marker under the finger (on the rim when outside) and returns the color there. */
   const follow = (x: number, y: number) => {
@@ -163,8 +177,13 @@ export function ColorWheel({ value, onChange, onChangeEnd, size = 260, testID }:
     minDistance: 0,
     onBegin: (e) => {
       'worklet';
-      if (!pointToColor(e.x, e.y, size)) return; // began outside the disc
+      if (!pointToColor(e.x, e.y, size)) {
+        // Began outside the disc (a corner of the box): not ours, so a scrolling parent keeps it.
+        GestureStateManager.fail(e.handlerTag);
+        return;
+      }
       touching.set(true);
+      settling.set(true);
       moved.set(false);
       last.set(current.get());
       lift.set(withSpring(1, Motion.snappy));
@@ -186,6 +205,7 @@ export function ColorWheel({ value, onChange, onChangeEnd, size = 260, testID }:
       // Lifted: the color under the finger. Cancelled (or a tap): the last color picked.
       const final = e.canceled ? last.get() : follow(e.x, e.y);
       if (moved.get() || !equalRGB(final, last.get())) drag.end(final);
+      else settling.set(false); // nothing to deliver
     },
   });
 

@@ -9,7 +9,14 @@ import {
   type TransformsStyle,
   type ViewStyle,
 } from 'react-native';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, {
+  ReduceMotion,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { HitTarget, Motion, ReducedMotionFadeMs } from '@/constants/theme';
 import { haptic as playHaptic, type HapticKind } from '@/lib/haptics';
@@ -83,7 +90,8 @@ export function PressableScale({
   const slop = hitSlop ?? { top: slopFor(height), bottom: slopFor(height), left: slopFor(width), right: slopFor(width) };
 
   const press = (down: boolean) => {
-    if (reduceMotion) dim.set(withTiming(down ? 1 : 0, { duration: ReducedMotionFadeMs }));
+    // The fade is the Reduce Motion version of the spring: it must run even though the system flag is on.
+    if (reduceMotion) dim.set(withTiming(down ? 1 : 0, { duration: ReducedMotionFadeMs, reduceMotion: ReduceMotion.Never }));
     else scale.set(withSpring(down ? scaleTo : 1, Motion.press));
   };
   const withHaptic = (handler?: () => void) =>

@@ -1,9 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, {
+  ReduceMotion,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 
 import { PressableScale } from '@/components/ui/PressableScale';
-import { Colors, gridItemWidth, Motion, Radius, Spacing } from '@/constants/theme';
+import { Colors, gridItemWidth, HitTarget, Motion, Radius, ReducedMotionFadeMs, Spacing } from '@/constants/theme';
 
 export type SwatchesProps = {
   /** "#rrggbb" colors, one round swatch each. */
@@ -13,7 +20,10 @@ export type SwatchesProps = {
   onSelect: (hex: string) => void;
   /** Swatch diameter in points until the grid has measured its width (default 44, the minimum touch target). */
   size?: number;
-  /** Swatches per row (default 6); each one fills an equal-width cell of the measured width. */
+  /**
+   * Swatches per row (default 6); each one fills an equal-width cell of the measured width. Fewer
+   * columns are used when that many would make a swatch smaller than 44 pt.
+   */
   columns?: number;
   testID?: string;
 };
@@ -34,7 +44,9 @@ export function Swatches({ colors, selected, onSelect, size = 44, columns = 6, t
   const web = Platform.OS === 'web';
   const current = selected?.toLowerCase();
   const [width, setWidth] = useState(0);
-  const cell = width > 0 ? gridItemWidth(width, columns, GAP) : size;
+  // Never below the 44 pt touch target: as many of `columns` as fit at 44 pt or more.
+  const fit = Math.max(1, Math.min(columns, Math.floor((width + GAP) / (HitTarget + GAP))));
+  const cell = width > 0 ? gridItemWidth(width, fit, GAP) : size;
   return (
     <View
       testID={prefix}
@@ -59,7 +71,7 @@ export function Swatches({ colors, selected, onSelect, size = 44, columns = 6, t
               { width: cell, height: cell, backgroundColor: hex },
               isSelected ? [styles.glow, { shadowColor: hex }] : null,
             ]}>
-            <Ring on={isSelected} />
+            <Ring on={isSelected} testID={`${prefix}-${hex}-ring`} />
           </PressableScale>
         );
       })}
@@ -67,17 +79,22 @@ export function Swatches({ colors, selected, onSelect, size = 44, columns = 6, t
   );
 }
 
-/** The selection ring, drawn inside the swatch. */
-function Ring({ on }: { on: boolean }) {
+/** The selection ring, drawn inside the swatch: it springs out, or fades in with Reduce Motion on. */
+function Ring({ on, testID }: { on: boolean; testID: string }) {
+  const reduceMotion = useReducedMotion();
   const shown = useSharedValue(on ? 1 : 0);
   useEffect(() => {
-    shown.set(withSpring(on ? 1 : 0, Motion.snappy));
-  }, [on, shown]);
+    shown.set(
+      reduceMotion
+        ? withTiming(on ? 1 : 0, { duration: ReducedMotionFadeMs, reduceMotion: ReduceMotion.Never })
+        : withSpring(on ? 1 : 0, Motion.snappy),
+    );
+  }, [on, shown, reduceMotion]);
   const style = useAnimatedStyle(() => ({
     opacity: shown.get(),
-    transform: [{ scale: RING_FROM + (1 - RING_FROM) * shown.get() }],
+    transform: [{ scale: reduceMotion ? 1 : RING_FROM + (1 - RING_FROM) * shown.get() }],
   }));
-  return <Animated.View style={[styles.ring, style]} />;
+  return <Animated.View testID={testID} style={[styles.ring, style]} />;
 }
 
 const styles = StyleSheet.create({

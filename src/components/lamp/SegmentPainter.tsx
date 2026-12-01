@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type AccessibilityActionEvent } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 
 import { segmentAt, segmentsBetween } from '@/components/color/geometry';
 import { AppText } from '@/components/ui/AppText';
@@ -31,7 +31,10 @@ const NUMBERS_WIDTH = 20;
 const ACTIVATE = [{ name: 'activate' }];
 
 const segmentHeightFor = (height: number, count: number) => (count > 0 ? (height - GAP * (count - 1)) / count : 0);
-/** A stroke's painted segments travel as a bit mask (bit i = segment i; the lamp has 15, a mask holds 32). */
+/**
+ * A stroke's painted segments travel as a bit mask (bit i = segment i). The count is the length of
+ * `value` (the lamp profile's segment count; the H8076 shows 7 pairs); a mask holds 32.
+ */
 const sameMask = (a: number, b: number) => {
   'worklet';
   return a === b;
@@ -40,9 +43,9 @@ const tick = () => haptic('selection');
 
 /**
  * Tall column of the lamp's segments (0 at the bottom). Tap a segment, or drag across several, to
- * paint them with the brush. The whole column is one touch target (the 15 segments are exempt from
- * the 44 pt height rule; the column is wider than 44 pt): painted segments change color under the
- * finger on the UI thread, `onChange` gets at most one update per 50 ms and `onChangeEnd` the exact
+ * paint them with the brush. One segment per color in `value`. The whole column is one touch target
+ * (the stacked segments are exempt from the 44 pt height rule; the column is wider than 44 pt):
+ * painted segments change color under the finger on the UI thread, `onChange` gets at most one update per 50 ms and `onChangeEnd` the exact
  * final colors. The stroke wins over a scrolling parent from its first point of movement.
  */
 export function SegmentPainter({ value, brush, onChange, onChangeEnd, height = 420, testID }: SegmentPainterProps) {
@@ -78,9 +81,13 @@ export function SegmentPainter({ value, brush, onChange, onChangeEnd, height = 4
     sameMask,
   );
 
-  // A finished stroke's overlay goes once its colors are in `value` (or the brush changes).
+  // A finished stroke's overlay goes once its colors are in `value` (or the brush changes). The check
+  // and the clear run in one UI-thread job, so a stroke that begins meanwhile keeps its paint.
   useEffect(() => {
-    if (!stroking.get()) painted.set(0);
+    scheduleOnUI(() => {
+      'worklet';
+      if (!stroking.get()) painted.set(0);
+    });
   }, [ends, brushHex, stroking, painted]);
 
   /** Paints every segment from the last one painted (or `index` itself, first) to `index`. */
@@ -195,7 +202,7 @@ function Segment({ index, color, brushHex, painted, height, testID, onActivate }
       accessibilityActions={ACTIVATE}
       onAccessibilityAction={onAccessibilityAction}
       style={[styles.segment, { height, backgroundColor: hex }]}>
-      <Animated.View style={[styles.paint, { backgroundColor: brushHex }, paint]} />
+      <Animated.View testID={`${testID}-paint`} style={[styles.paint, { backgroundColor: brushHex }, paint]} />
     </View>
   );
 }
