@@ -104,9 +104,8 @@ export const INITIAL_STATUS: ConnectionStatus = {
   detail: null,
 };
 
-export function registerProgramRunner(_runner: ProgramRunner | null): void {
-  notImplemented('registerProgramRunner');
-}
+/** Stub: accepts and ignores the runner (the player registers at import time). */
+export function registerProgramRunner(_runner: ProgramRunner | null): void {}
 
 /** Groups equal colors in segment order, skipping nulls: [{segments:[0,1], rgb:red}, ...]. */
 export function groupSegmentColors(_colors: (RGB | null)[]): SegmentColor[] {
