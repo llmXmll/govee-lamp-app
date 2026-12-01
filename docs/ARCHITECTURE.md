@@ -1,0 +1,224 @@
+# Lamp Studio: architecture
+
+Lamp Studio is an iPhone app (Expo SDK 58, React Native 0.88, expo-router, TypeScript strict) that
+controls a **Govee H8076 / H8076A floor lamp** (15 RGBIC segments + white LEDs) and has a built-in
+Claude assistant that turns ideas into light programs, control panels and lamp actions.
+
+Owner: Apurv (GitHub `llmXmll`). Repo: private `llmXmll/govee-lamp-app`.
+
+## Hard constraints
+
+- **iOS only target**, installed for free: GitHub Actions (macOS runner) builds an **unsigned .ipa**,
+  the owner installs it with **Sideloadly + a free Apple ID** (re-install every 7 days).
+  - No paid Apple capabilities: no push, no app groups, no iCloud, and **no multicast entitlement**.
+    LAN discovery must use **unicast** (manual IP and a unicast sweep of the /24), never multicast.
+  - Info.plist needs `NSLocalNetworkUsageDescription` (UDP to the lamp) and
+    `NSBluetoothAlwaysUsageDescription` (only if BLE ships).
+- **Expo Go cannot run this app** (custom native UDP), but the whole UI must also run on **web**
+  (`npx expo export -p web`) with the demo lamp, for screenshots and fast UI checks.
+  Native-only modules must be behind `Platform.OS` checks or `.native.ts` / `.web.ts` files.
+- Do not add npm dependencies without need. Already installed and allowed: expo-router, expo-haptics,
+  expo-clipboard, expo-network, expo-keep-awake, expo-secure-store, expo-linear-gradient, expo-symbols,
+  expo-glass-effect, @expo/ui, react-native-svg, react-native-reanimated, react-native-gesture-handler,
+  @react-native-async-storage/async-storage, zustand, zod (v4), @anthropic-ai/sdk, jest-expo.
+  Network access to docs.expo.dev is blocked in the build sandbox: read types in `node_modules` instead.
+- `npx expo install` needs `EXPO_OFFLINE=1` in the sandbox.
+
+## Layers
+
+```
+src/app/            expo-router screens (UI only, no protocol logic)
+src/components/     UI building blocks (ui/, lamp/, color/, panels/, chat/)
+src/hooks/          React hooks over the services and the store
+src/lib/color.ts    pure color math (RGB/HSV/kelvin/hex)
+src/lib/govee/      protocol layer: transports that implement LampTransport (types.ts)
+src/lib/lamp/       lamp service (single entry point for controlling the lamp) + actions
+src/lib/engine/     light-program DSL, renderer, player, built-in programs
+src/lib/panels/     custom panel DSL (rendered by components/panels/PanelRenderer)
+src/lib/ai/         Claude assistant: prompt, API call, structured output, executor
+src/lib/store/      zustand store (persisted) + secrets (expo-secure-store)
+src/lib/ideas/      idea inbox -> optional GitHub issue
+```
+
+Pure modules (`color`, `engine/*` except player timing, `ai/schema`, `panels/panel`, `lamp/actions`,
+`govee/packets`) must not import React Native so they are unit-testable in Node.
+
+## Core contracts (already written, do not change shapes without updating every user)
+
+- `src/lib/color.ts`: `RGB`, hex/HSV/kelvin helpers, `parseColorValue("#ff0000" | "kelvin:2700" | "red")`.
+- `src/lib/govee/types.ts`: `LampTransport`, `LampState`, `Frame`, `SceneRef`, `MusicOptions`,
+  `SegmentColor`, `TransportCapabilities`, `DiscoveredLamp`, `LampError`.
+- `src/lib/govee/profile.ts`: `H8076_PROFILE` (15 segments, 1-100 %, 2000-9000 K, 6 music modes).
+- `src/lib/engine/program.ts`: Light Program DSL (zod): `ProgramSpecSchema`, `LightProgramSchema`, `LayerSchema`...
+- `src/lib/lamp/actions.ts`: `ActionSchema` (primitive actions + `sequence`), `FavoriteSchema`, `describeAction`.
+- `src/lib/panels/panel.ts`: `PanelSpecSchema`, `PanelSchema`, `WidgetSchema`.
+- `src/lib/ai/schema.ts`: `AssistantTurnSchema` (reply + actions + suggestions).
+- `src/lib/store/types.ts`: `AppData`, `Settings`, `ChatMessage`, `Idea`, `LampConnection`, defaults.
+
+## Module APIs (implement exactly these exports)
+
+### `src/lib/lamp/service.ts`
+```ts
+export type ConnectionStatus = {
+  kind: TransportKind | null; connected: boolean; connecting: boolean;
+  error: string | null; detail: string | null;          // e.g. "192.168.1.42 over Wi-Fi"
+};
+export interface LampService {
+  readonly profile: LampProfile;
+  getState(): LampState;                      subscribe(fn: (s: LampState) => void): () => void;
+  getStatus(): ConnectionStatus;              subscribeStatus(fn: (s: ConnectionStatus) => void): () => void;
+  getTransport(): LampTransport | null;
+  setTransport(t: LampTransport | null, detail?: string): Promise<void>;  // used by connection.ts
+  power(on: boolean): Promise<void>;
+  setBrightness(percent: number): Promise<void>;
+  setColor(rgb: RGB): Promise<void>;
+  setWhite(kelvin: number): Promise<void>;
+  setSegments(colors: (RGB | null)[]): Promise<void>;      // null = leave unchanged; groups equal colors
+  setSegmentBrightness(segments: number[], percent: number): Promise<void>;
+  playScene(scene: SceneRef): Promise<void>;
+  setMusic(options: MusicOptions): Promise<void>;
+  setGradient(on: boolean): Promise<void>;
+  sendFrame(frame: Frame): Promise<void>;     // used by the player: transport.frame() if available,
+                                              // else uniform -> color/white, else diff + segmentColors
+  run(action: Action): Promise<void>;         // executes any Action incl. sequence/runProgram/stopProgram
+  refresh(): Promise<void>;                   // transport.queryState() -> merge into state
+}
+export const lamp: LampService;               // singleton
+```
+Rules: every control updates `LampState` optimistically first (UI must feel instant), then calls the
+transport; errors set `ConnectionStatus.error` and never throw into UI handlers (log + status).
+Manual controls (power/color/etc. from the UI) stop a running animated program first
+(`player.stop()`), except brightness.
+
+### `src/lib/lamp/connection.ts`
+```ts
+export type TransportFactory = (ctx: { connection: LampConnection; settings: Settings;
+  secrets: { goveeApiKey: string | null } }) => Promise<LampTransport | null>;
+export function registerTransportFactory(kind: TransportKind, factory: TransportFactory): void;
+export async function connectLamp(): Promise<ConnectionStatus>;  // honours settings.transportPreference:
+  // 'auto': lan (if ip known) -> cloud (if Govee key) -> demo; specific kind: only that one.
+export async function disconnectLamp(): Promise<void>;
+```
+`src/lib/govee/demo.ts` exports `createDemoTransport(): LampTransport` (in-memory lamp with realistic
+latency, supports everything, maxFps 30) and is always registered. LAN / cloud / BLE transports
+register themselves from `src/lib/govee/register.ts` (built in the protocol phase).
+
+### `src/lib/engine/*`
+```ts
+// render.ts (pure)
+export function renderFrame(program: ProgramSpec, tMs: number, params: ParamValues, segmentCount: number): Frame;
+// normalize.ts (pure)
+export function normalizeProgram(input: unknown): { program: ProgramSpec; warnings: string[] };
+export function defaultParamValues(program: ProgramSpec): ParamValues;
+// player.ts
+export type PlayerState = { programId: string | null; program: LightProgram | null; playing: boolean;
+  params: ParamValues; startedAt: number | null; fps: number };
+export const player: {
+  play(program: LightProgram, params?: ParamValues): Promise<void>;
+  stop(): void;
+  setParam(key: string, value: string | number | boolean): void;
+  getState(): PlayerState; subscribe(fn: (s: PlayerState) => void): () => void;
+  onFrame(fn: (frame: Frame) => void): () => void;      // UI preview, fires even with no lamp
+};
+// builtins.ts
+export const BUILTIN_PROGRAMS: LightProgram[];           // ids prefixed "builtin-"
+```
+Player rules: `static` -> render once at t=0 and send; `native` -> `lamp.playScene` / `lamp.setMusic`;
+`animated` -> tick at `min(program.fps ?? 10, settings.maxFps, transport.capabilities.maxFps)`, drop
+a frame if the previous send has not finished (no queue build-up), keep the screen awake while playing
+(expo-keep-awake), stop when the app goes to background.
+
+### `src/lib/store/*`
+```ts
+// store.ts
+export const useAppStore: UseBoundStore<StoreApi<AppData & AppActions>>;  // zustand + persist(AsyncStorage)
+// AppActions: addProgram(p) / updateProgram(id, patch) / deleteProgram(id), same for panels and favorites,
+// addIdea / updateIdea / deleteIdea, appendChat(msg) / updateChat(id, patch) / clearChat(),
+// setConnection(patch), setSettings(patch), addRecentColor(hex), setOnboardingDone(v),
+// exportData(): string (JSON), importData(json: string): { ok: boolean; error?: string }
+// secrets.ts
+export type SecretName = 'anthropicApiKey' | 'goveeApiKey' | 'githubToken';
+export async function getSecret(name: SecretName): Promise<string | null>;
+export async function setSecret(name: SecretName, value: string | null): Promise<void>;
+// ids.ts
+export function newId(prefix: string): string;
+```
+
+### `src/lib/ai/*`
+```ts
+// client.ts: new Anthropic({ apiKey, dangerouslyAllowBrowser: true }) (user's own key, on their own phone)
+// prompt.ts
+export function buildSystemPrompt(): string;                     // frozen -> prompt-cached
+export function buildStateNote(snapshot: AppSnapshot): string;   // current lamp/programs/panels, sent with the user turn
+// assistant.ts
+export async function askAssistant(input: { history: ChatMessage[]; userText: string; snapshot: AppSnapshot;
+  settings: Settings; apiKey: string; signal?: AbortSignal }): Promise<AssistantTurn>;
+// executor.ts
+export async function executeAssistantTurn(turn: AssistantTurn): Promise<ChatActionResult[]>;
+```
+API usage (from the claude-api skill): model `settings.aiModel` (default `claude-opus-5-5`),
+`client.beta.messages.parse` with `betaZodOutputFormat(AssistantTurnSchema)` in `output_config.format`,
+`output_config.effort = settings.aiEffort`, server-side refusal fallback on
+(`betas: ['server-side-fallback-2026-07-01']`, `fallbacks: 'default'`), `max_tokens: 16000`,
+`cache_control` on the system prompt, no `thinking` param (Opus 5.5 thinks adaptively by default),
+never `temperature`. Check `stop_reason` (`refusal`, `max_tokens`) before using output. If the API
+rejects the schema (400), retry once without `output_config.format`, asking for the same JSON in
+plain text, and validate with zod. Use typed SDK errors (`Anthropic.AuthenticationError`, ...) for
+friendly messages.
+
+## Screens (expo-router)
+
+```
+src/app/_layout.tsx            root Stack, dark theme, store hydration gate, connectLamp() on start
+src/app/(tabs)/_layout.tsx     NativeTabs (iOS liquid glass): Home, Studio, AI, Library, Settings
+src/app/(tabs)/index.tsx       HOME = simple mode
+src/app/(tabs)/studio.tsx      STUDIO = detailed mode
+src/app/(tabs)/ai.tsx          AI chat ("Ideas")
+src/app/(tabs)/library.tsx     programs, panels, favorites, idea inbox
+src/app/(tabs)/settings.tsx    lamp connection, keys, AI model/effort, data export/import, about
+src/app/connect.tsx            lamp setup wizard (modal)
+src/app/panel/[id].tsx         renders a custom panel
+src/app/program/[id].tsx       program detail: live preview, params, run/stop, edit JSON, duplicate
+```
+
+UX principles (owner has ADHD): one obvious action per area, big touch targets, instant visual
+feedback (the lamp preview updates immediately), no walls of text, defaults that just work,
+progressive disclosure (simple Home; everything else in Studio).
+
+- **Home**: big glowing lamp preview (15 segments), power button, brightness slider, color swatches +
+  "more colors" sheet, white-temperature slider, favorites grid, a few quick scenes and built-in
+  programs, "Ask AI" pill. Connection banner when not connected (tap -> /connect).
+- **Studio** (segmented control): Segments (tap/drag to paint 15 segments, gradient fill, mirror,
+  per-segment brightness), Effects (pick effect + palette + speed/intensity with live preview -> save
+  as program), Scenes (searchable lamp scene catalog), Music (6 modes, sensitivity, auto color),
+  Advanced (gradient toggle, DreamView/streaming toggle when supported, raw packet console in
+  developer mode, state JSON).
+- **AI**: chat; each assistant message shows result chips ("Saved program Sunset Drift - Play",
+  "Panel Movie Night - Open"); suggestion chips; empty state with 6 example prompts; settings shortcut
+  when no API key.
+- **Library**: segmented Programs / Panels / Favorites / Ideas, tap to run/open, long-press to delete.
+- **Settings**: Lamp (status, IP, rescan, transport preference), Claude API key (secure), model +
+  effort, Govee cloud API key (optional), GitHub repo + token for ideas (optional), max FPS, haptics,
+  developer mode, export/import JSON, version.
+
+Visual language: dark (#07070B), cards #111118, warm amber accent (#FFB547) for lamp actions, purple
+(#8B6CFF) for AI, generous spacing, rounded 20 px cards, glows in the lamp's current color.
+Shared UI kit in `src/components/ui` (AppText, Button, Card, Chip, Screen, SectionHeader) and tokens in
+`src/constants/theme.ts`. Use them; extend them rather than restyling ad hoc.
+
+## Tests
+
+`npm test` (jest-expo). Unit tests live next to modules as `*.test.ts`. Required coverage:
+packets (golden vectors from docs/research/test_vectors.json), renderer (every effect renders
+15 valid colors, determinism), normalizer (clamping, bad input), actions/panels/AI schemas (examples
+parse), AI executor (with fake lamp/store), assistant (mocked SDK: success, refusal, schema-400 fallback),
+lamp service (optimistic state, frame diffing). `npm run typecheck` must pass.
+
+## Build and install
+
+- `.github/workflows/ci.yml`: ubuntu, `npm ci`, typecheck, tests, web export (on every push/PR).
+- `.github/workflows/ios.yml`: macOS runner, `npx expo prebuild -p ios`, `xcodebuild archive` with
+  signing disabled, package `Payload/*.app` into `LampStudio.ipa`, upload as artifact and attach to a
+  GitHub Release. Manual trigger + on tags `v*`.
+- Install guide for the owner: `docs/INSTALL.md` (Sideloadly, free Apple ID, Developer Mode on iPhone,
+  trust the developer profile, Local Network permission, LAN Control on in the Govee app, 7-day refresh).
