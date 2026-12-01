@@ -20,6 +20,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  jest.useRealTimers();
   jest.restoreAllMocks();
 });
 
@@ -125,7 +126,8 @@ test('specific preference "lan" tries only lan', async () => {
 });
 
 test('factories get the stored connection, settings and the Govee key', async () => {
-  jest.spyOn(secrets, 'getSecret').mockImplementation(async (name) => (name === 'goveeApiKey' ? 'govee-key-123' : null));
+  const key = 'govee-key-123';
+  jest.spyOn(secrets, 'getSecret').mockImplementation(async (name) => (name === 'goveeApiKey' ? key : null));
   seedStore({ maxFps: 20 }, { ip: '10.0.0.7', device: 'AA:BB:CC:DD', sku: 'H8076' });
   const lan = jest.fn(async () => null);
   conn.registerTransportFactory('lan', lan);
@@ -233,4 +235,95 @@ test('reconnecting to the demo lamp keeps what it shows', async () => {
   await conn.connectLamp();
   expect(service.lamp.getTransport()?.kind).toBe('demo');
   expect(service.lamp.getState().color).toEqual(blue);
+});
+
+test('a hung connect is given up after CONNECT_TIMEOUT_MS and disconnected; the next kind is tried', async () => {
+  jest.useFakeTimers();
+  expect(conn.CONNECT_TIMEOUT_MS).toBe(8000);
+  const disconnect = jest.fn(async () => {});
+  conn.registerTransportFactory('lan', async () =>
+    fakeTransport('lan', { connect: () => new Promise<void>(() => {}), disconnect }),
+  );
+
+  const attempt = conn.connectLamp();
+  await jest.advanceTimersByTimeAsync(conn.CONNECT_TIMEOUT_MS - 1);
+  expect(service.lamp.getStatus()).toMatchObject({ connecting: true, connected: false });
+  await jest.advanceTimersByTimeAsync(1000);
+  expect(await attempt).toMatchObject({ kind: 'demo', connected: true });
+  expect(disconnect).toHaveBeenCalledTimes(1);
+});
+
+test('a factory that never settles is given up too, and a transport it delivers late is disconnected', async () => {
+  jest.useFakeTimers();
+  const disconnect = jest.fn(async () => {});
+  let deliver: (t: LampTransport) => void = () => {};
+  conn.registerTransportFactory(
+    'lan',
+    () =>
+      new Promise<LampTransport>((resolve) => {
+        deliver = resolve;
+      }),
+  );
+
+  const attempt = conn.connectLamp();
+  await jest.advanceTimersByTimeAsync(conn.CONNECT_TIMEOUT_MS + 1000);
+  expect(await attempt).toMatchObject({ kind: 'demo', connected: true });
+
+  deliver(fakeTransport('lan', { disconnect }));
+  await flushPromises();
+  expect(disconnect).toHaveBeenCalledTimes(1);
+  expect(service.lamp.getTransport()?.kind).toBe('demo');
+});
+
+test('disconnectLamp does not wait for a hung attempt, and the next connectLamp starts afresh', async () => {
+  jest.useFakeTimers();
+  seedStore({ transportPreference: 'lan' }, { ip: '192.168.1.42' });
+  const lan = jest.fn(() => new Promise<LampTransport | null>(() => {}));
+  conn.registerTransportFactory('lan', lan);
+  void conn.connectLamp();
+  await flushPromises();
+
+  let disconnected = false;
+  void conn.disconnectLamp().then(() => {
+    disconnected = true;
+  });
+  await flushPromises();
+  expect(disconnected).toBe(true);
+  expect(service.lamp.getStatus()).toMatchObject({ connected: false, connecting: false });
+
+  void conn.connectLamp();
+  await flushPromises();
+  expect(lan).toHaveBeenCalledTimes(2);
+});
+
+test('a transport whose connect throws is disconnected', async () => {
+  const disconnect = jest.fn(async () => {});
+  conn.registerTransportFactory('lan', async () =>
+    fakeTransport('lan', {
+      connect: async () => {
+        throw new Error('No route to the lamp');
+      },
+      disconnect,
+    }),
+  );
+  await conn.connectLamp();
+  expect(disconnect).toHaveBeenCalledTimes(1);
+});
+
+test('disconnectLamp cancels a running sequence', async () => {
+  jest.useFakeTimers();
+  const running = service.lamp.run({
+    kind: 'sequence',
+    steps: [
+      { kind: 'color', color: '#ff0000' },
+      { kind: 'wait', ms: 60_000 },
+      { kind: 'color', color: '#00ff00' },
+    ],
+  });
+  await jest.advanceTimersByTimeAsync(1000);
+
+  await conn.disconnectLamp();
+  await jest.advanceTimersByTimeAsync(60_000);
+  await running;
+  expect(service.lamp.getState().color).toEqual({ r: 255, g: 0, b: 0 });
 });

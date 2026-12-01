@@ -6,7 +6,9 @@ import {
   createLampService,
   groupSegmentColors,
   registerProgramRunner,
+  SEQUENCE_MIN_STEP_MS,
   type ConnectionStatus,
+  type LampService,
   type ProgramRunner,
 } from './service';
 
@@ -323,6 +325,14 @@ describe('run', () => {
     expect(cmds(log)).toEqual([
       ['color', red],
       ['brightness', 30],
+    ]);
+    // The second round's first step keeps the flash floor after the last output step.
+    await jest.advanceTimersByTimeAsync(SEQUENCE_MIN_STEP_MS - 1);
+    expect(log).toHaveLength(2);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(cmds(log)).toEqual([
+      ['color', red],
+      ['brightness', 30],
       ['color', red],
     ]);
     await jest.advanceTimersByTimeAsync(1000);
@@ -336,13 +346,18 @@ describe('run', () => {
   });
 
   test('run(sequence) clamps repeat to 1..100', async () => {
+    jest.useFakeTimers();
     const { svc, log } = await lampWith();
     log.length = 0;
-    await svc.run({ kind: 'sequence', repeat: 500, steps: [{ kind: 'gradient', on: true }] });
+    const many = svc.run({ kind: 'sequence', repeat: 500, steps: [{ kind: 'gradient', on: true }] });
+    await jest.advanceTimersByTimeAsync(500 * SEQUENCE_MIN_STEP_MS);
+    await many;
     expect(log).toHaveLength(100);
 
     log.length = 0;
-    await svc.run({ kind: 'sequence', repeat: 0, steps: [{ kind: 'gradient', on: true }] });
+    const once = svc.run({ kind: 'sequence', repeat: 0, steps: [{ kind: 'gradient', on: true }] });
+    await jest.advanceTimersByTimeAsync(SEQUENCE_MIN_STEP_MS);
+    await once;
     expect(log).toHaveLength(1);
   });
 
@@ -626,7 +641,7 @@ describe('robustness', () => {
     const { svc, demo, log } = await lampWith({}, 30);
     log.length = 0;
 
-    // blue waits behind red on the color lane; the scene's lane is free, so it goes out first.
+    // blue waits behind red; the scene, newer, replaces it before it is sent.
     await Promise.all([svc.setColor(red), svc.setColor(blue), svc.playScene({ code: 22 })]);
 
     expect(cmds(log)).toEqual([
@@ -791,18 +806,21 @@ describe('robustness', () => {
     expect(svc.getStatus()).toMatchObject({ kind: 'demo', connected: true });
   });
 
-  test('setTransport with a transport that cannot connect reports the error and keeps no transport', async () => {
+  test('setTransport: a transport that cannot connect is disconnected, the error shown, none kept', async () => {
     const svc = createLampService();
+    const disconnect = jest.fn(async () => {});
     const broken: LampTransport = {
       ...createDemoTransport({ latencyMs: 0 }),
       connect: async () => {
         throw new Error('No route to the lamp');
       },
+      disconnect,
     };
     await expect(svc.setTransport(broken, 'Broken lamp')).resolves.toBeUndefined();
     expect(svc.getTransport()).toBeNull();
     expect(svc.getStatus()).toMatchObject({ kind: null, connected: false, error: 'No route to the lamp' });
     expect(svc.getState().reachable).toBe(false);
+    expect(disconnect).toHaveBeenCalledTimes(1); // a half-open link must not leak
   });
 
   test('malformed input and failing collaborators never throw into the caller', async () => {
@@ -829,10 +847,13 @@ describe('robustness', () => {
     const errors: (string | null)[] = [];
     svc.subscribeStatus(() => errors.push(svc.getStatus().error));
 
-    await svc.run({
+    jest.useFakeTimers();
+    const running = svc.run({
       kind: 'sequence',
       steps: [{ kind: 'segments' } as unknown as PrimitiveAction, { kind: 'gradient', on: true }],
     });
+    await jest.advanceTimersByTimeAsync(SEQUENCE_MIN_STEP_MS);
+    await running;
     expect(cmds(log)).toEqual([['gradient', true]]);
     // Reported when the bad step ran; the gradient step's success then clears it.
     expect(errors.some(Boolean)).toBe(true);
@@ -856,5 +877,528 @@ describe('robustness', () => {
     expect(log).toHaveLength(0);
     expect(svc.getState()).toBe(before);
     expect(svc.getStatus().error).toBeTruthy();
+  });
+});
+
+describe('sequences and manual controls', () => {
+  /** [red, wait 60 s, green] three times: a long AI sequence that the user takes over. */
+  const longSequence: Action = {
+    kind: 'sequence',
+    repeat: 3,
+    steps: [
+      { kind: 'color', color: '#ff0000' },
+      { kind: 'wait', ms: 60_000 },
+      { kind: 'color', color: '#00ff00' },
+    ],
+  };
+
+  test.each<[string, (svc: LampService) => Promise<void>]>([
+    ['power', (svc) => svc.power(false)],
+    ['setColor', (svc) => svc.setColor(blue)],
+    ['setWhite', (svc) => svc.setWhite(3000)],
+    ['setSegments', (svc) => svc.setSegments([blue])],
+    ['setSegmentBrightness', (svc) => svc.setSegmentBrightness([0], 50)],
+    ['playScene', (svc) => svc.playScene({ code: 22 })],
+    ['setMusic', (svc) => svc.setMusic({ mode: 1, sensitivity: 50 })],
+  ])('%s during a wait cancels the sequence: no later step runs and run() resolves', async (_name, control) => {
+    jest.useFakeTimers();
+    const { svc, log } = await lampWith();
+    log.length = 0;
+    let finished = false;
+    const running = svc.run(longSequence).then(() => {
+      finished = true;
+    });
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(cmds(log)).toEqual([['color', red]]);
+
+    await control(svc);
+    const sent = log.length;
+    await flushPromises();
+    expect(finished).toBe(true);
+    await jest.advanceTimersByTimeAsync(400_000);
+    await running;
+    expect(log).toHaveLength(sent);
+  });
+
+  test('a tap and power off during a wait stay: the sequence does not turn the lamp back on', async () => {
+    jest.useFakeTimers();
+    const { svc, demo } = await lampWith();
+    const running = svc.run(longSequence);
+    await jest.advanceTimersByTimeAsync(1000);
+
+    await svc.setColor(blue);
+    await svc.power(false);
+    await jest.advanceTimersByTimeAsync(400_000);
+    await running;
+    expect(svc.getState()).toMatchObject({ on: false, color: blue });
+    expect(await demo.queryState()).toMatchObject({ on: false, color: blue });
+  });
+
+  test('brightness and gradient during a wait let the sequence go on', async () => {
+    jest.useFakeTimers();
+    const { svc, log } = await lampWith();
+    log.length = 0;
+    const running = svc.run({
+      kind: 'sequence',
+      steps: [
+        { kind: 'color', color: '#ff0000' },
+        { kind: 'wait', ms: 1000 },
+        { kind: 'color', color: '#00ff00' },
+      ],
+    });
+    await jest.advanceTimersByTimeAsync(500);
+    await svc.setBrightness(30);
+    await svc.setGradient(true);
+    await jest.advanceTimersByTimeAsync(500);
+    await running;
+    expect(cmds(log)).toEqual([
+      ['color', red],
+      ['brightness', 30],
+      ['gradient', true],
+      ['color', green],
+    ]);
+  });
+
+  test("the sequence's own steps do not cancel it; a top-level run() does", async () => {
+    jest.useFakeTimers();
+    const { svc, log } = await lampWith();
+    log.length = 0;
+    const steps: PrimitiveAction[] = [
+      { kind: 'power', on: true },
+      { kind: 'color', color: '#ff0000' },
+      { kind: 'white', kelvin: 2700 },
+      { kind: 'segments', colors: ['#0000ff'] },
+      { kind: 'segmentBrightness', segments: [0], value: 50 },
+      { kind: 'scene', code: 22 },
+      { kind: 'music', mode: 1, sensitivity: 50 },
+      { kind: 'color', color: '#00ff00' },
+    ];
+    const own = svc.run({ kind: 'sequence', steps });
+    await jest.advanceTimersByTimeAsync(steps.length * SEQUENCE_MIN_STEP_MS);
+    await own;
+    expect(log.map((e) => e.cmd)).toEqual([
+      'power',
+      'color',
+      'white',
+      'segmentColors',
+      'segmentBrightness',
+      'scene',
+      'music',
+      'color',
+    ]);
+
+    log.length = 0;
+    const running = svc.run(longSequence);
+    await jest.advanceTimersByTimeAsync(1000);
+    await svc.run({ kind: 'color', color: '#0000ff' });
+    await jest.advanceTimersByTimeAsync(400_000);
+    await running;
+    expect(cmds(log)).toEqual([
+      ['color', red],
+      ['color', blue],
+    ]);
+  });
+
+  test('cancelSequence() ends a running sequence, but not from inside its own runProgram step', async () => {
+    jest.useFakeTimers();
+    const { svc, log } = await lampWith();
+    // Like the player (Task 18): play() cancels a running sequence, synchronously.
+    const runner = { ...fakeRunner(false), play: jest.fn(async (_programId: string) => svc.cancelSequence()) };
+    registerProgramRunner(runner);
+    log.length = 0;
+
+    const own = svc.run({
+      kind: 'sequence',
+      steps: [
+        { kind: 'runProgram', programId: 'builtin-aurora' },
+        { kind: 'wait', ms: 1000 },
+        { kind: 'color', color: '#00ff00' },
+      ],
+    });
+    await jest.advanceTimersByTimeAsync(1000);
+    await own;
+    expect(runner.play).toHaveBeenCalledTimes(1);
+    expect(cmds(log)).toEqual([['color', green]]);
+
+    log.length = 0;
+    const tapped = svc.run(longSequence);
+    await jest.advanceTimersByTimeAsync(1000);
+    await runner.play('builtin-ocean'); // a program tile tap
+    await jest.advanceTimersByTimeAsync(400_000);
+    await tapped;
+    expect(cmds(log)).toEqual([['color', red]]);
+  });
+
+  test('a transport change cancels a running sequence', async () => {
+    jest.useFakeTimers();
+    const { svc, log } = await lampWith();
+    log.length = 0;
+    const running = svc.run(longSequence);
+    await jest.advanceTimersByTimeAsync(1000);
+
+    const fresh = createDemoTransport({ latencyMs: 0 });
+    await svc.setTransport(fresh, 'New lamp');
+    await jest.advanceTimersByTimeAsync(400_000);
+    await running;
+    expect(cmds(log)).toEqual([['color', red]]);
+    expect(fresh.log).toHaveLength(0);
+  });
+});
+
+describe('flash floor', () => {
+  test('[red, wait 50, black, wait 50] x 20 flashes at most twice a second (SEQUENCE_MIN_STEP_MS)', async () => {
+    expect(SEQUENCE_MIN_STEP_MS).toBe(250);
+    jest.useFakeTimers();
+    const { svc, log } = await lampWith();
+    log.length = 0;
+
+    const running = svc.run({
+      kind: 'sequence',
+      repeat: 20,
+      steps: [
+        { kind: 'color', color: '#ff0000' },
+        { kind: 'wait', ms: 50 },
+        { kind: 'color', color: '#000000' },
+        { kind: 'wait', ms: 50 },
+      ],
+    });
+    await jest.advanceTimersByTimeAsync(20_000);
+    await running;
+
+    const starts = log.map((e) => e.at);
+    expect(starts).toHaveLength(40);
+    for (let i = 1; i < starts.length; i++) {
+      expect(starts[i] - starts[i - 1]).toBeGreaterThanOrEqual(SEQUENCE_MIN_STEP_MS);
+    }
+    const reds = log.filter((e) => (e.args as RGB).r === 255).map((e) => e.at);
+    for (let i = 2; i < reds.length; i++) expect(reds[i] - reds[i - 2]).toBeGreaterThanOrEqual(1000);
+  });
+
+  test('stopProgram is not an output step: it runs at once; the floor counts from the last output', async () => {
+    jest.useFakeTimers();
+    const runner = fakeRunner(false);
+    registerProgramRunner(runner);
+    const { svc, log } = await lampWith();
+    log.length = 0;
+
+    const running = svc.run({
+      kind: 'sequence',
+      steps: [{ kind: 'color', color: '#ff0000' }, { kind: 'stopProgram' }, { kind: 'color', color: '#00ff00' }],
+    });
+    await flushPromises();
+    expect(runner.stop).toHaveBeenCalledTimes(1);
+    expect(cmds(log)).toEqual([['color', red]]);
+    await jest.advanceTimersByTimeAsync(SEQUENCE_MIN_STEP_MS - 1);
+    expect(log).toHaveLength(1);
+    await jest.advanceTimersByTimeAsync(1);
+    await running;
+    expect(cmds(log)).toEqual([
+      ['color', red],
+      ['color', green],
+    ]);
+  });
+});
+
+describe('look order across lanes', () => {
+  test('a paint never overtakes an older look still waiting to be sent', async () => {
+    const { svc, demo, log } = await lampWith({}, 30);
+    log.length = 0;
+
+    await Promise.all([svc.setColor(red), svc.setColor(blue), svc.setSegments([green])]);
+    expect(cmds(log)).toEqual([
+      ['color', red],
+      ['color', blue],
+      ['segmentColors', [{ segments: [0], rgb: green }]],
+    ]);
+    const lamp = await demo.queryState();
+    expect(lamp?.segments).toEqual([green, ...fill(blue, 14)]);
+    expect(svc.getState().segments).toEqual(lamp?.segments);
+  });
+
+  test('a frame drops looks still waiting to be sent', async () => {
+    const { svc, demo, log } = await lampWith(noStreaming, 30);
+    log.length = 0;
+    const frame = [blue, blue, red, ...fill(green, 12)];
+
+    await Promise.all([svc.setColor(red), svc.setColor(blue), svc.sendFrame({ colors: frame, brightness: 80 })]);
+    expect(log.map((e) => e.cmd)).toEqual(['color', 'segmentColors']);
+    expect((await demo.queryState())?.segments).toEqual(frame);
+    expect(svc.getState().segments).toEqual(frame);
+  });
+
+  test('a frame drops paints still waiting to be sent', async () => {
+    const { svc, demo, log } = await lampWith(noStreaming, 30);
+    await svc.setColor(red);
+    log.length = 0;
+
+    await Promise.all([
+      svc.setSegments([blue]),
+      svc.setSegments([null, blue]),
+      svc.sendFrame({ colors: fill(green), brightness: 80 }),
+    ]);
+    expect(log.map((e) => e.cmd)).toEqual(['segmentColors', 'color']);
+    expect((await demo.queryState())?.segments).toEqual(fill(green));
+    expect(svc.getState().segments).toEqual(fill(green));
+  });
+
+  test('a look made while a frame is going out lands after the whole frame', async () => {
+    const { svc, demo, log } = await lampWith(noStreaming, 30);
+    log.length = 0;
+
+    // The frame changes the brightness too, so it takes two calls.
+    await Promise.all([svc.sendFrame({ colors: fill(red), brightness: 40 }), svc.setColor(blue)]);
+    expect(cmds(log)).toEqual([
+      ['brightness', 40],
+      ['color', red],
+      ['color', blue],
+    ]);
+    expect((await demo.queryState())?.segments).toEqual(fill(blue));
+    expect(svc.getState().segments).toEqual(fill(blue));
+  });
+
+  test.each([
+    ['without streaming', noStreaming],
+    ['streamed', {}],
+  ])('a frame that changes the brightness drops an older slider value still waiting (%s)', async (_, overrides) => {
+    const { svc, demo, log } = await lampWith(overrides, 30);
+    log.length = 0;
+
+    await Promise.all([
+      svc.setBrightness(30),
+      svc.setBrightness(50), // waits behind 30
+      svc.sendFrame({ colors: fill(red), brightness: 40 }), // the program sets 40 after that
+    ]);
+    expect(log.filter((e) => e.cmd === 'brightness').map((e) => e.args)).not.toContain(50);
+    expect((await demo.queryState())?.brightness).toBe(40);
+    expect(svc.getState().brightness).toBe(40);
+  });
+
+  test('a white frame during a look drops the paints queued behind that look', async () => {
+    jest.useFakeTimers();
+    const setup = lampWith(noStreaming, 30);
+    await jest.advanceTimersByTimeAsync(100);
+    const { svc, demo, log } = await setup;
+    log.length = 0;
+
+    const calls = [svc.setColor(red), svc.setColor(blue), svc.setSegments([green])];
+    await jest.advanceTimersByTimeAsync(30); // red is through: blue goes out, the green paint waits behind it
+    calls.push(svc.sendFrame({ colors: fill(kelvinToRgb(2700)), brightness: 80, kelvin: 2700 }));
+    await jest.advanceTimersByTimeAsync(100);
+    await Promise.all(calls);
+
+    expect(cmds(log)).toEqual([
+      ['color', red],
+      ['color', blue],
+      ['white', 2700],
+    ]);
+    const reading = demo.queryState();
+    await jest.advanceTimersByTimeAsync(30);
+    expect((await reading)?.kelvin).toBe(2700);
+    expect(svc.getState().kelvin).toBe(2700);
+  });
+
+  test("a frame of mixed colors keeps the lamp's own whole color, not a look it dropped", async () => {
+    const demo = createDemoTransport({ latencyMs: 30 });
+    await demo.connect();
+    await demo.color(green); // the lamp was green before the app connected
+    const svc = createLampService();
+    await svc.setTransport({ ...demo, ...noStreaming }, 'Test lamp');
+    const frame = [blue, blue, red, ...fill(green, 12)];
+
+    await svc.sendFrame({ colors: frame, brightness: 80 });
+    expect(svc.getState().color).toEqual(green);
+    expect((await demo.queryState())?.color).toEqual(green);
+
+    await Promise.all([svc.setColor(red), svc.setColor(blue), svc.sendFrame({ colors: frame, brightness: 80 })]);
+    expect(svc.getState().color).toEqual(red); // red went out, blue was dropped before it did
+    expect((await demo.queryState())?.color).toEqual(red);
+  });
+
+  test('after any interleaving of looks, paints, frames and brightness, the lamp shows the state', async () => {
+    let seed = 20261201;
+    const random = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
+    const palette = [red, green, blue, black, warm];
+    const view = (round: number, s: Partial<LampState> | null) => ({
+      round,
+      segments: s?.segments,
+      color: s?.color,
+      kelvin: s?.kelvin,
+      brightness: s?.brightness,
+      scene: s?.scene,
+      music: s?.music,
+    });
+    jest.useFakeTimers();
+
+    for (let round = 0; round < 40; round++) {
+      const setup = lampWith(round % 2 === 0 ? noStreaming : {}, 20);
+      await jest.advanceTimersByTimeAsync(100);
+      const { svc, demo } = await setup;
+      const ops: (() => Promise<void>)[] = [
+        () => svc.setColor(pick(palette)),
+        () => svc.setWhite(pick([2700, 4000, 6500])),
+        () => svc.playScene({ code: pick([1, 22, 300]) }),
+        () => svc.setMusic({ mode: pick([1, 2, 3]), sensitivity: 50 }),
+        () => svc.setSegments(Array.from({ length: 15 }, () => (random() < 0.3 ? pick(palette) : null))),
+        () => svc.sendFrame({ colors: Array.from({ length: 15 }, () => pick(palette)), brightness: pick([40, 80]) }),
+        () => svc.sendFrame({ colors: fill(pick(palette)), brightness: pick([40, 80]) }),
+        () => {
+          const kelvin = pick([2700, 6500]);
+          return svc.sendFrame({ colors: fill(kelvinToRgb(kelvin)), brightness: pick([40, 80]), kelvin });
+        },
+        () => svc.setBrightness(pick([30, 60, 90])),
+      ];
+      const calls: Promise<void>[] = [];
+      for (let i = 0; i < 12; i++) {
+        calls.push(pick(ops)());
+        if (random() < 0.5) await jest.advanceTimersByTimeAsync(Math.floor(random() * 50));
+      }
+      await jest.advanceTimersByTimeAsync(1000);
+      await Promise.all(calls);
+
+      const reading = demo.queryState();
+      await jest.advanceTimersByTimeAsync(20);
+      expect(view(round, await reading)).toEqual(view(round, svc.getState()));
+    }
+  });
+});
+
+describe('isolation and recovery', () => {
+  test('a throwing listener gets one warning per throw and stops neither other listeners nor the lamp', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const { svc, log } = await lampWith();
+    log.length = 0;
+    const seen: number[] = [];
+    svc.subscribeStatus(() => {
+      throw new Error('status view crashed');
+    });
+    svc.subscribe(() => {
+      throw new Error('state view crashed');
+    });
+    svc.subscribe((s) => seen.push(s.brightness));
+
+    svc.setStatus({ detail: 'Kitchen lamp' });
+    await expect(svc.setBrightness(20)).resolves.toBeUndefined();
+    await expect(svc.setBrightness(30)).resolves.toBeUndefined();
+    expect(cmds(log)).toEqual([
+      ['brightness', 20],
+      ['brightness', 30],
+    ]);
+    expect(seen).toEqual([20, 30]);
+    expect(warn).toHaveBeenCalledTimes(3);
+  });
+
+  test('a listener that throws while a failure is reported does not wedge the lane', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    let failing = true;
+    const brightness = jest.fn(async (_percent: number) => {
+      if (failing) throw new Error('Lamp unreachable');
+    });
+    const { svc } = await lampWith({ brightness });
+    svc.subscribeStatus(() => {
+      throw new Error('status view crashed');
+    });
+
+    await expect(svc.setBrightness(20)).resolves.toBeUndefined();
+    failing = false;
+    void svc.setBrightness(30);
+    await flushPromises();
+    expect(brightness).toHaveBeenLastCalledWith(30);
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('status view crashed'))).toHaveLength(2);
+  });
+
+  test('a paint the lamp missed is sent again once the lamp answers', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const demo = createDemoTransport({ latencyMs: 0 });
+    await demo.connect();
+    let failing = true;
+    const svc = createLampService();
+    await svc.setTransport(
+      {
+        ...demo,
+        segmentColors: async (groups) => {
+          if (failing) throw new Error('Wi-Fi dropped');
+          await demo.segmentColors(groups);
+        },
+      },
+      'Test lamp',
+    );
+
+    await svc.setSegments([green]);
+    expect(svc.getStatus().error).toBe('Wi-Fi dropped');
+    failing = false;
+    await svc.setBrightness(40); // the lamp answers again
+    await flushPromises();
+    expect((await demo.queryState())?.segments?.[0]).toEqual(green);
+    expect(svc.getStatus().error).toBeNull();
+  });
+
+  test('a failed frame keeps the brightness the user set', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    let failing = false;
+    const sentBrightness: number[] = [];
+    const { svc } = await lampWith({
+      ...noStreaming,
+      color: async () => {
+        if (failing) throw new Error('UDP send failed');
+      },
+      brightness: async (percent) => {
+        sentBrightness.push(percent);
+      },
+    });
+    await svc.sendFrame({ colors: fill(red), brightness: 40 }); // the program starts at 40 %
+    await svc.setBrightness(70); // the user turns it up during the animation
+    failing = true;
+    await svc.sendFrame({ colors: fill(blue), brightness: 40 });
+    failing = false;
+    await svc.sendFrame({ colors: fill(green), brightness: 40 });
+
+    expect(svc.getState().brightness).toBe(70);
+    expect(sentBrightness[sentBrightness.length - 1]).toBe(70);
+  });
+
+  test('after a failed frame, the next one sends the brightness again', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    let failing = false;
+    const sentBrightness: number[] = [];
+    const { svc } = await lampWith({
+      ...noStreaming,
+      color: async () => {
+        if (failing) throw new Error('UDP send failed');
+      },
+      brightness: async (percent) => {
+        if (failing) throw new Error('UDP send failed');
+        sentBrightness.push(percent);
+      },
+    });
+    await svc.sendFrame({ colors: fill(red), brightness: 40 });
+    failing = true;
+    await svc.sendFrame({ colors: fill(blue), brightness: 60 }); // the program turns it up: lost on the way
+    failing = false;
+    await svc.sendFrame({ colors: fill(blue), brightness: 60 });
+
+    expect(sentBrightness).toEqual([40, 60]);
+    expect(svc.getState().brightness).toBe(60);
+  });
+
+  test('calls still in flight on a replaced transport no longer hold the lanes', async () => {
+    jest.useFakeTimers();
+    const hang = () => new Promise<void>(() => {});
+    const { svc } = await lampWith({ color: hang, brightness: hang });
+    void svc.setColor(red);
+    void svc.setBrightness(20);
+
+    const fresh = createDemoTransport({ latencyMs: 0 });
+    await svc.setTransport(fresh, 'New lamp');
+    void svc.setColor(blue);
+    void svc.setBrightness(40);
+    await flushPromises();
+    expect(cmds(fresh.log)).toEqual([
+      ['color', blue],
+      ['brightness', 40],
+    ]);
   });
 });

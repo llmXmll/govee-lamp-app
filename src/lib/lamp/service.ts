@@ -5,13 +5,16 @@
  * - Every control updates `LampState` optimistically first (the UI must feel instant), then calls
  *   the active transport. Errors land in `ConnectionStatus.error` and are logged; they never throw
  *   into UI handlers (every public method resolves, even on bad input).
- * - Manual controls stop a running animated program first (via the registered ProgramRunner),
- *   except brightness (and gradient).
+ * - Manual controls stop a running animated program first (via the registered ProgramRunner) and
+ *   cancel a running sequence, except brightness (and gradient).
  * - If the lamp is off, color / white / segment / scene / music commands turn it on first.
- * - Rapid commands are coalesced per command kind: one transport call in flight plus the latest
- *   pending one, so slider drags never queue up. A new color / white / scene / music also drops
- *   what other kinds still had pending, so the lamp ends on the last look. A call that hangs is
- *   given up on after a few seconds ("not responding") so its kind is not blocked for good.
+ * - Rapid commands are coalesced per lane: one transport call in flight plus the latest pending
+ *   one, so slider drags never queue up. Color, white, scene, music and segment paints share the
+ *   look lane, in order: a paint never overtakes an older look, and a newer look or a frame
+ *   replaces whatever is still waiting (a frame that changes the brightness also replaces a slider
+ *   value still waiting). A call that hangs is given up on after a few seconds ("not responding")
+ *   so its lane is not blocked for good.
+ * - A sequence's output steps start at least SEQUENCE_MIN_STEP_MS apart (photosensitivity).
  *
  * The program player registers itself with `registerProgramRunner` so this module does not import
  * the engine (no import cycle).
@@ -81,6 +84,13 @@ export interface LampService {
   run(action: Action): Promise<void>;
   /** transport.queryState() merged into the state (only when capabilities.readState). */
   refresh(): Promise<void>;
+  /**
+   * Cancels a running sequence: it stops before its next step, and a pending wait ends at once.
+   * Ignored when called synchronously from inside the sequence's own step (e.g. the player's
+   * play() during a runProgram step). Manual controls other than brightness and gradient, a newer
+   * sequence, disconnectLamp() and a transport change cancel it too.
+   */
+  cancelSequence(): void;
 }
 
 export const INITIAL_LAMP_STATE: LampState = {
@@ -104,6 +114,12 @@ export const INITIAL_STATUS: ConnectionStatus = {
   error: null,
   detail: null,
 };
+
+/**
+ * Photosensitivity floor: a sequence's output steps (every step but wait and stopProgram) start at
+ * least this far apart. The sequence waits out the rest itself.
+ */
+export const SEQUENCE_MIN_STEP_MS = 250;
 
 let runner: ProgramRunner | null = null;
 
@@ -138,27 +154,40 @@ const MAX_WAIT_MS = 60_000;
 /** Scene codes travel as two little-endian bytes. */
 const MAX_SCENE_CODE = 0xffff;
 
-/** Transport calls that are coalesced independently of each other. */
-type CommandKind =
-  | 'power'
-  | 'brightness'
-  | 'color'
-  | 'white'
-  | 'segments'
-  | 'segmentBrightness'
-  | 'scene'
-  | 'music'
-  | 'gradient';
+/** Rejects with a "not responding" LampError when `promise` takes longer than `ms`. Shared with connection.ts. */
+export function withTimeout<T>(promise: Promise<T>, ms: number = TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new LampError(NOT_RESPONDING, 'timeout')), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 
-/** Commands that set what the lamp shows; a new color / white / scene / music replaces them all. */
-const LOOK_KINDS: CommandKind[] = ['color', 'white', 'segments', 'scene', 'music'];
+/** Disconnects a transport the app is giving up on; a failure is only logged. Shared with connection.ts. */
+export async function disconnectQuietly(t: LampTransport): Promise<void> {
+  try {
+    await withTimeout(t.disconnect());
+  } catch (e) {
+    console.warn(`Lamp disconnect failed: ${errorMessage(e)}`);
+  }
+}
+
+/** Transport calls that are coalesced independently of each other. */
+type LaneKind = 'power' | 'brightness' | 'segmentBrightness' | 'gradient' | 'look';
 
 type Command = (t: LampTransport) => Promise<void>;
+type Job = () => Promise<void>;
 
-/** One command kind: at most one call in flight, plus the latest call that arrived meanwhile. */
+/** A color / white / scene / music waiting for the look lane, with the whole-lamp color it sets. */
+interface PendingLook {
+  command: Command;
+  color: RGB | null;
+}
+
+/** One lane: at most one job running, plus the latest job that arrived meanwhile. */
 interface Lane {
   busy: boolean;
-  next: Command | null;
+  next: Job | null;
   /** Callers whose calls were folded into `next`; they resolve when it settles. */
   waiters: (() => void)[];
 }
@@ -169,18 +198,30 @@ class LampServiceImpl implements LampService {
   private transport: LampTransport | null = null;
   private readonly stateListeners = new Set<(s: LampState) => void>();
   private readonly statusListeners = new Set<(s: ConnectionStatus) => void>();
-  private readonly lanes = new Map<CommandKind, Lane>();
+  private lanes = new Map<LaneKind, Lane>();
+  /** The latest color / white / scene / music not sent yet: the look lane sends it before any paint. */
+  private pendingLook: PendingLook | null = null;
+  /** The whole-lamp color of the last look or frame handed to the transport (what the lamp keeps). */
+  private sentColor: RGB | null = INITIAL_LAMP_STATE.color;
   /**
    * Segment colors and per-segment brightness are partial updates: a pending call sends every
    * change made since the last one went out, so coalescing never drops an earlier segment.
    */
   private readonly unsentSegments = new Set<number>();
   private readonly unsentSegmentBrightness = new Map<number, number>();
-  /** The last frame sent (with the brightness the program asked for); sendFrame diffs against it. */
+  /** Bumped whenever the whole lamp is repainted (a look, a frame, a new transport). */
+  private lookVersion = 0;
+  /** What the last frame painted (sendFrame diffs against it); null: the next frame goes out in full. */
   private lastFrame: Frame | null = null;
+  /** The brightness the program asked for last; in between its changes, the brightness slider wins. */
+  private programBrightness: number | null = null;
+  /** The last frame may not have arrived: the next one re-sends the brightness too. */
+  private frameResync = false;
   /** Bumped by every optimistic change, so refresh() can tell that its reading went stale. */
   private edits = 0;
   private sequence: SequenceRun | null = null;
+  /** Above 0 while a sequence's own step runs (its synchronous part): it must not cancel the sequence. */
+  private ownStep = 0;
 
   constructor(readonly profile: LampProfile) {}
 
@@ -212,21 +253,29 @@ class LampServiceImpl implements LampService {
     const keys = Object.keys(next) as (keyof ConnectionStatus)[];
     if (keys.every((k) => next[k] === this.status[k])) return;
     this.status = next;
-    for (const fn of [...this.statusListeners]) fn(next);
+    notify(this.statusListeners, next);
+  };
+
+  cancelSequence = (): void => {
+    if (this.ownStep === 0) this.sequence?.cancel();
   };
 
   setTransport = this.guard(async (t: LampTransport | null, detail?: string) => {
     const previous = this.transport;
     this.transport = t;
-    this.lastFrame = null;
-    this.unsentSegments.clear();
-    this.unsentSegmentBrightness.clear();
+    if (previous !== t) {
+      // A different lamp: what was meant for the old one is moot, and its calls still in flight
+      // no longer hold the lanes (their outcome is ignored).
+      this.sequence?.cancel();
+      this.releaseLanes();
+      this.replaceLook(null);
+      this.unsentSegmentBrightness.clear();
+      this.lastFrame = null;
+      this.programBrightness = null;
+      this.frameResync = false;
+    }
     if (previous && previous !== t) {
-      try {
-        await withTimeout(previous.disconnect());
-      } catch (e) {
-        console.warn(`Lamp disconnect failed: ${errorMessage(e)}`);
-      }
+      await disconnectQuietly(previous);
       if (this.transport !== t) return; // a newer setTransport took over meanwhile
     }
     if (!t) {
@@ -238,6 +287,7 @@ class LampServiceImpl implements LampService {
       try {
         await withTimeout(t.connect());
       } catch (e) {
+        void disconnectQuietly(t); // a half-open link must not leak
         if (this.transport !== t) return;
         this.transport = null;
         this.setStatus({ kind: null, connected: false, connecting: false, error: errorMessage(e), detail: null });
@@ -252,7 +302,7 @@ class LampServiceImpl implements LampService {
   });
 
   power = this.guard(async (on: boolean) => {
-    this.stopProgram();
+    this.takeOver();
     this.apply({ on });
     await this.send('power', (t) => t.power(on));
   });
@@ -266,13 +316,13 @@ class LampServiceImpl implements LampService {
 
   setColor = this.guard(async (input: RGB) => {
     const color = rgb(input.r, input.g, input.b);
-    await this.show('color', { color, kelvin: null, segments: this.fill(color) }, (t) => t.color(color));
+    await this.show({ color, kelvin: null, segments: this.fill(color) }, (t) => t.color(color));
   });
 
   setWhite = this.guard(async (kelvin: number) => {
     const { min, max } = this.profile.kelvin;
     const k = clamp(Math.round(kelvin), min, max);
-    await this.show('white', { kelvin: k, color: null, segments: this.fill(kelvinToRgb(k)) }, (t) => t.white(k));
+    await this.show({ kelvin: k, color: null, segments: this.fill(kelvinToRgb(k)) }, (t) => t.white(k));
   });
 
   setSegments = this.guard(async (colors: (RGB | null)[]) => {
@@ -281,14 +331,14 @@ class LampServiceImpl implements LampService {
     const current = this.state.segments ?? this.fill(this.state.color);
     const segments = this.fill(null).map((_, i) => changes[i] ?? current[i] ?? null);
     changes.forEach((c, i) => c && this.unsentSegments.add(i));
-    await this.show('segments', { segments, kelvin: null }, (t) => this.flushSegments(t));
+    await this.show({ segments, kelvin: null }, null);
   });
 
   setSegmentBrightness = this.guard(async (segments: number[], percent: number) => {
     const valid = segments.filter((i) => Number.isInteger(i) && i >= 0 && i < this.profile.segments);
     if (valid.length === 0) return;
     const value = clamp(Math.round(percent), 0, 100);
-    this.stopProgram();
+    this.takeOver();
     for (const i of valid) this.unsentSegmentBrightness.set(i, value);
     await this.send('segmentBrightness', (t) => this.flushSegmentBrightness(t));
   });
@@ -299,7 +349,7 @@ class LampServiceImpl implements LampService {
       return;
     }
     const ref = { ...scene };
-    await this.show('scene', { scene: ref, color: null, kelvin: null, segments: null }, (t) => t.scene(ref));
+    await this.show({ scene: ref, color: null, kelvin: null, segments: null }, (t) => t.scene(ref));
   });
 
   setMusic = this.guard(async (options: MusicOptions) => {
@@ -308,7 +358,7 @@ class LampServiceImpl implements LampService {
       return;
     }
     const music: MusicOptions = { ...options, sensitivity: clamp(Math.round(options.sensitivity), 0, 100) };
-    await this.show('music', { music, color: null, kelvin: null, segments: null }, (t) => t.music(music));
+    await this.show({ music, color: null, kelvin: null, segments: null }, (t) => t.music(music));
   });
 
   setGradient = this.guard(async (on: boolean) => {
@@ -323,27 +373,32 @@ class LampServiceImpl implements LampService {
     const kelvin =
       uniform && frame.kelvin != null ? clamp(Math.round(frame.kelvin), kelvinRange.min, kelvinRange.max) : null;
     const requested = clamp(Math.round(frame.brightness), range.min, range.max);
-    const previous = this.lastFrame;
     // A program's brightness applies when it starts or changes; in between, the brightness slider wins.
-    const brightness = previous?.brightness === requested ? this.state.brightness : requested;
-    const brightnessChanged = brightness !== this.state.brightness;
-    const sentFrame: Frame = { colors, brightness: requested, kelvin };
+    const brightness = this.programBrightness === requested ? this.state.brightness : requested;
+    this.programBrightness = requested;
+    const previous = this.lastFrame;
+    const brightnessChanged = this.frameResync || brightness !== this.state.brightness;
+    this.frameResync = false;
+    const sentFrame: Frame = { colors, brightness, kelvin };
     this.lastFrame = sentFrame;
+    this.replaceLook(null); // the frame repaints the whole lamp: looks and paints still waiting are moot
+    if (brightnessChanged) this.dropPending('brightness'); // and its brightness is newer than the slider's
+    // A frame of mixed colors leaves the lamp's own whole color as it was (not a dropped look's).
+    const color = kelvin !== null ? null : (uniform ?? this.sentColor);
     const wasOff = !this.state.on;
-    this.apply({
-      on: true,
-      brightness,
-      segments: colors,
-      kelvin,
-      color: kelvin !== null ? null : (uniform ?? this.state.color),
-      scene: null,
-      music: null,
-    });
+    this.apply({ on: true, brightness, segments: colors, kelvin, color, scene: null, music: null });
     const [, sent] = await Promise.all([
       wasOff ? this.send('power', (t) => t.power(true)) : undefined,
-      this.exec((t) => this.writeFrame(t, { colors, brightness, kelvin }, previous, brightnessChanged)),
+      this.exec((t) => {
+        this.sentColor = color;
+        return this.writeFrame(t, sentFrame, previous, brightnessChanged);
+      }),
     ]);
-    if (!sent && this.lastFrame === sentFrame) this.lastFrame = null; // it may not have arrived: resend in full
+    if (!sent) {
+      // It may not have arrived: the next frame goes out in full, with the brightness the user kept.
+      this.lastFrame = null;
+      this.frameResync = true;
+    }
   });
 
   run = this.guard(async (action: Action) => {
@@ -366,6 +421,7 @@ class LampServiceImpl implements LampService {
     this.succeeded();
     if (!reported || this.edits !== edits) return; // a control changed the state meanwhile: stale reading
     this.commit({ ...this.state, ...definedOnly(reported), updatedAt: Date.now(), source: reported.source ?? t.kind });
+    this.sentColor = this.state.color;
   });
 
   /** Wraps a public async method so it never rejects: anything unexpected is logged and shown. */
@@ -374,33 +430,73 @@ class LampServiceImpl implements LampService {
       try {
         await fn(...args);
       } catch (e) {
-        const message = errorMessage(e);
-        console.warn(`Lamp: ${message}`);
-        this.showError(message);
+        this.reportUnexpected(e);
       }
     };
   }
 
-  /** Color / white / segments / scene / music: replace the program, show it, turn the lamp on if needed. */
-  private async show(kind: CommandKind, patch: Partial<LampState>, command: Command): Promise<void> {
-    this.stopProgram();
-    this.lastFrame = null;
-    if (kind !== 'segments') {
-      // The whole lamp changes: older paints and looks that were not sent yet are moot.
-      this.unsentSegments.clear();
-      for (const other of LOOK_KINDS) if (other !== kind) this.dropPending(other);
-    }
-    const wasOff = !this.state.on;
-    this.apply({ scene: null, music: null, ...patch, on: true });
-    await Promise.all([wasOff ? this.send('power', (t) => t.power(true)) : undefined, this.send(kind, command)]);
+  /** A bug or malformed input: logged and shown, never thrown. */
+  private reportUnexpected(e: unknown): void {
+    const message = errorMessage(e);
+    console.warn(`Lamp: ${message}`);
+    this.showError(message);
   }
 
-  /** Sends every segment painted since the last flush, in the colors the state shows now. */
-  private async flushSegments(t: LampTransport): Promise<void> {
-    const current = this.state.segments ?? [];
-    const unsent = this.fill(null).map((_, i) => (this.unsentSegments.has(i) ? (current[i] ?? null) : null));
+  /** A manual control takes over: it stops a playing program and cancels a running sequence. */
+  private takeOver(): void {
+    this.stopProgram();
+    this.cancelSequence();
+  }
+
+  /**
+   * Color / white / scene / music (`look`), or a segment paint (null, its segments already in
+   * unsentSegments): take over, show it, turn the lamp on if needed and queue it on the look lane.
+   */
+  private async show(patch: Partial<LampState>, look: Command | null): Promise<void> {
+    this.takeOver();
+    this.lastFrame = null;
+    this.programBrightness = null;
+    if (look) this.replaceLook({ command: look, color: patch.color ?? null });
+    const wasOff = !this.state.on;
+    this.apply({ scene: null, music: null, ...patch, on: true });
+    await Promise.all([
+      wasOff ? this.send('power', (t) => t.power(true)) : undefined,
+      this.enqueue('look', () => this.lookRound()),
+    ]);
+  }
+
+  /** A new whole look (null: a frame painted the lamp): looks and paints still waiting are moot. */
+  private replaceLook(look: PendingLook | null): void {
+    this.pendingLook = look;
     this.unsentSegments.clear();
-    const groups = groupSegmentColors(unsent);
+    this.lookVersion++;
+  }
+
+  /** One job on the look lane: the latest whole look, then every paint made since, never the other way round. */
+  private async lookRound(): Promise<void> {
+    const look = this.pendingLook;
+    const painted = [...this.unsentSegments];
+    if (!look && painted.length === 0) return;
+    this.pendingLook = null;
+    this.unsentSegments.clear();
+    const version = this.lookVersion;
+    const sent = await this.exec(async (t) => {
+      if (look) {
+        this.sentColor = look.color;
+        await look.command(t);
+      }
+      // A frame or a newer look may have repainted the lamp meanwhile: these paints are moot then.
+      if (painted.length > 0 && this.lookVersion === version) await this.paint(t, painted);
+    });
+    // The lamp may have missed the paints: they go out again once it answers (unless repainted).
+    if (!sent && this.lookVersion === version) for (const i of painted) this.unsentSegments.add(i);
+  }
+
+  /** Sends the `indexes` segments in the colors the state shows now. */
+  private async paint(t: LampTransport, indexes: number[]): Promise<void> {
+    const current = this.state.segments ?? [];
+    const colors = this.fill(null).map((_, i) => (indexes.includes(i) ? (current[i] ?? null) : null));
+    const groups = groupSegmentColors(colors);
     if (groups.length > 0) await t.segmentColors(groups);
   }
 
@@ -414,23 +510,14 @@ class LampServiceImpl implements LampService {
     for (const [percent, indexes] of byPercent) await t.segmentBrightness(indexes.sort((a, b) => a - b), percent);
   }
 
+  /**
+   * Sends a frame. Without streaming it can take two calls (brightness, colors): both are made at
+   * once, so a look or paint made meanwhile can never land between them.
+   */
   private async writeFrame(t: LampTransport, frame: Frame, previous: Frame | null, brightnessChanged: boolean) {
     if (t.capabilities.frameStreaming && t.frame) return t.frame(frame);
-    if (brightnessChanged) await t.brightness(frame.brightness);
-    if (frame.kelvin != null) {
-      if (previous?.kelvin !== frame.kelvin) await t.white(frame.kelvin);
-      return;
-    }
-    // After a white frame the white LEDs are lit: every segment has to be sent again.
-    const shown = previous?.kelvin == null ? previous?.colors : null;
-    const uniform = uniformColor(frame.colors);
-    if (uniform) {
-      if (!shown?.every((c) => equalRGB(c, uniform))) await t.color(uniform);
-      return;
-    }
-    const changed = frame.colors.map((c, i) => (shown && equalRGB(shown[i], c) ? null : c));
-    const groups = groupSegmentColors(changed);
-    if (groups.length > 0) await t.segmentColors(groups);
+    const brightness = brightnessChanged ? t.brightness(frame.brightness) : undefined;
+    await Promise.all([brightness, frameColors(t, frame, previous)]);
   }
 
   private async runStep(a: PrimitiveAction): Promise<void> {
@@ -480,20 +567,41 @@ class LampServiceImpl implements LampService {
     }
   }
 
-  /** A step that throws is reported on its own; the sequence goes on with the next one. */
-  private runStepSafely = this.guard((step: PrimitiveAction) => this.runStep(step));
+  /**
+   * A sequence's own step: one that throws is reported on its own and the sequence goes on, and
+   * while it runs (its synchronous part) it does not cancel its own sequence.
+   */
+  private runStepSafely = this.guard((step: PrimitiveAction) => {
+    this.ownStep++;
+    try {
+      return this.runStep(step);
+    } finally {
+      this.ownStep--;
+    }
+  });
 
   private async runSequence(a: SequenceAction): Promise<void> {
     this.sequence?.cancel();
     const sequence = new SequenceRun();
     this.sequence = sequence;
     const repeat = clamp(Math.round(a.repeat ?? 1), 1, MAX_REPEAT);
+    let lastOutputAt: number | null = null;
     try {
       for (let i = 0; i < repeat; i++) {
         for (const step of a.steps) {
           if (sequence.cancelled) return;
-          if (step.kind === 'wait') await sequence.sleep(clamp(step.ms, 0, MAX_WAIT_MS));
-          else await this.runStepSafely(step);
+          if (step.kind === 'wait') {
+            await sequence.sleep(clamp(step.ms, 0, MAX_WAIT_MS));
+            continue;
+          }
+          if (step.kind !== 'stopProgram') {
+            // Photosensitivity: output steps start at least SEQUENCE_MIN_STEP_MS apart.
+            const gap = lastOutputAt === null ? 0 : SEQUENCE_MIN_STEP_MS - (Date.now() - lastOutputAt);
+            if (gap > 0) await sequence.sleep(Math.min(gap, SEQUENCE_MIN_STEP_MS));
+            if (sequence.cancelled) return;
+            lastOutputAt = Date.now();
+          }
+          await this.runStepSafely(step);
         }
       }
     } finally {
@@ -522,43 +630,62 @@ class LampServiceImpl implements LampService {
     if (runner?.isPlaying()) runner.stop();
   }
 
-  /** Queues a transport call on its kind's lane (see Lane). Never rejects. */
-  private send(kind: CommandKind, command: Command): Promise<void> {
+  /** Queues one transport call on its lane (see Lane). Never rejects. */
+  private send(kind: LaneKind, command: Command): Promise<void> {
+    return this.enqueue(kind, async () => {
+      await this.exec(command);
+    });
+  }
+
+  /** Runs `job` on its lane now, or keeps it as the lane's next job (replacing an older one). Never rejects. */
+  private enqueue(kind: LaneKind, job: Job): Promise<void> {
     let lane = this.lanes.get(kind);
     if (!lane) {
       lane = { busy: false, next: null, waiters: [] };
       this.lanes.set(kind, lane);
     }
     if (lane.busy) {
-      lane.next = command; // an older pending call is dropped: the latest value wins
+      lane.next = job; // an older pending job is dropped: the latest wins
       const pending = lane;
       return new Promise((resolve) => pending.waiters.push(resolve));
     }
     lane.busy = true;
-    return this.drain(lane, command);
+    return this.drain(lane, job);
   }
 
-  /** Forgets the call waiting on `kind`'s lane (a newer command made it moot); its callers resolve now. */
-  private dropPending(kind: CommandKind): void {
+  /** Runs `job`, then hands the lane to the job that arrived meanwhile (without waiting for it). */
+  private async drain(lane: Lane, job: Job): Promise<void> {
+    try {
+      await job();
+    } catch (e) {
+      this.reportUnexpected(e);
+    } finally {
+      const { next, waiters } = lane;
+      lane.next = null;
+      lane.waiters = [];
+      if (next) {
+        void this.drain(lane, next).then(() => waiters.forEach((resolve) => resolve()));
+      } else {
+        lane.busy = false;
+        waiters.forEach((resolve) => resolve());
+      }
+    }
+  }
+
+  /** Drops the job still waiting on a lane (a newer call made it moot); its callers resolve now. */
+  private dropPending(kind: LaneKind): void {
     const lane = this.lanes.get(kind);
-    if (!lane?.next) return;
+    if (!lane) return;
     const { waiters } = lane;
     lane.next = null;
     lane.waiters = [];
     waiters.forEach((resolve) => resolve());
   }
 
-  /** Runs `command`, then hands the lane to the call that arrived meanwhile (without waiting for it). */
-  private async drain(lane: Lane, command: Command): Promise<void> {
-    await this.exec(command);
-    const { next, waiters } = lane;
-    if (!next) {
-      lane.busy = false;
-      return;
-    }
-    lane.next = null;
-    lane.waiters = [];
-    void this.drain(lane, next).then(() => waiters.forEach((resolve) => resolve()));
+  /** A new transport: jobs waiting for the old one are dropped, and its calls in flight no longer hold the lanes. */
+  private releaseLanes(): void {
+    for (const kind of this.lanes.keys()) this.dropPending(kind);
+    this.lanes = new Map();
   }
 
   /**
@@ -584,6 +711,10 @@ class LampServiceImpl implements LampService {
   private succeeded(): void {
     if (this.status.error !== null) this.setStatus({ error: null });
     this.setReachable(true);
+    // The lamp answers again: paints it missed go out now.
+    if (this.unsentSegments.size > 0 && !this.lanes.get('look')?.busy) {
+      void this.enqueue('look', () => this.lookRound());
+    }
   }
 
   private failed(e: unknown): void {
@@ -606,7 +737,7 @@ class LampServiceImpl implements LampService {
 
   private commit(next: LampState): void {
     this.state = next;
-    for (const fn of [...this.stateListeners]) fn(next);
+    notify(this.stateListeners, next);
   }
 
   private setReachable(reachable: boolean): void {
@@ -643,13 +774,26 @@ class SequenceRun {
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Rejects with a "not responding" LampError when `promise` takes longer than TIMEOUT_MS. */
-function withTimeout<T>(promise: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new LampError(NOT_RESPONDING, 'timeout')), TIMEOUT_MS);
-  });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+/** Calls every listener; one that throws is logged and skipped, so it cannot break the others or a lane. */
+function notify<T>(listeners: Set<(value: T) => void>, value: T): void {
+  for (const fn of [...listeners]) {
+    try {
+      fn(value);
+    } catch (e) {
+      console.warn(`Lamp listener failed: ${errorMessage(e)}`);
+    }
+  }
+}
+
+/** The colors part of a frame without streaming: only what changed since `previous`, in one call (or none). */
+function frameColors(t: LampTransport, frame: Frame, previous: Frame | null): Promise<void> | undefined {
+  if (frame.kelvin != null) return previous?.kelvin !== frame.kelvin ? t.white(frame.kelvin) : undefined;
+  // After a white frame the white LEDs are lit: every segment has to be sent again.
+  const shown = previous?.kelvin == null ? previous?.colors : null;
+  const uniform = uniformColor(frame.colors);
+  if (uniform) return shown?.every((c) => equalRGB(c, uniform)) ? undefined : t.color(uniform);
+  const groups = groupSegmentColors(frame.colors.map((c, i) => (shown && equalRGB(shown[i], c) ? null : c)));
+  return groups.length > 0 ? t.segmentColors(groups) : undefined;
 }
 
 /** The single color of `colors`, or null when they differ (or one is unknown). */
