@@ -3,12 +3,13 @@
  * Calm and pretty by default; the only strobe is slow (speed 30) and soft.
  */
 import { PROGRAM_VERSION, type LightProgram, type ProgramSpec } from './program';
+import { RED_COLLECTION } from './redCollection';
 
 function builtin(slug: string, spec: ProgramSpec): LightProgram {
   return { id: `builtin-${slug}`, version: PROGRAM_VERSION, createdBy: 'builtin', ...spec };
 }
 
-/** Every built-in program, in display order. */
+/** Every built-in program, in display order: the everyday ones, then the Red collection. */
 export const BUILTIN_PROGRAMS: LightProgram[] = [
   builtin('warm-evening', {
     name: 'Warm Evening',
@@ -138,6 +139,7 @@ export const BUILTIN_PROGRAMS: LightProgram[] = [
     layers: [],
     native: { kind: 'music', mode: 2, sensitivity: 60, autoColor: true },
   }),
+  ...RED_COLLECTION,
 ];
 
 /** The built-in program with this id, or undefined. */
