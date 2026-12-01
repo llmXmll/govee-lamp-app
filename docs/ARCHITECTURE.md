@@ -81,14 +81,18 @@ export interface LampService {
   sendFrame(frame: Frame): Promise<void>;     // used by the player: transport.frame() if available,
                                               // else uniform -> color/white, else diff + segmentColors
   run(action: Action): Promise<void>;         // executes any Action incl. sequence/runProgram/stopProgram
+  cancelSequence(): void;                     // stops a running sequence; ignored when called synchronously
+                                              // from inside that sequence's own step (Task 4 fix)
   refresh(): Promise<void>;                   // transport.queryState() -> merge into state
 }
 export const lamp: LampService;               // singleton
 ```
 Rules: every control updates `LampState` optimistically first (UI must feel instant), then calls the
 transport; errors set `ConnectionStatus.error` and never throw into UI handlers (log + status).
-Manual controls (power/color/etc. from the UI) stop a running animated program first
-(`player.stop()`), except brightness.
+Manual controls (power/color/white/segments/scene/music from the UI or a top-level `run`) stop a running
+program and cancel a running sequence first, synchronously before the first await; brightness and the
+gradient toggle do neither. A sequence's own steps never cancel it, and its output steps start at least
+250 ms apart (flash safety).
 
 ### `src/lib/lamp/connection.ts`
 ```ts
