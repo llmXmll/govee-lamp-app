@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
+import { Colors } from '@/constants/theme';
 import type { ConnectionStatus } from '@/lib/lamp/service';
 
 import { ConnectionBanner } from './ConnectionBanner';
@@ -54,5 +55,13 @@ describe('ConnectionBanner', () => {
   it('accepts a custom testID', async () => {
     await render(<ConnectionBanner testID="settings-banner" status={status({ kind: 'demo', connected: true })} onPress={jest.fn()} />);
     expect(screen.getByTestId('settings-banner')).toBeOnTheScreen();
+  });
+
+  it('shows the demo lamp in a neutral tone and errors in the danger tint, so they never look alike', async () => {
+    await render(<ConnectionBanner status={status({ kind: 'demo', connected: true })} onPress={jest.fn()} />);
+    expect(screen.getByTestId('connection-banner')).toHaveStyle({ backgroundColor: Colors.neutralTint });
+    await screen.rerender(<ConnectionBanner status={status({ kind: 'lan', error: 'Lamp not found' })} onPress={jest.fn()} />);
+    expect(screen.getByTestId('connection-banner')).toHaveStyle({ backgroundColor: Colors.dangerTint, borderColor: Colors.dangerEdge });
+    expect(Colors.neutralTint).not.toBe(Colors.dangerTint);
   });
 });

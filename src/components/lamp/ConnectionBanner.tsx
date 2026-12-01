@@ -1,7 +1,8 @@
-import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { ActivityIndicator, StyleSheet } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
-import { tapHaptic } from '@/components/ui/Button';
+import { PressableScale } from '@/components/ui/PressableScale';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import type { ConnectionStatus } from '@/lib/lamp/service';
 
@@ -14,12 +15,18 @@ export type ConnectionBannerProps = {
 
 type Tone = 'info' | 'busy' | 'error';
 
-/** Background and border per tone (8-digit hex: the token color at low alpha). */
+/**
+ * Background and border per tone. Info (demo lamp, no lamp) is neutral: next to the red accent, a
+ * red-tinted info banner would read as an error. Errors use the danger tint, with an icon and words.
+ */
 const TONES: Record<Tone, { backgroundColor: string; borderColor: string }> = {
-  info: { backgroundColor: `${Colors.accent}1F`, borderColor: `${Colors.accent}66` },
+  info: { backgroundColor: Colors.neutralTint, borderColor: Colors.borderStrong },
   busy: { backgroundColor: Colors.surfaceRaised, borderColor: Colors.borderStrong },
-  error: { backgroundColor: `${Colors.danger}29`, borderColor: `${Colors.danger}80` },
+  error: { backgroundColor: Colors.dangerTint, borderColor: Colors.dangerEdge },
 };
+const MIN_HEIGHT = 48;
+const ICON = 17;
+const CHEVRON = 14;
 
 /** What the banner says, or null when a real lamp is connected and working. */
 function messageFor(status: ConnectionStatus): { text: string; tone: Tone } | null {
@@ -39,23 +46,40 @@ export function ConnectionBanner({ status, onPress, testID = 'connection-banner'
   if (!message) return null;
   const { text, tone } = message;
   return (
-    <Pressable
+    <PressableScale
       testID={testID}
-      accessibilityRole="button"
       accessibilityLabel={text}
-      onPress={() => {
-        tapHaptic();
-        onPress();
-      }}
-      style={({ pressed }) => [styles.banner, TONES[tone], { opacity: pressed ? 0.8 : 1 }]}>
-      {tone === 'busy' ? <ActivityIndicator color={Colors.accent} /> : <AppText>{tone === 'error' ? '⚠️' : '💡'}</AppText>}
+      scaleTo={0.98}
+      onPress={onPress}
+      style={[styles.banner, TONES[tone]]}>
+      {tone === 'busy' ? (
+        <ActivityIndicator color={Colors.accent} />
+      ) : tone === 'error' ? (
+        <SymbolView
+          name="exclamationmark.triangle.fill"
+          size={ICON}
+          weight="semibold"
+          tintColor={Colors.danger}
+          fallback={<AppText>⚠️</AppText>}
+        />
+      ) : (
+        <SymbolView name="lightbulb.fill" size={ICON} weight="semibold" tintColor={Colors.textDim} fallback={<AppText>💡</AppText>} />
+      )}
       <AppText style={styles.text} numberOfLines={2}>
         {text}
       </AppText>
-      <AppText variant="h3" color="textDim">
-        ›
-      </AppText>
-    </Pressable>
+      <SymbolView
+        name="chevron.right"
+        size={CHEVRON}
+        weight="semibold"
+        tintColor={Colors.textDim}
+        fallback={
+          <AppText variant="h3" color="textDim">
+            ›
+          </AppText>
+        }
+      />
+    </PressableScale>
   );
 }
 
@@ -64,10 +88,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
-    minHeight: 48,
+    minHeight: MIN_HEIGHT,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
     borderRadius: Radius.md,
+    borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
   },
   text: {

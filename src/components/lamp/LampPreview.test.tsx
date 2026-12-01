@@ -45,6 +45,12 @@ describe('LampPreview', () => {
     expect(onSegmentPress).toHaveBeenCalledWith(3);
   });
 
+  it('makes the column one tap target: each segment reaches 44 pt wide and halfway into the gaps', async () => {
+    await render(<LampPreview colors={fifteen} brightness={80} on onSegmentPress={jest.fn()} />);
+    // md: 18 pt bar, 2 pt gaps
+    expect(screen.getByTestId('lamp-preview-seg-7').props.hitSlop).toEqual({ left: 13, right: 13, top: 1, bottom: 1 });
+  });
+
   it('is not pressable without onSegmentPress', async () => {
     await render(<LampPreview colors={fifteen} brightness={80} on />);
     expect(screen.queryAllByRole('button')).toHaveLength(0);
@@ -109,5 +115,21 @@ describe('glowColor', () => {
   it('is black for a dark or empty lamp', () => {
     expect(glowColor([black, black])).toEqual(black);
     expect(glowColor([])).toEqual(black);
+  });
+});
+
+describe.each([7, 15])('LampPreview with %i segments (the count comes from `colors`)', (count) => {
+  const colors: RGB[] = Array.from({ length: count }, (_, i) => ({ r: i * 17, g: 100, b: 200 }));
+
+  it('draws one segment per color, segment 0 at the bottom, each one pressable', async () => {
+    const onSegmentPress = jest.fn();
+    await render(<LampPreview colors={colors} brightness={80} on onSegmentPress={onSegmentPress} />);
+    const segs = segments();
+    expect(segs).toHaveLength(count);
+    expect(segs[0]).toBe(screen.getByTestId(`lamp-preview-seg-${count - 1}`));
+    expect(segs[count - 1]).toBe(screen.getByTestId('lamp-preview-seg-0'));
+    expect(segs[0]).toHaveAccessibleName(`Segment ${count}, #${((count - 1) * 17).toString(16).padStart(2, '0')}64c8`);
+    await fireEvent.press(segs[0]);
+    expect(onSegmentPress).toHaveBeenCalledWith(count - 1);
   });
 });

@@ -1,9 +1,9 @@
-import * as Haptics from 'expo-haptics';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Colors, Radius, Spacing } from '@/constants/theme';
 
 import { AppText } from './AppText';
+import { PressableScale } from './PressableScale';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'magic';
 
@@ -19,6 +19,7 @@ export type ButtonProps = {
   full?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
+  /** Light impact on press (default true). */
   haptic?: boolean;
 };
 
@@ -26,7 +27,7 @@ const BG: Record<ButtonVariant, string> = {
   primary: Colors.accent,
   secondary: Colors.surfaceRaised,
   ghost: 'transparent',
-  danger: 'rgba(255,69,58,0.16)',
+  danger: Colors.dangerTint,
   magic: Colors.magic,
 };
 
@@ -37,12 +38,6 @@ const FG: Record<ButtonVariant, keyof typeof Colors> = {
   danger: 'danger',
   magic: 'magicText',
 };
-
-export function tapHaptic() {
-  if (Platform.OS === 'ios') {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-  }
-}
 
 export function Button({
   label,
@@ -59,22 +54,20 @@ export function Button({
 }: ButtonProps) {
   const pad = size === 'sm' ? Spacing.sm : size === 'lg' ? Spacing.lg : Spacing.md;
   return (
-    <Pressable
+    <PressableScale
       testID={testID}
-      accessibilityRole="button"
       accessibilityLabel={label}
+      aria-busy={loading}
       disabled={disabled || loading}
-      onPress={() => {
-        if (haptic) tapHaptic();
-        onPress?.();
-      }}
-      style={({ pressed }) => [
+      haptic={haptic ? 'light' : false}
+      onPress={onPress}
+      style={[
         styles.base,
         {
           backgroundColor: BG[variant],
           paddingVertical: pad,
           paddingHorizontal: pad + Spacing.sm,
-          opacity: disabled ? 0.4 : pressed ? 0.8 : 1,
+          opacity: disabled ? 0.4 : 1,
           alignSelf: full ? 'stretch' : 'auto',
           borderWidth: variant === 'ghost' ? StyleSheet.hairlineWidth : 0,
           borderColor: Colors.borderStrong,
@@ -87,9 +80,7 @@ export function Button({
         ) : (
           <>
             {icon ? (
-              <AppText variant={size === 'lg' ? 'h3' : 'body'} style={styles.icon}>
-                {icon}
-              </AppText>
+              <AppText variant={size === 'lg' ? 'h3' : 'body'}>{icon}</AppText>
             ) : null}
             <AppText variant={size === 'sm' ? 'caption' : size === 'lg' ? 'h3' : 'body'} color={FG[variant]} style={styles.label}>
               {label}
@@ -97,13 +88,14 @@ export function Button({
           </>
         )}
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }
 
 const styles = StyleSheet.create({
   base: {
     borderRadius: Radius.md,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -111,9 +103,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.xs,
-  },
-  icon: {
-    marginRight: 2,
   },
   label: {
     fontWeight: '700',

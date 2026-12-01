@@ -1,9 +1,10 @@
-import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { StyleSheet, Switch, View } from 'react-native';
 
 import { Colors, Spacing } from '@/constants/theme';
+import { haptic } from '@/lib/haptics';
 
 import { AppText } from './AppText';
-import { tapHaptic } from './Button';
+import { PressableScale } from './PressableScale';
 
 export type SwitchRowProps = {
   title: string;
@@ -14,23 +15,31 @@ export type SwitchRowProps = {
   testID?: string;
 };
 
+const MIN_HEIGHT = 56;
+
 /** Settings row with a switch at the right; tapping the text toggles it too (big touch target). */
 export function SwitchRow({ title, subtitle, value, onValueChange, testID }: SwitchRowProps) {
   const change = (next: boolean) => {
-    tapHaptic();
+    haptic('selection');
     onValueChange(next);
   };
   return (
     <View style={styles.row}>
       {/* The switch is the accessible control; the text is only a larger touch target for it. */}
-      <Pressable accessible={false} tabIndex={-1} onPress={() => change(!value)} style={styles.text}>
+      <PressableScale
+        accessible={false}
+        tabIndex={-1}
+        haptic={false}
+        scaleTo={0.98}
+        onPress={() => change(!value)}
+        style={styles.text}>
         <AppText style={styles.title}>{title}</AppText>
         {subtitle ? (
           <AppText variant="caption" color="textDim">
             {subtitle}
           </AppText>
         ) : null}
-      </Pressable>
+      </PressableScale>
       <Switch
         testID={testID}
         accessibilityLabel={title}
@@ -49,14 +58,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
-    minHeight: 56,
+    minHeight: MIN_HEIGHT,
     paddingHorizontal: Spacing.lg,
   },
   text: {
     flex: 1,
     justifyContent: 'center',
     alignSelf: 'stretch',
-    gap: Spacing.xxs,
     paddingVertical: Spacing.sm,
   },
   title: {
