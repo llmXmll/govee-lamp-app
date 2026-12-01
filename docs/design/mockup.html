@@ -1,0 +1,1987 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lamp Studio — how the app will look</title>
+<style>
+/* Lamp Studio look-and-feel mockup, v2. Five iPhone 15 Pro screens (393 x 852 pt, dark mode) drawn with
+   the app's own tokens (src/constants/theme.ts). Every lamp is the Red collection page's own render:
+   the lamp standing in a room corner, lit per segment by the real program engine (code lifted from
+   red-collection/index.html, segment count set to 14). */
+:root{
+  color-scheme:dark;
+  --bg:#07070B; --surface:#111118; --raised:#1A1A24; --pressed:#232331;
+  --border:rgba(255,255,255,.08); --border2:rgba(255,255,255,.16);
+  --text:#F5F5F7; --dim:#A1A1AA; --faint:#6B6B76;
+  --accent:#FF3040; --accent-text:#fff; --accent-tint:rgba(255,48,64,.16);
+  --magic:#FF7A5C; --magic-text:#1A0A06;
+  --success:#34C759;
+  --r-xs:6px; --r-sm:10px; --r-md:14px; --r-lg:20px; --r-xl:28px;
+  --gut:16px;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box;min-width:0}
+html{background:#030305}
+body{margin:0;background:#030305;color:var(--text);font:17px/22px var(--font);-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+h1,h2,h3,p{margin:0}
+
+/* ---------- page ---------- */
+.page{padding:40px 24px 48px;display:flex;flex-direction:column;align-items:center;gap:28px}
+.page-title{text-align:center;max-width:760px}
+.page-title h1{font-size:34px;line-height:41px;font-weight:700;letter-spacing:-.01em}
+.page-title h1 em{font-style:normal;color:var(--accent)}
+.page-title p{margin-top:8px;color:var(--dim);font-size:17px}
+.stage{display:flex;flex:none;gap:28px;align-items:flex-start;width:max-content}
+.shot{display:flex;flex:none;flex-direction:column;align-items:center;gap:18px;width:417px;scroll-snap-align:center}
+.caption{max-width:361px;text-align:center;color:var(--dim);font-size:15px;line-height:21px}
+.caption b{color:var(--text);font-weight:600}
+.row-wrap{width:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;padding:0 8px 8px;display:flex;justify-content:safe center;scrollbar-width:thin}
+
+/* ---------- iPhone 15 Pro frame ---------- */
+.phone{position:relative;width:417px;height:876px;padding:12px;border-radius:66px;
+  background:linear-gradient(160deg,#3a3a40,#17171b 40%,#101014 60%,#2c2c32);
+  box-shadow:0 30px 60px -20px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.06) inset,0 0 0 1.5px rgba(0,0,0,.9)}
+.phone::before{content:"";position:absolute;inset:3px;border-radius:63px;border:1px solid rgba(255,255,255,.08);pointer-events:none}
+.screen{position:relative;width:393px;height:852px;border-radius:55px;background:var(--bg);overflow:hidden;isolation:isolate;font-family:var(--font)}
+.island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:126px;height:37px;border-radius:20px;background:#000;z-index:30}
+.status{position:absolute;top:0;left:0;right:0;height:54px;display:flex;align-items:flex-end;justify-content:space-between;padding:0 32px 10px 40px;z-index:30;font-weight:600;font-size:17px;line-height:22px;font-variant-numeric:tabular-nums}
+.status .right{display:flex;align-items:center;gap:7px}
+.status svg{display:block}
+.home-ind{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);width:139px;height:5px;border-radius:3px;background:rgba(255,255,255,.9);z-index:40}
+
+.content{position:absolute;inset:0;padding:54px var(--gut) 0;display:flex;flex-direction:column}
+.lt{height:64px;display:flex;align-items:flex-end;justify-content:space-between;padding-bottom:8px}
+.lt.compact{height:52px;padding-bottom:6px}
+.lt h1{font-size:34px;line-height:41px;font-weight:700;letter-spacing:-.012em}
+.nav{height:52px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center}
+.nav .back{display:flex;align-items:center;gap:2px;color:var(--accent);font-size:17px}
+.nav .back svg{margin-left:-6px}
+.nav .title{font-size:17px;font-weight:600}
+.nav .done{justify-self:end;color:var(--accent);font-weight:600;font-size:17px}
+
+.pill{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px 0 10px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:13px;line-height:18px;font-weight:600;color:var(--text)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--success);box-shadow:0 0 8px rgba(52,199,89,.7)}
+.dot.red{background:var(--accent);box-shadow:0 0 8px rgba(255,48,64,.8)}
+
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg)}
+.sec{display:flex;align-items:baseline;justify-content:space-between;height:36px;padding-top:12px}
+.sec h2{font-size:17px;line-height:22px;font-weight:600}
+.sec span{font-size:15px;color:var(--accent);font-weight:500}
+.chev{color:var(--faint)}
+
+/* ---------- room renders (canvas) ---------- */
+canvas.room{display:block;background:#050203}
+.hero{position:relative;height:432px;border-radius:var(--r-lg);overflow:hidden;background:#050203;box-shadow:0 0 0 1px var(--border),0 24px 48px -24px rgba(255,48,64,.45)}
+.hero canvas{position:absolute;inset:0}
+.glass{position:absolute;display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px 0 10px;border-radius:999px;background:rgba(10,5,6,.55);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.12);font-size:13px;line-height:18px;font-weight:600;color:#fff}
+.hero .glass{left:12px;top:12px}
+.hero .fps{left:auto;right:12px;font-variant-numeric:tabular-nums;color:rgba(255,255,255,.8)}
+
+/* ---------- controls ---------- */
+.ctrl{display:flex;gap:12px;align-items:center}
+.power{flex:none;width:56px;height:56px;border-radius:50%;background:var(--accent);color:var(--accent-text);display:grid;place-items:center;box-shadow:0 10px 24px -8px rgba(255,48,64,.75),0 0 0 1px rgba(255,255,255,.12) inset}
+.slider{position:relative;flex:1;height:56px;border-radius:var(--r-md);background:var(--surface);border:1px solid var(--border);overflow:hidden;display:flex;align-items:center;justify-content:space-between;padding:0 16px;font-weight:600;font-variant-numeric:tabular-nums}
+.slider .fill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,rgba(255,48,64,.22),rgba(255,48,64,.38));border-right:2px solid var(--accent);border-radius:var(--r-md) 0 0 var(--r-md)}
+.slider .fill::after{content:"";position:absolute;right:-1px;top:0;bottom:0;width:30px;background:linear-gradient(90deg,transparent,rgba(255,48,64,.35))}
+.slider > *{position:relative}
+.slider .lab{display:flex;align-items:center;gap:8px;color:var(--text)}
+
+.hrow{display:flex;gap:12px;margin-right:calc(-1 * var(--gut));padding-right:var(--gut);overflow:hidden}
+.pcard{flex:none;width:112px;height:116px;border-radius:var(--r-md);background:var(--surface);border:1px solid var(--border);display:flex;flex-direction:column;position:relative;overflow:hidden}
+.pcard canvas{width:112px;height:82px}
+.pcard .name{height:34px;width:100%;display:flex;align-items:center;justify-content:center;gap:5px;font-size:13px;line-height:18px;font-weight:600;padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-top:1px solid var(--border)}
+.pcard.active{border-color:rgba(255,48,64,.6);box-shadow:0 0 0 1px rgba(255,48,64,.35),0 8px 24px -10px rgba(255,48,64,.6)}
+.pcard .playing{position:absolute;top:6px;right:6px;width:18px;height:18px;border-radius:50%;background:var(--accent);display:grid;place-items:center;color:#fff}
+
+.chip{flex:none;display:inline-flex;align-items:center;gap:7px;height:44px;padding:0 16px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:15px;font-weight:500;white-space:nowrap}
+
+.lrow{display:flex;align-items:center;gap:12px;height:60px;padding:0 12px;border-radius:var(--r-md);background:var(--surface);border:1px solid var(--border)}
+.lrow .ic{flex:none;width:36px;height:36px;border-radius:9px;display:grid;place-items:center;background:var(--accent-tint);color:var(--accent)}
+.lrow .tx{flex:1;display:flex;flex-direction:column}
+.lrow .tx b{font-size:17px;line-height:22px;font-weight:600}
+.lrow .tx small{font-size:13px;line-height:18px;color:var(--dim)}
+
+/* ---------- Red collection gallery ---------- */
+.gallery{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding-top:8px}
+.gcard{border-radius:var(--r-md);background:var(--surface);border:1px solid var(--border);overflow:hidden;display:flex;flex-direction:column}
+.gcard canvas{width:100%;height:128px}
+.gcard .body{padding:10px 10px 10px;display:flex;flex-direction:column;gap:6px}
+.gcard .nm{display:flex;align-items:center;gap:6px;font-size:15px;line-height:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gcard .ds{font-size:13px;line-height:17px;color:var(--dim);height:34px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.gcard .play{height:36px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:15px;font-weight:600;background:var(--accent-tint);color:var(--accent);border:1px solid rgba(255,48,64,.25)}
+.gcard.active{border-color:rgba(255,48,64,.6);box-shadow:0 0 0 1px rgba(255,48,64,.35),0 10px 28px -12px rgba(255,48,64,.6)}
+.gcard.active .play{background:var(--accent);color:#fff;border-color:transparent}
+
+/* ---------- tab bar (iOS 26 glass pill) ---------- */
+.tabbar{position:absolute;left:16px;right:16px;bottom:30px;height:58px;border-radius:999px;z-index:35;
+  background:rgba(26,26,36,.66);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4);
+  border:1px solid rgba(255,255,255,.1);box-shadow:0 18px 40px -16px rgba(0,0,0,.9),0 1px 0 rgba(255,255,255,.06) inset;
+  display:grid;grid-template-columns:repeat(5,1fr);align-items:center;padding:4px}
+.tab{height:50px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--dim);font-size:11px;line-height:13px;font-weight:600;border-radius:999px}
+.tab.on{color:var(--accent);background:rgba(255,48,64,.14);box-shadow:0 0 0 1px rgba(255,48,64,.22) inset}
+.tab svg{display:block}
+.fade{position:absolute;left:0;right:0;bottom:0;height:150px;background:linear-gradient(180deg,rgba(7,7,11,0),rgba(7,7,11,.92) 70%);z-index:20;pointer-events:none}
+
+/* ---------- segmented control ---------- */
+.segc{display:grid;grid-template-columns:repeat(4,1fr);height:36px;padding:2px;border-radius:var(--r-sm);background:var(--surface);border:1px solid var(--border);font-size:13px;line-height:18px;font-weight:600;color:var(--dim)}
+.segc span{display:grid;place-items:center;border-radius:8px}
+.segc .on{background:var(--raised);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.06)}
+
+/* ---------- studio ---------- */
+.preview{position:relative;height:238px;overflow:hidden;background:#050203}
+.preview canvas{position:absolute;inset:0}
+.preview .scrim{position:absolute;left:0;right:0;bottom:0;height:120px;background:linear-gradient(180deg,rgba(5,2,3,0),rgba(5,2,3,.85))}
+.preview .meta{position:absolute;left:16px;bottom:14px;display:flex;flex-direction:column;gap:4px;width:210px}
+.preview .meta b{font-size:22px;line-height:28px;font-weight:700;letter-spacing:-.01em}
+.preview .meta small{font-size:13px;line-height:18px;color:var(--dim)}
+.preview .tag{position:absolute;right:12px;top:12px;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:999px;background:rgba(10,5,6,.55);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.12);color:#fff;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.btnrow{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.btn{height:50px;border-radius:var(--r-md);display:flex;align-items:center;justify-content:center;gap:8px;font-size:17px;font-weight:600}
+.btn.primary{background:var(--accent);color:var(--accent-text);box-shadow:0 10px 24px -10px rgba(255,48,64,.8)}
+.btn.ghost{background:var(--surface);border:1px solid var(--border2);color:var(--text)}
+.knobs{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.knob{height:64px;border-radius:var(--r-md);background:var(--surface);border:1px solid var(--border);position:relative;overflow:hidden;padding:10px 14px;display:flex;flex-direction:column;justify-content:space-between}
+.knob .fill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,rgba(255,48,64,.2),rgba(255,48,64,.34));border-right:2px solid var(--accent)}
+.knob > *{position:relative}
+.knob small{font-size:13px;line-height:18px;color:var(--dim);font-weight:500}
+.knob b{font-size:17px;line-height:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.swatches{display:grid;grid-template-columns:repeat(7,1fr);gap:9px}
+.sw{height:44px;border-radius:var(--r-sm);background:var(--c);box-shadow:0 0 0 1px rgba(255,255,255,.1) inset,0 6px 14px -8px var(--c);position:relative}
+.sw.sel::after{content:"";position:absolute;inset:-4px;border-radius:14px;border:2px solid #fff}
+.sw.add{background:var(--surface);border:1px dashed var(--border2);display:grid;place-items:center;color:var(--dim);box-shadow:none}
+.painter{display:grid;grid-template-columns:repeat(14,1fr);gap:3px;height:52px}
+.painter div{border-radius:5px;background:var(--c);box-shadow:0 0 0 1px rgba(255,255,255,.08) inset,0 0 10px -2px var(--c)}
+.painter div.on{outline:2px solid #fff;outline-offset:-2px}
+.tools{display:flex;gap:8px;align-items:center}
+.tool{height:32px;padding:0 10px;border-radius:999px;background:var(--surface);border:1px solid var(--border);font-size:13px;font-weight:600;color:var(--dim);display:inline-flex;align-items:center;gap:6px}
+.tool.on{color:var(--text);border-color:var(--border2)}
+.hint{margin-left:auto;font-size:13px;color:var(--dim)}
+
+/* ---------- AI chat ---------- */
+.chat{flex:1;display:flex;flex-direction:column;gap:12px;padding-top:8px}
+.msg{max-width:300px;padding:10px 14px;border-radius:var(--r-lg);font-size:17px;line-height:22px}
+.msg.me{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:6px}
+.msg.ai{align-self:flex-start;background:var(--surface);border:1px solid var(--border);border-bottom-left-radius:6px}
+.who{display:flex;align-items:center;gap:8px;font-size:13px;line-height:18px;color:var(--dim);font-weight:600;align-self:flex-start}
+.who .spark{width:22px;height:22px;border-radius:50%;background:var(--magic);color:var(--magic-text);display:grid;place-items:center}
+.pc{align-self:flex-start;width:300px;border-radius:var(--r-lg);background:var(--surface);border:1px solid var(--border);overflow:hidden}
+.pc .top{display:flex;align-items:center;gap:14px;padding:14px 16px 12px}
+.pc .top canvas{width:72px;height:92px;border-radius:12px;flex:none}
+.pc .top .t{display:flex;flex-direction:column;gap:3px}
+.pc .top .t b{font-size:17px;line-height:22px;font-weight:600}
+.pc .top .t small{font-size:13px;line-height:18px;color:var(--dim)}
+.pc .top .t .em{font-size:22px;line-height:26px}
+.pc .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 12px 12px}
+.pc .act{height:44px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:15px;font-weight:600}
+.pc .act.play{background:var(--magic);color:var(--magic-text)}
+.pc .act.save{background:var(--raised);border:1px solid var(--border2);color:var(--text)}
+.sugg{display:flex;gap:8px;margin-right:calc(-1 * var(--gut));overflow:hidden;padding-top:4px}
+.sugg .chip{height:40px;font-size:13px;padding:0 14px;color:var(--dim)}
+.compose{display:flex;gap:10px;align-items:center}
+.input{flex:1;height:48px;border-radius:999px;background:var(--surface);border:1px solid var(--border2);display:flex;align-items:center;padding:0 18px;font-size:17px}
+.input span{color:var(--dim)}
+.send{flex:none;width:48px;height:48px;border-radius:50%;background:var(--magic);color:var(--magic-text);display:grid;place-items:center;box-shadow:0 10px 24px -10px rgba(255,122,92,.8)}
+
+/* ---------- settings ---------- */
+.grp{display:flex;flex-direction:column;gap:6px}
+.grp .h{font-size:13px;line-height:18px;color:var(--dim);font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:0 16px}
+.list{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);overflow:hidden}
+.srow{display:flex;align-items:center;gap:12px;height:52px;padding:0 12px;position:relative}
+.srow + .srow::before{content:"";position:absolute;left:60px;right:0;top:0;border-top:1px solid var(--border)}
+.srow .ic{flex:none;width:30px;height:30px;border-radius:7px;display:grid;place-items:center;color:#fff;box-shadow:0 0 0 .5px rgba(255,255,255,.15) inset}
+.srow .tx{flex:1;display:flex;flex-direction:column;justify-content:center}
+.srow .tx b{font-size:17px;line-height:22px;font-weight:400}
+.srow .tx small{font-size:13px;line-height:16px;color:var(--dim)}
+.srow .val{color:var(--dim);font-size:17px;font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:6px}
+.srow .val .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:15px}
+.srow.tall{height:60px}
+.srow.action b{color:var(--accent);font-weight:600}
+.sw-toggle{width:51px;height:31px;border-radius:16px;background:var(--success);position:relative;flex:none}
+.sw-toggle::after{content:"";position:absolute;top:2px;left:22px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.foot-note{text-align:center;color:var(--faint);font-size:13px;line-height:18px;padding-top:6px}
+
+@media (max-width:900px){
+  .page{padding:28px 0 32px}
+  .page-title{padding:0 20px}
+  .page-title h1{font-size:28px;line-height:34px}
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-title">
+    <h1>Lamp Studio — <em>how the app will look</em></h1>
+    <p>Five screens of the iPhone app for the Govee H8076 floor lamp. Every lamp you see is the real one, lit in its room corner by the real program engine.</p>
+  </header>
+
+  <div class="row-wrap"><div class="stage" id="stage">
+
+  <!-- ================= 1. HOME ================= -->
+  <section class="shot">
+    <div class="phone"><div class="screen">
+      <div class="island"></div>
+      <div class="status"><span>9:41</span><span class="right" data-status></span></div>
+      <div class="content">
+        <div class="lt compact"><h1>Lamp Studio</h1><span class="pill"><span class="dot"></span>Connected · LAN</span></div>
+        <div class="hero">
+          <canvas class="room" data-room="red-fifteen-reds" data-size="hero" data-expo="stage"></canvas>
+          <span class="glass"><span class="dot red"></span>Stacked Reds</span>
+          <span class="glass fps">14 segments</span>
+        </div>
+        <div class="ctrl" style="margin-top:8px">
+          <div class="power" aria-label="Power, on"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M17.7 6.3a8 8 0 1 1-11.4 0"/></svg></div>
+          <div class="slider"><div class="fill" style="width:72%"></div><span class="lab"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>Brightness</span><span>72%</span></div>
+        </div>
+        <div class="sec"><h2>Red collection</h2><span>See all 12</span></div>
+        <div class="hrow" style="margin-top:8px" data-cards="red"></div>
+        <div class="sec"><h2>More looks</h2><span>Library</span></div>
+        <div class="hrow" style="margin-top:8px">
+          <span class="chip">Warm Evening</span><span class="chip">Campfire</span><span class="chip">Aurora Night</span><span class="chip">Ocean Wave</span>
+        </div>
+        <div class="lrow" style="margin-top:12px">
+          <span class="ic" data-icon="sliders"></span>
+          <span class="tx"><b>Studio</b><small>Paint segments, effects, scenes, music</small></span>
+          <span class="chev" data-icon="chev"></span>
+        </div>
+      </div>
+      <div class="fade"></div>
+      <nav class="tabbar" data-tabs="0"></nav>
+      <div class="home-ind"></div>
+    </div></div>
+    <p class="caption"><b>Home.</b> The lamp in its corner, lit live, fills half the screen. Power and brightness under it, the Red collection next. Scroll for more looks and Studio.</p>
+  </section>
+
+  <!-- ================= 2. RED COLLECTION ================= -->
+  <section class="shot">
+    <div class="phone"><div class="screen">
+      <div class="island"></div>
+      <div class="status"><span>9:41</span><span class="right" data-status></span></div>
+      <div class="content">
+        <div class="nav"><span class="back"><span data-icon="back"></span>Home</span><span class="title">Red collection</span><span class="done">Play all</span></div>
+        <div class="gallery" data-gallery></div>
+      </div>
+      <div class="fade"></div>
+      <nav class="tabbar" data-tabs="3"></nav>
+      <div class="home-ind"></div>
+    </div></div>
+    <p class="caption"><b>Red collection.</b> All twelve programs, each playing in its own corner of the room, exactly as the preview page shows them. The one on the lamp is outlined; tap Play on any other.</p>
+  </section>
+
+  <!-- ================= 3. STUDIO ================= -->
+  <section class="shot">
+    <div class="phone"><div class="screen">
+      <div class="island"></div>
+      <div class="status"><span>9:41</span><span class="right" data-status></span></div>
+      <div class="content">
+        <div class="nav"><span class="back"><span data-icon="back"></span>Studio</span><span class="title">Editing</span><span class="done">Done</span></div>
+        <div class="segc"><span>Segments</span><span class="on">Effects</span><span>Scenes</span><span>Music</span></div>
+        <div class="card preview" style="margin-top:12px">
+          <canvas class="room" data-room="red-ember-hearth" data-size="preview" data-expo="stage"></canvas>
+          <div class="scrim"></div>
+          <span class="tag"><span class="dot red"></span>Playing · 20 fps</span>
+          <div class="meta"><b>Ember Hearth</b><small>Glowing coals, lazy flames and a lone spark drifting up.</small></div>
+        </div>
+        <div class="btnrow" style="margin-top:12px">
+          <div class="btn primary"><span data-icon="play"></span>Play</div>
+          <div class="btn ghost"><span data-icon="stop"></span>Stop</div>
+        </div>
+        <div class="knobs" style="margin-top:12px">
+          <div class="knob"><div class="fill" style="width:38%"></div><small>Speed</small><b>0.8×</b></div>
+          <div class="knob"><div class="fill" style="width:70%"></div><small>Intensity</small><b>70%</b></div>
+        </div>
+        <div class="sec"><h2>Colours</h2><span>Palette</span></div>
+        <div class="swatches" style="margin-top:8px">
+          <span class="sw sel" style="--c:#ff3040"></span><span class="sw" style="--c:#ff6a2a"></span><span class="sw" style="--c:#ff8c3c"></span><span class="sw" style="--c:#c81e10"></span><span class="sw" style="--c:#6a0010"></span><span class="sw" style="--c:#ffb547"></span><span class="sw add" data-icon="plus"></span>
+        </div>
+        <div class="sec"><h2>Segments</h2><span>14</span></div>
+        <div class="painter" style="margin-top:8px" data-painter></div>
+        <div class="tools" style="margin-top:10px"><span class="tool on">Gradient fill</span><span class="tool">Mirror</span><span class="hint">Tap or drag to paint</span></div>
+      </div>
+      <div class="fade"></div>
+      <nav class="tabbar" data-tabs="1"></nav>
+      <div class="home-ind"></div>
+    </div></div>
+    <p class="caption"><b>Studio.</b> A program open for editing: the live room preview, Play/Stop, speed and intensity, the palette, and a 14-segment painter.</p>
+  </section>
+
+  <!-- ================= 4. AI ================= -->
+  <section class="shot">
+    <div class="phone"><div class="screen">
+      <div class="island"></div>
+      <div class="status"><span>9:41</span><span class="right" data-status></span></div>
+      <div class="content">
+        <div class="lt"><h1>Ideas</h1><span class="pill" style="color:var(--magic)"><span data-icon="sparkle"></span>Claude</span></div>
+        <div class="chat">
+          <div class="msg me">make a slow ember that breathes</div>
+          <div class="who"><span class="spark" data-icon="sparkle-sm"></span>Lamp Studio</div>
+          <div class="msg ai">Here is <b>Ember Breath</b>: deep coals at the floor that swell to a warm orange and settle back every 6 seconds. No blue light, so it is fine for late nights.</div>
+          <div class="pc">
+            <div class="top">
+              <canvas class="room" data-room="red-ember-hearth" data-size="chip" data-expo="thumb"></canvas>
+              <div class="t"><b>Ember Breath</b><small>6 s loop · 2 layers</small></div>
+            </div>
+            <div class="acts"><span class="act play"><span data-icon="play-sm"></span>Play</span><span class="act save"><span data-icon="save"></span>Save</span></div>
+          </div>
+          <div class="sugg"><span class="chip">Slower</span><span class="chip">Add a spark</span><span class="chip">Make it deeper red</span></div>
+        </div>
+        <div style="height:118px"></div>
+      </div>
+      <div class="fade" style="height:190px"></div>
+      <div class="compose" style="position:absolute;left:16px;right:16px;bottom:102px;z-index:36">
+        <div class="input"><span>Describe a look…</span></div>
+        <div class="send" data-icon="up"></div>
+      </div>
+      <nav class="tabbar" data-tabs="2"></nav>
+      <div class="home-ind"></div>
+    </div></div>
+    <p class="caption"><b>AI.</b> Type an idea in plain words. The app answers with a program card you can Play on the lamp right away or Save to the Library.</p>
+  </section>
+
+  <!-- ================= 5. SETTINGS ================= -->
+  <section class="shot">
+    <div class="phone"><div class="screen">
+      <div class="island"></div>
+      <div class="status"><span>9:41</span><span class="right" data-status></span></div>
+      <div class="content">
+        <div class="lt"><h1>Settings</h1></div>
+        <div class="grp" style="margin-top:8px">
+          <div class="h">Lamp</div>
+          <div class="list">
+            <div class="srow tall"><span class="ic" style="background:var(--accent)" data-icon="lamp"></span><span class="tx"><b>Govee H8076</b><small>LAN · 192.168.1.42</small></span><span class="val"><span class="dot"></span>Connected</span><span class="chev" data-icon="chev"></span></div>
+            <div class="srow"><span class="ic" style="background:#5E5CE6" data-icon="segments"></span><span class="tx"><b>Segments</b></span><span class="val">14</span><span class="chev" data-icon="chev"></span></div>
+            <div class="srow action"><span class="ic" style="background:#34C759" data-icon="pulse"></span><span class="tx"><b>Check my lamp</b></span><span class="chev" data-icon="chev"></span></div>
+          </div>
+        </div>
+        <div class="grp" style="margin-top:20px">
+          <div class="h">AI</div>
+          <div class="list">
+            <div class="srow"><span class="ic" style="background:var(--magic);color:var(--magic-text)" data-icon="key"></span><span class="tx"><b>Claude API key</b></span><span class="val"><span class="mono">sk-ant-…9f2</span></span><span class="chev" data-icon="chev"></span></div>
+            <div class="srow"><span class="ic" style="background:#FF9F0A" data-icon="brain"></span><span class="tx"><b>Model</b></span><span class="val">Opus · Medium</span><span class="chev" data-icon="chev"></span></div>
+          </div>
+        </div>
+        <div class="grp" style="margin-top:20px">
+          <div class="h">App</div>
+          <div class="list">
+            <div class="srow"><span class="ic" style="background:#32ADE6" data-icon="haptic"></span><span class="tx"><b>Haptics</b></span><span class="sw-toggle"></span></div>
+            <div class="srow"><span class="ic" style="background:#8E8E93" data-icon="info"></span><span class="tx"><b>About</b></span><span class="val">Lamp Studio 1.0</span><span class="chev" data-icon="chev"></span></div>
+            <div class="srow"><span class="ic" style="background:#636366" data-icon="export"></span><span class="tx"><b>Export &amp; import</b></span><span class="chev" data-icon="chev"></span></div>
+          </div>
+        </div>
+        <p class="foot-note" style="margin-top:20px">Installed with Sideloadly · refresh every 7 days</p>
+      </div>
+      <div class="fade"></div>
+      <nav class="tabbar" data-tabs="4"></nav>
+      <div class="home-ind"></div>
+    </div></div>
+    <p class="caption"><b>Settings.</b> The lamp (LAN), its 14 segments, the Claude key, a one-tap lamp check, and About. Nothing you need day to day.</p>
+  </section>
+
+  </div></div>
+</div>
+
+<script>
+// ======================================================================================
+// The Red collection page's engine and room renderer, lifted verbatim from
+// /mnt/project-files/govee-app/red-collection/index.html (LampRenderer, PROGRAMS, META, colour maths,
+// frames, addLight, createScene). Only change: the segment count is the constant NS (14).
+// ======================================================================================
+const Red = (function () {
+const NS = 14;
+const LampRenderer = (function () {
+// ---- Lamp Studio renderer, plain JS (generated by gen-renderer.mjs; do not edit by hand) ----
+// task/5-renderer 9cff236: color.ts, govee/profile.ts, engine/render.ts
+// color.ts (the app's color helpers)
+/**
+ * Color helpers shared by the protocol layer, the light-program engine and the UI.
+ * Pure functions only (no React / React Native imports) so they run in tests and on web.
+ */
+const BLACK = { r: 0, g: 0, b: 0 };
+const WHITE = { r: 255, g: 255, b: 255 };
+const clamp = (v, lo, hi) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo;
+const clampByte = (v) => Math.round(clamp(v, 0, 255));
+function rgb(r, g, b) {
+    return { r: clampByte(r), g: clampByte(g), b: clampByte(b) };
+}
+/** Parses "#RGB", "#RRGGBB" or "RRGGBB". Returns null when invalid. */
+function parseHex(input) {
+    const s = input.trim().replace(/^#/, '');
+    if (/^[0-9a-fA-F]{3}$/.test(s)) {
+        return {
+            r: parseInt(s[0] + s[0], 16),
+            g: parseInt(s[1] + s[1], 16),
+            b: parseInt(s[2] + s[2], 16),
+        };
+    }
+    if (/^[0-9a-fA-F]{6}$/.test(s)) {
+        return {
+            r: parseInt(s.slice(0, 2), 16),
+            g: parseInt(s.slice(2, 4), 16),
+            b: parseInt(s.slice(4, 6), 16),
+        };
+    }
+    return null;
+}
+function toHex(c) {
+    const h = (n) => clampByte(n).toString(16).padStart(2, '0');
+    return `#${h(c.r)}${h(c.g)}${h(c.b)}`;
+}
+/** 0xRRGGBB integer (format used by the Govee cloud API). */
+function toInt(c) {
+    return (clampByte(c.r) << 16) | (clampByte(c.g) << 8) | clampByte(c.b);
+}
+function fromInt(n) {
+    return { r: (n >> 16) & 0xff, g: (n >> 8) & 0xff, b: n & 0xff };
+}
+function equalRGB(a, b) {
+    if (!a || !b)
+        return a === b;
+    return a.r === b.r && a.g === b.g && a.b === b.b;
+}
+function lerp(a, b, t) {
+    return a + (b - a) * t;
+}
+function mix(a, b, t) {
+    const k = clamp(t, 0, 1);
+    return rgb(lerp(a.r, b.r, k), lerp(a.g, b.g, k), lerp(a.b, b.b, k));
+}
+function scale(c, factor) {
+    const f = Math.max(0, factor);
+    return rgb(c.r * f, c.g * f, c.b * f);
+}
+function rgbToHsv(c) {
+    const r = c.r / 255;
+    const g = c.g / 255;
+    const b = c.b / 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const d = max - min;
+    let h = 0;
+    if (d !== 0) {
+        if (max === r)
+            h = ((g - b) / d) % 6;
+        else if (max === g)
+            h = (b - r) / d + 2;
+        else
+            h = (r - g) / d + 4;
+        h *= 60;
+        if (h < 0)
+            h += 360;
+    }
+    return { h, s: max === 0 ? 0 : d / max, v: max };
+}
+function hsvToRgb({ h, s, v }) {
+    const hh = ((h % 360) + 360) % 360;
+    const c = v * s;
+    const x = c * (1 - Math.abs(((hh / 60) % 2) - 1));
+    const m = v - c;
+    let r = 0;
+    let g = 0;
+    let b = 0;
+    if (hh < 60)
+        [r, g, b] = [c, x, 0];
+    else if (hh < 120)
+        [r, g, b] = [x, c, 0];
+    else if (hh < 180)
+        [r, g, b] = [0, c, x];
+    else if (hh < 240)
+        [r, g, b] = [0, x, c];
+    else if (hh < 300)
+        [r, g, b] = [x, 0, c];
+    else
+        [r, g, b] = [c, 0, x];
+    return rgb((r + m) * 255, (g + m) * 255, (b + m) * 255);
+}
+/**
+ * Approximate RGB appearance of a white color temperature (Tanner Helland's fit).
+ * Used for previews and when a white must be rendered on RGB-only segments.
+ */
+function kelvinToRgb(kelvin) {
+    const t = clamp(kelvin, 1000, 40000) / 100;
+    let r;
+    let g;
+    let b;
+    if (t <= 66) {
+        r = 255;
+        g = 99.4708025861 * Math.log(t) - 161.1195681661;
+        b = t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307;
+    }
+    else {
+        r = 329.698727446 * Math.pow(t - 60, -0.1332047592);
+        g = 288.1221695283 * Math.pow(t - 60, -0.0755148492);
+        b = 255;
+    }
+    return rgb(r, g, b);
+}
+const NAMED_COLORS = {
+    red: '#ff0000',
+    orange: '#ff7a00',
+    amber: '#ffb000',
+    yellow: '#ffe600',
+    lime: '#9dff00',
+    green: '#00ff3c',
+    teal: '#00ffc8',
+    cyan: '#00e5ff',
+    blue: '#0047ff',
+    indigo: '#3d00ff',
+    purple: '#8a00ff',
+    violet: '#b400ff',
+    magenta: '#ff00d4',
+    pink: '#ff4fa3',
+    white: '#ffffff',
+    black: '#000000',
+    off: '#000000',
+};
+function parseColorValue(value) {
+    const v = value.trim().toLowerCase();
+    const k = /^(?:kelvin|k)\s*:?\s*(\d{3,5})$/.exec(v);
+    if (k) {
+        const kelvin = clamp(parseInt(k[1], 10), 1000, 10000);
+        return { rgb: kelvinToRgb(kelvin), kelvin };
+    }
+    if (v === 'warmwhite' || v === 'warm white')
+        return { rgb: kelvinToRgb(2700), kelvin: 2700 };
+    if (v === 'coolwhite' || v === 'cool white')
+        return { rgb: kelvinToRgb(6500), kelvin: 6500 };
+    const named = NAMED_COLORS[v];
+    const hex = parseHex(named ?? v);
+    return hex ? { rgb: hex, kelvin: null } : null;
+}
+/** Relative luminance 0-1 (for picking readable text on top of a color). */
+function luminance(c) {
+    const f = (x) => {
+        const s = x / 255;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+}
+
+// govee/profile.ts (H8076_PROFILE: render.ts clamps kelvin to it)
+const H8076_PROFILE = {
+    sku: 'H8076',
+    aliases: ['H8076A'],
+    displayName: 'Govee Floor Lamp',
+    segments: 15,
+    segmentOrder: 'bottom-to-top',
+    brightness: { min: 1, max: 100 },
+    kelvin: { min: 2000, max: 9000 },
+    musicModes: [
+        { id: 1, name: 'Energic' },
+        { id: 2, name: 'Rhythm' },
+        { id: 3, name: 'Bounce' },
+        { id: 4, name: 'Hopping' },
+        { id: 5, name: 'Strike' },
+        { id: 6, name: 'Vibrate' },
+    ],
+};
+const DEFAULT_PROFILE = H8076_PROFILE;
+function isSupportedSku(sku) {
+    if (!sku)
+        return false;
+    const s = sku.toUpperCase();
+    return s === H8076_PROFILE.sku || H8076_PROFILE.aliases.includes(s);
+}
+
+// program.ts: EFFECT_TYPES
+const EFFECT_TYPES = ['solid', 'gradient', 'rainbow', 'breathe', 'colorCycle', 'wave', 'chase', 'meteor', 'sparkle', 'fire', 'strobe', 'aurora', 'segments', 'keyframes',];
+// render.ts (Light Program renderer: program + time -> one Frame)
+/**
+ * Light Program renderer (pure, deterministic): program + time -> one Frame.
+ * Renders every effect in EFFECT_TYPES with layers (bottom first), per-layer segments, opacity,
+ * blend modes, keyframes and "$param" references. Same inputs always give the same frame.
+ *
+ * Conventions (they implement the field descriptions in program.ts):
+ * - An effect runs in its layer's own coordinates, bottom to top: local index 0 is the lowest
+ *   segment the layer covers (the bottom of the lamp when `segments` is omitted), whatever order
+ *   `segments` lists them in. Only the segments effect follows the list: colors[j] -> segments[j].
+ * - Timing: one cycle lasts 4000 * 50 / speed ms (speed 50 = 4 s, speed 0 = frozen). colorCycle
+ *   makes one pass over durationMs at speed 50 (scaled by speed); keyframes follow durationMs as
+ *   written. `loop: false` holds the last state of keyframes and colorCycle after one pass.
+ * - Flash limit (WCAG 2.3.1, see flash.ts): one effect alone never changes the whole lamp more than
+ *   2 times a second, at any speed (also "$param" speeds far above 100) and any durationMs: a
+ *   colorCycle or keyframe step lasts at least MIN_STEP_MS, and all strobe layers share one clock
+ *   of at least STROBE_MIN_PERIOD_MS. Mixed layers are the player's frame limiter's job.
+ * - Randomness (sparkle, fire, aurora) hashes seed + time bucket + segment: no Math.random/Date.
+ * - Where an effect has nothing to draw (around a meteor or flame, a strobe when off, wave and chase
+ *   without colors[1], segments past the end of colors) the layer below stays visible.
+ * - Program brightness is returned as Frame.brightness (the lamp applies it); layer opacity and
+ *   keyframe brightness scale colors. Frame.kelvin is set when the whole lamp shows exactly one
+ *   white temperature taken from the program's colors and no drawn layer moves, clamped to the
+ *   lamp's 2000-9000 K.
+ */
+/** Ranges of the numeric program fields: normalizeProgram clamps to them, the renderer applies them defensively. */
+const PROGRAM_RANGES = {
+    /** speed, intensity, opacity, keyframe brightness */
+    percent: { min: 0, max: 100 },
+    brightness: { min: 1, max: 100 },
+    fps: { min: 1, max: 30 },
+    durationMs: { min: 500, max: 600000 },
+};
+/** Color used when an effect that needs colors has none. */
+const FALLBACK_COLOR = 'warmwhite';
+const NEEDS_COLORS = new Set([
+    'solid',
+    'gradient',
+    'breathe',
+    'colorCycle',
+    'wave',
+    'chase',
+    'meteor',
+    'strobe',
+]);
+/** False for effects that ignore colors or bring their own (rainbow, fire, aurora, sparkle, segments, keyframes). */
+function effectNeedsColors(effect) {
+    return NEEDS_COLORS.has(effect);
+}
+const DEFAULT_SPEED = 50;
+const DEFAULT_INTENSITY = 50;
+const DEFAULT_OPACITY = 100;
+const DEFAULT_DURATION_MS = 10000;
+const DEFAULT_BRIGHTNESS = 100;
+/** cycleMs = 4000 * 50 / speed. */
+const CYCLE_MS_TIMES_SPEED = 4000 * 50;
+/** Twinkle length of sparkle at speed 50. */
+const SPARKLE_MS = 1000;
+/**
+ * Flash limit (see flash.ts): the shortest colorCycle step and the shortest keyframe step that
+ * changes the light. A step holds at most one big change, so any second holds at most 4 of them
+ * (2 flashes), with room for a 10 fps sampler's timing jitter (3 x 400 ms > 1000 + 100 ms).
+ */
+const MIN_STEP_MS = 400;
+/** Flash limit for strobes: the shortest on + off period (half on, half off): under 2 flashes a second. */
+const STROBE_MIN_PERIOD_MS = 600;
+/**
+ * Fire at speed 50: how long the flame pattern takes to change, in ms. Slow on purpose (flash
+ * limit): the liveliness comes from tongues rising, which moves light along the lamp instead of
+ * switching the whole flame at once.
+ */
+const FIRE_CHANGE_MS = 1200;
+/** Fire at speed 50: how long a flame tongue takes to rise one segment, in ms. */
+const FIRE_RISE_MS = 170;
+const EFFECTS = new Set(EFFECT_TYPES);
+const BLENDS = new Set(['normal', 'add', 'multiply', 'screen', 'max']);
+/** The program's colors at tMs (ms since it started) for segmentCount segments, bottom first. */
+function renderFrame(program, tMs, params, segmentCount) {
+    const n = Number.isFinite(segmentCount) && segmentCount > 0 ? Math.floor(segmentCount) : 0;
+    const spec = (isObject(program) ? program : {});
+    const ctx = {
+        program: spec,
+        params: isObject(params) ? params : {},
+        t: Number.isFinite(tMs) && tMs > 0 ? tMs : 0,
+        durationMs: clamp(finiteOr(spec.durationMs, DEFAULT_DURATION_MS), PROGRAM_RANGES.durationMs.min, PROGRAM_RANGES.durationMs.max),
+        loop: spec.loop !== false,
+        kelvins: [],
+        strobePeriodMs: 0,
+    };
+    const frame = { r: new Float64Array(n), g: new Float64Array(n), b: new Float64Array(n) };
+    const px = { r: new Float64Array(n), g: new Float64Array(n), b: new Float64Array(n), a: new Float64Array(n) };
+    const layers = Array.isArray(spec.layers) ? spec.layers : [];
+    ctx.strobePeriodMs = sharedStrobePeriod(layers, ctx);
+    let still = true;
+    layers.forEach((layer, index) => {
+        if (isObject(layer) && drawLayer(layer, index, n, ctx, px, frame))
+            still = false;
+    });
+    const colors = new Array(n);
+    for (let i = 0; i < n; i++) {
+        colors[i] = { r: clampByte(frame.r[i]), g: clampByte(frame.g[i]), b: clampByte(frame.b[i]) };
+    }
+    const brightness = Math.round(clamp(resolveNumber(spec.brightness, ctx, DEFAULT_BRIGHTNESS), PROGRAM_RANGES.brightness.min, PROGRAM_RANGES.brightness.max));
+    // A white is only reported for a frame that cannot change: on the lamp it switches to the white
+    // LEDs, which must not flip on and off as an animation passes through that white.
+    return { colors, brightness, kelvin: still ? uniformKelvin(colors, ctx.kelvins) : null };
+}
+/** Draws one layer onto the frame; returns true when the layer is visible and can change over time. */
+function drawLayer(layer, index, n, ctx, px, frame) {
+    const opacity = percent(layer.opacity, ctx, DEFAULT_OPACITY) / 100;
+    if (opacity <= 0)
+        return false;
+    const timeline = layer.effect === 'keyframes' ? keyframeTimeline(layer.keyframes, ctx) : null;
+    const effect = layerEffect(layer, timeline);
+    const cover = coveredSegments(layer.segments, n, effect === 'segments');
+    const m = cover ? cover.length : n;
+    if (m === 0)
+        return false;
+    const state = layerState(layer, effect, timeline, index, ctx);
+    px.a.fill(0);
+    RENDERERS[effect](state, m, px, ctx);
+    const blend = BLENDS.has(layer.blend) ? layer.blend : 'normal';
+    for (let j = 0; j < m; j++) {
+        const alpha = px.a[j] * opacity;
+        const i = cover ? cover[j] : j;
+        if (!(alpha > 0) || i < 0)
+            continue;
+        frame.r[i] = composite(blend, frame.r[i], px.r[j], alpha);
+        frame.g[i] = composite(blend, frame.g[i], px.g[j], alpha);
+        frame.b[i] = composite(blend, frame.b[i], px.b[j], alpha);
+    }
+    return moves(state);
+}
+/** Whether a layer can look different at another time: keyframes always, solid and segments never, the rest unless frozen. */
+function moves(s) {
+    if (s.effect === 'keyframes')
+        return true;
+    if (s.effect === 'solid' || s.effect === 'segments')
+        return false;
+    return s.speed > 0;
+}
+function composite(blend, below, layer, alpha) {
+    let mixed;
+    switch (blend) {
+        case 'add':
+            mixed = Math.min(255, below + layer);
+            break;
+        case 'multiply':
+            mixed = below * (layer / 255);
+            break;
+        case 'screen':
+            mixed = 255 - (255 - below) * (1 - layer / 255);
+            break;
+        case 'max':
+            mixed = Math.max(below, layer);
+            break;
+        default:
+            mixed = layer;
+    }
+    return alpha >= 1 ? mixed : below + (mixed - below) * alpha;
+}
+/**
+ * Local -> lamp index map for `segments`, or null for the whole lamp. Every effect runs bottom to
+ * top over the covered segments (local 0 = the lowest), whatever order they are listed in. The
+ * segments effect (`listed`) keeps the list as written, colors[j] -> segments[j], with -1 for an
+ * unusable or repeated index (the first one wins, as in the normalizer) so the colors after it
+ * keep their places.
+ */
+function coveredSegments(segments, n, listed) {
+    if (!Array.isArray(segments))
+        return null;
+    const usable = (i) => Number.isInteger(i) && i >= 0 && i < n;
+    if (!listed)
+        return [...new Set(segments.filter(usable))].sort((a, b) => a - b);
+    const seen = new Set();
+    return segments.map((i) => {
+        if (!usable(i) || seen.has(i))
+            return -1;
+        seen.add(i);
+        return i;
+    });
+}
+/** The effect actually drawn: unknown -> solid; keyframes without usable keyframes -> colorCycle. */
+function layerEffect(layer, timeline) {
+    const effect = EFFECTS.has(layer.effect) ? layer.effect : 'solid';
+    return effect === 'keyframes' && !timeline ? 'colorCycle' : effect;
+}
+function layerState(layer, effect, timeline, index, ctx) {
+    const palette = effect === 'segments' ? [] : resolvePalette(layer.colors, ctx);
+    if (palette.length === 0 && effectNeedsColors(effect))
+        palette.push(trackedColor(FALLBACK_COLOR, ctx) ?? WHITE);
+    const direction = layer.direction === 'down' || layer.direction === 'bounce' ? layer.direction : 'up';
+    return {
+        effect,
+        speed: percent(layer.speed, ctx, DEFAULT_SPEED),
+        intensity: percent(layer.intensity, ctx, DEFAULT_INTENSITY) / 100,
+        direction,
+        seed: Number.isFinite(layer.seed) ? Math.floor(layer.seed) | 0 : Math.imul(index + 1, 0x2c1b3c6d),
+        palette,
+        timeline,
+        layer,
+    };
+}
+/**
+ * Flash limit for strobes: every moving strobe layer of a program flashes on one clock, set by the
+ * slowest of them, and a clock never runs faster than STROBE_MIN_PERIOD_MS. Speed 100 = 1.67
+ * flashes a second; layers flashing together never add up to more.
+ */
+function sharedStrobePeriod(layers, ctx) {
+    let period = 0;
+    for (const layer of layers) {
+        if (!isObject(layer) || layer.effect !== 'strobe' || percent(layer.opacity, ctx, DEFAULT_OPACITY) <= 0)
+            continue;
+        const speed = percent(layer.speed, ctx, DEFAULT_SPEED);
+        if (speed > 0)
+            period = Math.max(period, cycleMs(speed) / 4, STROBE_MIN_PERIOD_MS);
+    }
+    return period;
+}
+// ---------------------------------------------------------------------------------------------
+// Effects. Each writes every local pixel 0..m-1 (color + alpha).
+const RENDERERS = {
+    solid(s, m, px) {
+        for (let j = 0; j < m; j++)
+            put(px, j, s.palette[0]);
+    },
+    gradient(s, m, px, ctx) {
+        const p = s.palette;
+        const phase = cyclePhase(ctx.t, s.speed);
+        if (m === 1) {
+            ramp(px, 0, p, (p.length - 1) * triangle(phase));
+            return;
+        }
+        // Moving gradients scroll a mirrored copy (first..last..first) so there is no seam; at phase 0
+        // the lamp shows exactly first (bottom) .. last (top).
+        const period = 2 * (m - 1);
+        const shift = travel(phase, s.direction) * period;
+        for (let j = 0; j < m; j++) {
+            let x = mod(j - shift, period);
+            if (x > m - 1)
+                x = period - x;
+            ramp(px, j, p, (x * (p.length - 1)) / (m - 1));
+        }
+    },
+    rainbow(s, m, px, ctx) {
+        const shift = travel(cyclePhase(ctx.t, s.speed), s.direction);
+        for (let j = 0; j < m; j++)
+            put(px, j, hsvToRgb({ h: 360 * (j / m - shift), s: 1, v: 1 }));
+    },
+    breathe(s, m, px, ctx) {
+        // Brightest at the start of each breath, darkest halfway; the color changes at the darkest point.
+        const cycle = cycleMs(s.speed);
+        const phase = cyclePhase(ctx.t, s.speed);
+        const breath = Number.isFinite(cycle) ? Math.floor(ctx.t / cycle + 0.5) : 0;
+        const level = 1 - (s.intensity * (1 - Math.cos(2 * Math.PI * phase))) / 2;
+        const c = s.palette[breath % s.palette.length];
+        for (let j = 0; j < m; j++)
+            put(px, j, c, 1, level);
+    },
+    colorCycle(s, m, px, ctx) {
+        const p = s.palette;
+        // Flash limit: each color step lasts at least MIN_STEP_MS, however fast speed or durationMs ask for.
+        const loopMs = s.speed > 0 ? Math.max((ctx.durationMs * DEFAULT_SPEED) / s.speed, p.length * MIN_STEP_MS) : Infinity;
+        const x = loopPosition(ctx.t / loopMs, ctx.loop) * p.length;
+        const i = Math.floor(x);
+        for (let j = 0; j < m; j++) {
+            if (!ctx.loop && i >= p.length - 1)
+                put(px, j, p[p.length - 1]);
+            else
+                blend2(px, j, p[i % p.length], p[(i + 1) % p.length], smoothstep(x - i));
+        }
+    },
+    wave(s, m, px, ctx) {
+        const shift = travel(cyclePhase(ctx.t, s.speed), s.direction);
+        const [fg] = s.palette;
+        const bg = s.palette.length > 1 ? s.palette[1] : null;
+        for (let j = 0; j < m; j++) {
+            const crest = (1 + Math.cos(2 * Math.PI * (j / m - shift))) / 2;
+            const amount = 1 - s.intensity * (1 - crest);
+            if (bg)
+                blend2(px, j, bg, fg, amount);
+            else
+                put(px, j, fg, amount);
+        }
+    },
+    chase(s, m, px, ctx) {
+        const phase = cyclePhase(ctx.t, s.speed);
+        const length = m <= 2 ? 1 : 1 + s.intensity * (m - 2);
+        const [fg] = s.palette;
+        const bg = s.palette.length > 1 ? s.palette[1] : null;
+        const bounce = s.direction === 'bounce';
+        const start = bounce ? triangle(phase) * Math.max(0, m - length) : phase * m;
+        for (let j = 0; j < m; j++) {
+            const k = s.direction === 'down' ? m - 1 - j : j;
+            let cover = overlap(k, k + 1, start, start + length);
+            if (!bounce)
+                cover += overlap(k, k + 1, start - m, start - m + length);
+            cover = Math.min(1, cover);
+            if (bg)
+                blend2(px, j, bg, fg, cover);
+            else
+                put(px, j, fg, cover);
+        }
+    },
+    meteor(s, m, px, ctx) {
+        // The head travels from below the lamp until the whole tail has left the top. Frozen (speed 0)
+        // it sits about 70 % up so a meteor is visible.
+        const tail = 2 + s.intensity * Math.max(0, m - 2);
+        const span = m + 1 + tail;
+        const start = Math.round(0.7 * m);
+        const phase = cyclePhase(ctx.t, s.speed);
+        let down = s.direction === 'down';
+        let head = mod(phase * span + start, span);
+        if (s.direction === 'bounce') {
+            // Up the lamp, then back down, mirrored so the tail trails; it turns round just outside an end
+            // of the lamp, so the head never jumps. The cycle starts with the head about 70 % up.
+            const p = mod(phase + start / span / 2, 1);
+            down = p >= 0.5;
+            head = (down ? 2 * p - 1 : 2 * p) * span;
+        }
+        const [headColor] = s.palette;
+        const tailColor = s.palette.length > 1 ? s.palette[1] : headColor;
+        for (let j = 0; j < m; j++) {
+            const k = down ? m - 1 - j : j;
+            const level = meteorLevel(head - k - 1, head - k, tail);
+            blend2(px, j, headColor, tailColor, clamp((head - k - 1.5) / tail, 0, 1), level);
+        }
+    },
+    sparkle(s, m, px, ctx) {
+        // colors[0] = background, colors[1..] = twinkle colors (default: white twinkles on black).
+        const p = s.palette;
+        const bg = p.length > 0 ? p[0] : BLACK;
+        const chance = 0.03 + 0.7 * s.intensity;
+        const time = scaledTime(ctx.t, s.speed);
+        for (let j = 0; j < m; j++) {
+            const x = (time + hash01(s.seed, -1, j) * SPARKLE_MS) / SPARKLE_MS;
+            const slot = Math.floor(x);
+            if (hash01(s.seed ^ 0x5bd1e995, slot, j) >= chance) {
+                put(px, j, bg);
+                continue;
+            }
+            const pick = p.length > 1 ? p[1 + Math.floor(hash01(s.seed ^ 0x27d4eb2f, slot, j) * (p.length - 1))] : WHITE;
+            blend2(px, j, bg, pick, Math.sin(Math.PI * (x - slot)));
+        }
+    },
+    fire(s, m, px, ctx) {
+        // Palette sorted dim -> bright = cool -> hot, so either color order works.
+        const heatRamp = [...(s.palette.length > 0 ? s.palette : FIRE_PALETTE)].sort((a, b) => luminance(a) - luminance(b));
+        const time = scaledTime(ctx.t, s.speed);
+        // Flame height (intensity) sways slowly; it reads its own row of the noise (y = -9).
+        const height = m * (0.35 + 0.65 * s.intensity) * (0.9 + 0.2 * noise2(s.seed, time / FIRE_CHANGE_MS, -9));
+        for (let j = 0; j < m; j++) {
+            const k = s.direction === 'down' ? m - 1 - j : j;
+            const y = k + 0.5;
+            // Smooth noise that rises up the lamp: connected flame tongues, calm at the base, lively at the tips.
+            const tongue = noise2(s.seed, time / FIRE_CHANGE_MS, (y - time / FIRE_RISE_MS) / 2.5) - 0.5;
+            const heat = clamp(1 - y / height + tongue * 0.8 * (0.25 + 0.75 * Math.min(1, y / height)), 0, 1);
+            if (heat <= 0) {
+                put(px, j, BLACK, 0);
+                continue;
+            }
+            ramp(px, j, heatRamp, heat * (heatRamp.length - 1));
+            // The upper, cooler half of the flame fades out instead of switching on and off.
+            px.a[j] = Math.min(1, heat / 0.5);
+        }
+    },
+    strobe(s, m, px, ctx) {
+        // Every moving strobe layer flashes on one shared clock (sharedStrobePeriod); half on, half off.
+        // A frozen strobe (speed 0) stays on.
+        const period = ctx.strobePeriodMs;
+        const on = s.speed <= 0 || !(period > 0) || ctx.t % period < period / 2;
+        for (let j = 0; j < m; j++)
+            put(px, j, s.palette[0], on ? 1 : 0);
+    },
+    aurora(s, m, px, ctx) {
+        const p = s.palette.length > 0 ? s.palette : AURORA_PALETTE;
+        const sec = scaledTime(ctx.t, s.speed) / 1000;
+        const phases = [0, 1, 2, 3].map((i) => hash01(s.seed, i, -2) * 2 * Math.PI);
+        for (let j = 0; j < m; j++) {
+            const y = (s.direction === 'down' ? m - 1 - j : j) / m;
+            const hue = 0.5 +
+                0.3 * Math.sin(2 * Math.PI * (0.9 * y + 0.05 * sec) + phases[0]) +
+                0.2 * Math.sin(2 * Math.PI * (1.7 * y - 0.08 * sec) + phases[1]);
+            const glow = 0.25 +
+                0.75 *
+                    (0.5 + 0.5 * Math.sin(2 * Math.PI * (1.3 * y + 0.11 * sec) + phases[2])) *
+                    (0.75 + 0.25 * Math.sin(2 * Math.PI * (2.9 * y - 0.17 * sec) + phases[3]));
+            const x = mod(hue * p.length, p.length);
+            const i = Math.floor(x);
+            blend2(px, j, p[i % p.length], p[(i + 1) % p.length], x - i, 1, glow);
+        }
+    },
+    segments(s, m, px, ctx) {
+        const colors = Array.isArray(s.layer.colors) ? s.layer.colors : [];
+        for (let j = 0; j < m; j++) {
+            if (j >= colors.length)
+                put(px, j, BLACK, 0);
+            else
+                put(px, j, trackedColor(colors[j], ctx) ?? BLACK);
+        }
+    },
+    keyframes(s, m, px, ctx) {
+        if (!s.timeline)
+            return; // not reached: layerEffect draws colorCycle instead
+        const { from, to, k } = keyframeStep(s.timeline, ctx.t);
+        const a = resolvePalette(from.colors, ctx);
+        const b = resolvePalette(to.colors, ctx);
+        const la = from.brightness / 100;
+        const lb = to.brightness / 100;
+        for (let j = 0; j < m; j++) {
+            // Mix the lit colors (color x brightness), so a step moves every segment in one direction.
+            const ca = spread(a, j, m);
+            const cb = spread(b, j, m);
+            px.r[j] = ca.r * la + (cb.r * lb - ca.r * la) * k;
+            px.g[j] = ca.g * la + (cb.g * lb - ca.g * la) * k;
+            px.b[j] = ca.b * la + (cb.b * lb - ca.b * la) * k;
+            px.a[j] = 1;
+        }
+    },
+};
+const FIRE_PALETTE = rgbList(['#5c0400', '#c81a00', '#ff5400', '#ff9a1a', '#ffd25a']);
+const AURORA_PALETTE = rgbList(['#00ff9a', '#00d1b2', '#2f80ff', '#7b3dff']);
+/** The timeline of a layer's keyframes, or null when none is usable. */
+function keyframeTimeline(value, ctx) {
+    if (!Array.isArray(value))
+        return null;
+    const frames = usableKeyframes(value).sort((a, b) => a.at - b.at);
+    if (frames.length === 0)
+        return null;
+    const n = frames.length;
+    const steps = ctx.loop ? n : n - 1;
+    const starts = [0];
+    let lead = frames[0].at * ctx.durationMs;
+    for (let i = 0; i < steps; i++) {
+        const from = frames[i];
+        const to = frames[(i + 1) % n];
+        const written = (i + 1 < n ? to.at - from.at : 1 - from.at + to.at) * ctx.durationMs;
+        const length = sameLook(from, to) ? written : Math.max(written, MIN_STEP_MS);
+        // the wrap step straddles the loop start: stretch the part before frames[0] alike
+        if (i === n - 1 && written > 0)
+            lead *= length / written;
+        starts.push(starts[i] + length);
+    }
+    return { loop: ctx.loop, frames, starts, lead };
+}
+/** The step at time t: from one keyframe to the next, eased progress k (0..1). */
+function keyframeStep(line, t) {
+    const { frames, starts, lead } = line;
+    const total = starts[starts.length - 1];
+    let x = t - lead;
+    if (line.loop)
+        x = mod(x, total);
+    else if (x < 0)
+        return { from: frames[0], to: frames[0], k: 0 };
+    else if (x >= total)
+        return { from: frames[frames.length - 1], to: frames[frames.length - 1], k: 0 };
+    let i = 0;
+    while (i < starts.length - 2 && x >= starts[i + 1])
+        i++;
+    const from = frames[i];
+    const to = frames[(i + 1) % frames.length];
+    const length = starts[i + 1] - starts[i];
+    return { from, to, k: length > 0 ? ease(from.easing, clamp((x - starts[i]) / length, 0, 1)) : 0 };
+}
+/** Two keyframes that show exactly the same light (a step between them changes nothing). */
+function sameLook(a, b) {
+    return a.brightness === b.brightness && a.colors.length === b.colors.length && a.colors.every((c, i) => c === b.colors[i]);
+}
+function usableKeyframes(value) {
+    const out = [];
+    for (const k of value) {
+        if (!isObject(k) || !Number.isFinite(k.at) || !Array.isArray(k.colors))
+            continue;
+        out.push({
+            at: clamp(k.at, 0, 1),
+            colors: k.colors,
+            brightness: clamp(finiteOr(k.brightness, 100), PROGRAM_RANGES.percent.min, PROGRAM_RANGES.percent.max),
+            easing: k.easing,
+        });
+    }
+    return out;
+}
+function ease(easing, x) {
+    switch (easing) {
+        case 'linear':
+            return x;
+        case 'easeIn':
+            return x * x;
+        case 'easeOut':
+            return 1 - (1 - x) * (1 - x);
+        case 'step':
+            return 0;
+        default:
+            return smoothstep(x);
+    }
+}
+/** Keyframe colors over the layer: one color fills it, several spread bottom -> top. */
+function spread(colors, j, m) {
+    if (colors.length === 0)
+        return BLACK;
+    if (colors.length === 1 || m === 1)
+        return colors[0];
+    const x = (j * (colors.length - 1)) / (m - 1);
+    const i = Math.min(Math.floor(x), colors.length - 2);
+    const f = x - i;
+    if (f <= 0)
+        return colors[i];
+    if (f >= 1)
+        return colors[i + 1];
+    const a = colors[i];
+    const b = colors[i + 1];
+    return { r: a.r + (b.r - a.r) * f, g: a.g + (b.g - a.g) * f, b: a.b + (b.b - a.b) * f };
+}
+// ---------------------------------------------------------------------------------------------
+// Pixels
+/** Sets pixel j to color c times level, with coverage alpha. */
+function put(px, j, c, alpha = 1, level = 1) {
+    px.r[j] = c.r * level;
+    px.g[j] = c.g * level;
+    px.b[j] = c.b * level;
+    px.a[j] = alpha;
+}
+/** Sets pixel j to a mix from a (t = 0) to b (t = 1), times level, with coverage alpha. */
+function blend2(px, j, a, b, t, alpha = 1, level = 1) {
+    px.r[j] = (a.r + (b.r - a.r) * t) * level;
+    px.g[j] = (a.g + (b.g - a.g) * t) * level;
+    px.b[j] = (a.b + (b.b - a.b) * t) * level;
+    px.a[j] = alpha;
+}
+/** Pixel j from a palette ramp at position x (0 = first color, length - 1 = last). */
+function ramp(px, j, p, x) {
+    const last = p.length - 1;
+    if (x <= 0 || last <= 0)
+        put(px, j, p[0]);
+    else if (x >= last)
+        put(px, j, p[last]);
+    else {
+        const i = Math.floor(x);
+        blend2(px, j, p[i], p[i + 1], x - i);
+    }
+}
+/** Average brightness of a meteor over [a, b] (distance behind the head): 1 for the head, then a fading tail. */
+function meteorLevel(a, b, tail) {
+    let sum = Math.max(0, Math.min(b, 1) - Math.max(a, 0));
+    const lo = Math.max(a, 1);
+    const hi = Math.min(b, 1 + tail);
+    if (hi > lo) {
+        const integral = (x) => -(tail / 3) * Math.pow(1 - (x - 1) / tail, 3);
+        sum += integral(hi) - integral(lo);
+    }
+    return sum / (b - a);
+}
+// ---------------------------------------------------------------------------------------------
+// Time and randomness
+function cycleMs(speed) {
+    return speed > 0 ? CYCLE_MS_TIMES_SPEED / speed : Infinity;
+}
+/** Position 0..1 in the current cycle; 0 when frozen. */
+function cyclePhase(t, speed) {
+    const cycle = cycleMs(speed);
+    return Number.isFinite(cycle) ? (t % cycle) / cycle : 0;
+}
+/** Elapsed ms as if running at speed 50 (0 when frozen). */
+function scaledTime(t, speed) {
+    return (t * speed) / DEFAULT_SPEED;
+}
+/** How far a pattern has moved (in cycles) for a direction. */
+function travel(phase, direction) {
+    if (direction === 'down')
+        return -phase;
+    if (direction === 'bounce')
+        return triangle(phase);
+    return phase;
+}
+/** 0 -> 1 -> 0 over one cycle. */
+function triangle(phase) {
+    return phase < 0.5 ? 2 * phase : 2 - 2 * phase;
+}
+/** Position 0..1 in a loop: wraps when looping, stops at 1 otherwise. */
+function loopPosition(loops, loop) {
+    if (!Number.isFinite(loops))
+        return 0;
+    return loop ? loops - Math.floor(loops) : Math.min(loops, 1);
+}
+function smoothstep(x) {
+    return x * x * (3 - 2 * x);
+}
+function overlap(a0, a1, b0, b1) {
+    return Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
+}
+function mod(x, m) {
+    return ((x % m) + m) % m;
+}
+/** Deterministic noise in [0, 1): one mulberry32 step on a key mixed from seed, time bucket and index. */
+function hash01(seed, bucket, index) {
+    let x = ((seed ^ Math.imul(bucket | 0, 0x9e3779b1) ^ Math.imul(index | 0, 0x85ebca77)) + 0x6d2b79f5) | 0;
+    x = Math.imul(x ^ (x >>> 15), x | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+}
+/** Smooth 2D value noise in [0, 1]. */
+function noise2(seed, x, y) {
+    const xi = Math.floor(x);
+    const yi = Math.floor(y);
+    const fx = smoothstep(x - xi);
+    const near = hash01(seed, xi, yi) + (hash01(seed, xi + 1, yi) - hash01(seed, xi, yi)) * fx;
+    const far = hash01(seed, xi, yi + 1) + (hash01(seed, xi + 1, yi + 1) - hash01(seed, xi, yi + 1)) * fx;
+    return near + (far - near) * smoothstep(y - yi);
+}
+// ---------------------------------------------------------------------------------------------
+// Values, params and colors
+function isObject(v) {
+    return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+function finiteOr(v, fallback) {
+    return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+}
+/** A finite number from a number or a numeric string, else null. */
+function toNumber(v) {
+    if (typeof v === 'number')
+        return Number.isFinite(v) ? v : null;
+    if (typeof v === 'string' && v.trim() !== '' && !v.startsWith('$')) {
+        const n = Number(v);
+        return Number.isFinite(n) ? n : null;
+    }
+    return null;
+}
+function paramValue(ctx, key) {
+    return Object.prototype.hasOwnProperty.call(ctx.params, key) ? ctx.params[key] : undefined;
+}
+function paramDefault(ctx, key) {
+    const params = Array.isArray(ctx.program.params) ? ctx.program.params : [];
+    for (const p of params)
+        if (isObject(p) && p.key === key)
+            return p.default;
+    return undefined;
+}
+/** A NumValue: a number, or "$key" read from params, then the param's default, then `fallback`. */
+function resolveNumber(value, ctx, fallback) {
+    if (typeof value === 'string' && value.startsWith('$')) {
+        const key = value.slice(1);
+        return toNumber(paramValue(ctx, key)) ?? toNumber(paramDefault(ctx, key)) ?? fallback;
+    }
+    return toNumber(value) ?? fallback;
+}
+function percent(value, ctx, fallback) {
+    return clamp(resolveNumber(value, ctx, fallback), PROGRAM_RANGES.percent.min, PROGRAM_RANGES.percent.max);
+}
+const parsedColors = new Map();
+function parseLiteral(v) {
+    if (typeof v !== 'string' || v.startsWith('$'))
+        return null;
+    let parsed = parsedColors.get(v);
+    if (parsed === undefined) {
+        if (parsedColors.size > 512)
+            parsedColors.clear();
+        parsed = parseColorValue(v);
+        parsedColors.set(v, parsed);
+    }
+    return parsed;
+}
+/** A ColorValue ("$key" read from params, then the param's default); remembers white temperatures. */
+function trackedColor(value, ctx) {
+    let parsed = null;
+    if (typeof value === 'string' && value.startsWith('$')) {
+        const key = value.slice(1);
+        parsed = parseLiteral(paramValue(ctx, key)) ?? parseLiteral(paramDefault(ctx, key));
+    }
+    else {
+        parsed = parseLiteral(value);
+    }
+    if (!parsed)
+        return null;
+    if (parsed.kelvin !== null)
+        ctx.kelvins.push(parsed);
+    return parsed.rgb;
+}
+/** Usable colors of a list, in order (unusable entries skipped). */
+function resolvePalette(colors, ctx) {
+    const out = [];
+    if (!Array.isArray(colors))
+        return out;
+    for (const c of colors) {
+        const rgb = trackedColor(c, ctx);
+        if (rgb)
+            out.push(rgb);
+    }
+    return out;
+}
+function rgbList(hexes) {
+    return hexes.map((h) => parseColorValue(h)?.rgb ?? BLACK);
+}
+/** The white temperature (within the lamp's range) when every segment shows exactly that white, else null. */
+function uniformKelvin(colors, kelvins) {
+    if (colors.length === 0 || kelvins.length === 0)
+        return null;
+    const [c] = colors;
+    for (const x of colors)
+        if (x.r !== c.r || x.g !== c.g || x.b !== c.b)
+            return null;
+    for (const k of kelvins) {
+        if (k.kelvin !== null && k.rgb.r === c.r && k.rgb.g === c.g && k.rgb.b === c.b) {
+            return clamp(k.kelvin, H8076_PROFILE.kelvin.min, H8076_PROFILE.kelvin.max);
+        }
+    }
+    return null;
+}
+
+/** { [param.key]: param.default } for every param of the program (normalize.ts defaultParamValues). */
+function defaultParamValues(program) {
+  const out = {};
+  for (const p of Array.isArray(program && program.params) ? program.params : []) {
+    if (p && typeof p.key === 'string') out[p.key] = p.default;
+  }
+  return out;
+}
+
+return { renderFrame, defaultParamValues, parseColorValue, kelvinToRgb, luminance, hsvToRgb };
+})();
+
+const PROGRAMS = [{"id":"red-plasma-blade","name":"Plasma Blade","emoji":"⚔️","description":"An energy blade snaps on, hums, takes two hits and powers down.","kind":"animated","durationMs":16000,"loop":true,"brightness":100,"fps":20,"params":[{"key":"blade","label":"Blade color","type":"color","default":"#ff0808"}],"tags":["red","cinema","sci-fi","blade"],"layers":[{"effect":"keyframes","colors":["$blade"],"segments":[0,1,2],"keyframes":[{"at":0,"colors":["#a01008","#000000","#000000"],"easing":"step"},{"at":0.0256,"colors":["#ff3d20","#ff7d58","#ffa080"],"easing":"easeOut"},{"at":0.0538,"colors":["#e01810","#ff3a20","#ff3a20"],"easing":"easeInOut"},{"at":0.0975,"colors":["#c8000e","$blade","$blade"],"easing":"linear"},{"at":0.8931,"colors":["#c8000e","$blade","$blade"],"easing":"step"},{"at":0.9187,"colors":["#e41d15","#ff3a1c","#59140a"],"easing":"easeOut"},{"at":0.9443,"colors":["#4a0600","#000000","#000000"],"easing":"linear"},{"at":0.9699,"colors":["#200000","#000000","#000000"],"easing":"easeIn"},{"at":1,"colors":["#a01008","#000000","#000000"],"easing":"linear"}]},{"effect":"keyframes","colors":["$blade"],"segments":[3,4,5],"keyframes":[{"at":0,"colors":["#000000"],"easing":"step"},{"at":0.03,"colors":["#ff3d20","#ff7d58","#ffa080"],"easing":"easeOut"},{"at":0.0581,"colors":["#ff3a20"],"easing":"easeInOut"},{"at":0.1019,"colors":["$blade"],"easing":"linear"},{"at":0.8888,"colors":["$blade"],"easing":"step"},{"at":0.9144,"colors":["#ff2112","#ff3a1c","#59140a"],"easing":"easeOut"},{"at":0.9401,"colors":["#000000"],"easing":"linear"},{"at":1,"colors":["#000000"],"easing":"linear"}]},{"effect":"keyframes","colors":["$blade"],"segments":[6,7,8],"keyframes":[{"at":0,"colors":["#000000"],"easing":"step"},{"at":0.0351,"colors":["#ff3d20","#ff7d58","#ffa080"],"easing":"easeOut"},{"at":0.0632,"colors":["#ff3a20"],"easing":"easeInOut"},{"at":0.1069,"colors":["$blade"],"easing":"linear"},{"at":0.8839,"colors":["$blade"],"easing":"step"},{"at":0.9096,"colors":["#ff2112","#ff3a1c","#59140a"],"easing":"easeOut"},{"at":0.9352,"colors":["#000000"],"easing":"linear"},{"at":1,"colors":["#000000"],"easing":"linear"}]},{"effect":"keyframes","colors":["$blade"],"segments":[9,10,11],"keyframes":[{"at":0,"colors":["#000000"],"easing":"step"},{"at":0.0411,"colors":["#ff3d20","#ff7d58","#ffa080"],"easing":"easeOut"},{"at":0.0693,"colors":["#ff3a20"],"easing":"easeInOut"},{"at":0.113,"colors":["$blade"],"easing":"linear"},{"at":0.878,"colors":["$blade"],"easing":"step"},{"at":0.9036,"colors":["#ff2112","#ff3a1c","#59140a"],"easing":"easeOut"},{"at":0.9293,"colors":["#000000"],"easing":"linear"},{"at":1,"colors":["#000000"],"easing":"linear"}]},{"effect":"keyframes","colors":["$blade"],"segments":[12,13,14],"keyframes":[{"at":0,"colors":["#000000"],"easing":"step"},{"at":0.0493,"colors":["#ff3d20","#ff7d58","#ffa080"],"easing":"easeOut"},{"at":0.0774,"colors":["#ff3a20"],"easing":"easeInOut"},{"at":0.1211,"colors":["$blade","$blade","#ff200c"],"easing":"linear"},{"at":0.8698,"colors":["$blade","$blade","#ff200c"],"easing":"step"},{"at":0.8954,"colors":["#ff2112","#ff3a1c","#59140a"],"easing":"easeOut"},{"at":0.921,"colors":["#000000"],"easing":"linear"},{"at":1,"colors":["#000000"],"easing":"linear"}]},{"effect":"wave","colors":["#ffffff","#c4c4c4"],"speed":40,"intensity":60,"direction":"up","blend":"multiply"},{"effect":"aurora","colors":["#ffffff","#d8d0d0","#ffffff","#ece4dc"],"speed":22,"seed":23,"blend":"multiply","opacity":15},{"effect":"keyframes","colors":["#ff8c3c"],"blend":"add","keyframes":[{"at":0,"colors":["#000000"],"easing":"linear"},{"at":0.3244,"colors":["#000000"],"easing":"step"},{"at":0.35,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#010100","#0b0603","#341c0c","#904f22","#ef8338","#ef8338","#904f22","#341c0c","#0b0603"],"easing":"linear"},{"at":0.355,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#010100","#0b0603","#341c0c","#904f22","#ef8338","#ef8338","#904f22","#341c0c","#0b0603"],"easing":"easeOut"},{"at":0.3806,"colors":["#000000","#000000","#010000","#020100","#050301","#0b0603","#180d06","#2b180a","#432510","#5b3215","#693a19","#693a19","#5b3215","#432510","#2b180a"],"easing":"easeIn"},{"at":0.4063,"colors":["#000000"],"easing":"linear"},{"at":0.6181,"colors":["#000000"],"easing":"step"},{"at":0.6438,"colors":["#000000","#010100","#0b0603","#341c0c","#904f22","#ef8338","#ef8338","#904f22","#341c0c","#0b0603","#010100","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.6488,"colors":["#000000","#010100","#0b0603","#341c0c","#904f22","#ef8338","#ef8338","#904f22","#341c0c","#0b0603","#010100","#000000","#000000","#000000","#000000"],"easing":"easeOut"},{"at":0.6744,"colors":["#0b0603","#180d06","#2b180a","#432510","#5b3215","#693a19","#693a19","#5b3215","#432510","#2b180a","#180d06","#0b0603","#050301","#020100","#010000"],"easing":"easeIn"},{"at":0.7,"colors":["#000000"],"easing":"linear"},{"at":1,"colors":["#000000"],"easing":"linear"}]}],"createdBy":"builtin","version":1},{"id":"red-heartbeat","name":"Heartbeat","emoji":"🫀","description":"A slow heartbeat thumps at chest height and ripples outward.","kind":"animated","durationMs":1100,"loop":true,"brightness":100,"fps":20,"tags":["red","cinema","heartbeat","pulse","drama"],"layers":[{"effect":"aurora","colors":["#26000a","#4a000e","#1a0004","#3c0010"],"speed":8,"seed":11},{"effect":"keyframes","colors":["#ff1018"],"blend":"add","keyframes":[{"at":0.0909,"colors":["#000000","#000000","#010000","#040000","#0f0101","#2a0304","#5c0609","#a20a0f","#e40e15","#ff1018","#e40e15","#a20a0f","#5c0609","#2a0304","#0f0101"],"easing":"linear"},{"at":0.1818,"colors":["#000000","#000000","#010000","#040000","#0f0101","#2a0304","#5c0609","#a20a0f","#e40e15","#ff1018","#e40e15","#a20a0f","#5c0609","#2a0304","#0f0101"],"easing":"easeInOut"},{"at":0.6,"colors":["#000000","#000000","#000000","#000000","#010000","#040000","#090101","#100102","#170102","#1a0202","#170102","#100102","#090101","#040000","#010000"],"easing":"step"}]},{"effect":"keyframes","colors":["#e0000c"],"blend":"max","keyframes":[{"at":0.3,"colors":["#000000","#000000","#010000","#0a0001","#2c0002","#750006","#bb000a","#ba000a","#790006","#3d0003","#790006","#ba000a","#bb000a","#750006","#2c0002"],"easing":"linear"},{"at":0.3909,"colors":["#000000","#000000","#010000","#0a0001","#2c0002","#750006","#bb000a","#ba000a","#790006","#3d0003","#790006","#ba000a","#bb000a","#750006","#2c0002"],"easing":"easeOut"},{"at":0.8182,"colors":["#000000","#010000","#060000","#120001","#1f0002","#210002","#160001","#0a0001","#060000","#050000","#060000","#0a0001","#160001","#210002","#1f0002"],"easing":"step"}]},{"effect":"segments","colors":["#5a5a5a","#787878","#999999","#bbbbbb","#dddddd","#f4f4f4","#ffffff","#ffffff","#ffffff","#ffffff","#ffffff","#ffffff","#f4f4f4","#e4e4e4","#d0d0d0"],"blend":"multiply"}],"createdBy":"builtin","version":1},{"id":"red-fifteen-reds","name":"Fifteen Reds","emoji":"🎨","description":"Fifteen reds, one per segment, from deep wine to scarlet.","kind":"static","brightness":100,"tags":["red","static","art","gradient"],"layers":[{"effect":"segments","colors":["#66001f","#76001f","#83001e","#8f001c","#9b0018","#a60014","#b0000f","#bb0009","#c50003","#cf0400","#d90c00","#e31500","#ec1e00","#f62800","#ff3300"]}],"createdBy":"builtin","version":1},{"id":"red-magma-drift","name":"Magma Drift","emoji":"🌋","description":"Molten blobs rise, kiss, cool to crimson and sink back.","kind":"animated","durationMs":120000,"loop":true,"brightness":90,"fps":10,"tags":["red","lava","calm","hypnotic","cozy"],"layers":[{"effect":"gradient","colors":["#4a0800","#22000a","#160008","#0c0006"],"speed":0},{"effect":"breathe","colors":["#8c1000"],"speed":8,"intensity":45,"segments":[0,1],"blend":"max"},{"effect":"keyframes","colors":["#ff1206"],"blend":"screen","keyframes":[{"at":0,"colors":["#791a03","#ef3406","#dd3005","#621502","#190501","#040100","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.0333,"colors":["#420d02","#b72504","#fe3306","#a32104","#360b01","#0b0200","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.0667,"colors":["#070100","#270601","#861603","#f62806","#d22205","#560e02","#150300","#030100","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.1,"colors":["#000000","#010000","#090100","#2d0501","#921003","#fb1b06","#c71505","#4d0802","#120200","#030000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.1333,"colors":["#000000","#000000","#000000","#010000","#070000","#240201","#7d0804","#ed0f08","#d10d07","#590503","#160101","#040000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.1667,"colors":["#000000","#000000","#000000","#000000","#000000","#010000","#050000","#1e0102","#6d0407","#d8080f","#c8070d","#580306","#160102","#040000","#000000"],"easing":"linear"},{"at":0.2,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#090001","#2d0104","#8a020d","#d70315","#9b020f","#380105","#0c0001"],"easing":"linear"},{"at":0.2333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#090001","#2d0005","#86000f","#d00018","#940011","#350006"],"easing":"linear"},{"at":0.2667,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#070001","#230004","#73000d","#cb0017","#a60013","#420008"],"easing":"linear"},{"at":0.3,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#040001","#190003","#5d000b","#bf0016","#b90015","#55000a"],"easing":"linear"},{"at":0.3333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#030000","#140002","#500009","#b40015","#c30017","#63000b"],"easing":"linear"},{"at":0.3667,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#080001","#280005","#7e000f","#ce0018","#9b0012","#3a0007"],"easing":"linear"},{"at":0.4,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#020000","#0c0001","#340006","#900011","#c70018","#7e000f","#290005","#090001"],"easing":"linear"},{"at":0.4333,"colors":["#000000","#000000","#000000","#000000","#000000","#010000","#070001","#220004","#6d000e","#b80017","#900012","#370007","#0d0002","#020000","#000000"],"easing":"linear"},{"at":0.4667,"colors":["#000000","#000000","#000000","#010000","#060001","#1f0004","#63000d","#a90017","#860012","#340007","#0c0002","#020000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.5,"colors":["#000000","#010000","#050001","#1b0004","#59000d","#9a0016","#7c0012","#310007","#0b0002","#020000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.5333,"colors":["#030000","#110003","#3f000a","#830014","#820014","#3d0009","#100002","#030000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.5667,"colors":["#1b0103","#5a020a","#a10412","#86030f","#360106","#0d0001","#020000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.6,"colors":["#4d1002","#c62905","#fb3306","#931e03","#2d0901","#090200","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.6333,"colors":["#460404","#a9090b","#c60a0c","#6c0507","#200202","#060000","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.6667,"colors":["#621502","#dd2f05","#ef3206","#791903","#220701","#060100","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.7,"colors":["#270701","#851903","#f62f06","#d32805","#581102","#150401","#030100","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.7333,"colors":["#020000","#0e0200","#410902","#b51a04","#ff2506","#a41804","#370801","#0b0200","#020000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.7667,"colors":["#000000","#000000","#030000","#130200","#520802","#cd1305","#f91706","#8c0d03","#2a0401","#080100","#010000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.8,"colors":["#000000","#000000","#000000","#020000","#0c0100","#3a0402","#a90b05","#fb1008","#ab0b05","#3b0402","#0d0100","#020000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.8333,"colors":["#000000","#000000","#000000","#010000","#070001","#210004","#67000e","#aa0017","#810011","#310007","#0b0001","#020000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.8667,"colors":["#000000","#000000","#000000","#020000","#0c0100","#3b0402","#aa0b05","#fb1008","#aa0b05","#3b0402","#0c0100","#020000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.9,"colors":["#000000","#000000","#010000","#070001","#200004","#65000e","#a30017","#7a0011","#2d0006","#0a0001","#010000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.9333,"colors":["#010000","#050001","#1b0004","#56000d","#930016","#740011","#2d0007","#0a0002","#020000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.9667,"colors":["#1a0103","#58020a","#a00412","#86030f","#360106","#0d0001","#020000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":1,"colors":["#791a03","#ef3406","#dd3005","#621502","#190501","#040100","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"}]},{"effect":"keyframes","colors":["#d00018"],"blend":"screen","keyframes":[{"at":0,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#030000","#1a0003","#6f000d","#a10013","#450008"],"easing":"linear"},{"at":0.0333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#050001","#250004","#83000f","#950011","#330006"],"easing":"linear"},{"at":0.0667,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#070001","#330006","#950011","#83000f","#250004"],"easing":"linear"},{"at":0.1,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#030000","#1c0003","#73000d","#9d0012","#400007","#0a0001"],"easing":"linear"},{"at":0.1333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#0d0002","#4a0009","#990013","#5d000b","#140002","#020000","#000000"],"easing":"linear"},{"at":0.1667,"colors":["#000000","#000000","#000000","#000000","#000000","#020000","#130002","#56000b","#8b0012","#420009","#0c0002","#010000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.2,"colors":["#000000","#000000","#000000","#040001","#1e0004","#67000f","#700010","#250005","#050001","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.2333,"colors":["#000000","#030001","#1b0004","#5d000e","#670010","#230005","#050001","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.2667,"colors":["#060001","#290105","#72020e","#62020c","#1b0103","#030000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.3,"colors":["#0b0001","#3d0206","#87040d","#580309","#140102","#020000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.3333,"colors":["#140102","#5c0407","#97060c","#480306","#0d0101","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.3667,"colors":["#230202","#800707","#990809","#370303","#080000","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.4,"colors":["#270801","#961f04","#be2704","#480f02","#0b0200","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.4333,"colors":["#0b0200","#450d02","#bc2404","#991d04","#290801","#050100","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.4667,"colors":["#000000","#080100","#370901","#ae1b04","#ab1b04","#340801","#070100","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.5,"colors":["#000000","#000000","#020000","#170301","#700d03","#ca1705","#6b0c03","#150200","#020000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.5333,"colors":["#000000","#000000","#000000","#000000","#050000","#280301","#980a04","#bb0d05","#450502","#0b0100","#010000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.5667,"colors":["#000000","#000000","#000000","#000000","#000000","#010000","#090000","#3c0303","#ac0809","#960708","#2a0202","#050000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.6,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#020000","#130101","#600307","#b2050e","#610307","#130101","#020000","#000000"],"easing":"linear"},{"at":0.6333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#090001","#3a0106","#9d0210","#81010d","#220004","#040000"],"easing":"linear"},{"at":0.6667,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#0a0001","#3f0007","#9e0012","#75000e","#1d0003"],"easing":"linear"},{"at":0.7,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#050001","#250004","#83000f","#950011","#330006"],"easing":"linear"},{"at":0.7333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#050001","#250004","#83000f","#950011","#340006"],"easing":"linear"},{"at":0.7667,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#040001","#240004","#81000f","#970011","#350006"],"easing":"linear"},{"at":0.8,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#040000","#220004","#7e000f","#990012","#380006"],"easing":"linear"},{"at":0.8333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#040000","#200004","#7b000e","#9b0012","#3a0007"],"easing":"linear"},{"at":0.8667,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#040000","#1e0003","#77000e","#9d0012","#3d0007"],"easing":"linear"},{"at":0.9,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#030000","#1d0003","#74000d","#9e0012","#400007"],"easing":"linear"},{"at":0.9333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#030000","#1b0003","#71000d","#a00012","#430008"],"easing":"linear"},{"at":0.9667,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#030000","#1a0003","#6f000d","#a00013","#440008"],"easing":"linear"},{"at":1,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#030000","#1a0003","#6f000d","#a10013","#450008"],"easing":"linear"}]},{"effect":"keyframes","colors":["#ff3a06"],"blend":"screen","keyframes":[{"at":0,"colors":["#000000"],"easing":"linear"},{"at":0.4167,"colors":["#000000"],"easing":"linear"},{"at":0.4333,"colors":["#260901","#3f0e01","#0e0300","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.45,"colors":["#000000","#0a0200","#661202","#931a03","#180401","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.4667,"colors":["#000000","#000000","#000000","#010000","#1c0301","#9b1004","#5b0a02","#080100","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.4833,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#020000","#270202","#9d0807","#420303","#050000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.5,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#060001","#4c0107","#86030c","#1a0002","#010000","#000000"],"easing":"linear"},{"at":0.5167,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#070001","#4b0009","#6b000c","#120002"],"easing":"linear"},{"at":0.5333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#090001","#350006","#2b0005"],"easing":"linear"},{"at":0.55,"colors":["#000000"],"easing":"linear"},{"at":0.5542,"colors":["#000000"],"easing":"linear"},{"at":0.8333,"colors":["#000000"],"easing":"linear"},{"at":0.85,"colors":["#230801","#5e1502","#1e0701","#020000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.8667,"colors":["#000000","#010000","#160401","#901703","#6a1102","#0b0200","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.8833,"colors":["#000000","#000000","#000000","#000000","#000000","#0f0100","#7e0903","#7e0903","#0f0100","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.9,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#090001","#5f0307","#810409","#140101","#010000","#000000","#000000"],"easing":"linear"},{"at":0.9167,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#020000","#290005","#8a0010","#300006","#030000"],"easing":"linear"},{"at":0.9333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#020000","#1f0004","#5e000b","#1f0004"],"easing":"linear"},{"at":0.95,"colors":["#000000"],"easing":"linear"},{"at":0.9542,"colors":["#000000"],"easing":"linear"},{"at":1,"colors":["#000000"],"easing":"linear"}]},{"effect":"aurora","colors":["#000000","#3a000e","#4a0c00"],"speed":6,"seed":4,"blend":"add","opacity":50}],"createdBy":"builtin","version":1},{"id":"red-ember-hearth","name":"Ember Hearth","emoji":"🔥","description":"Glowing coals, lazy flames and a lone spark drifting up.","kind":"animated","brightness":85,"fps":10,"params":[{"key":"flame","label":"Flame","type":"number","default":50,"min":20,"max":100,"step":5}],"tags":["red","fire","cozy","evening","nature"],"layers":[{"effect":"gradient","colors":["#6a0800","#300200","#120000","#050000"],"speed":0},{"effect":"aurora","colors":["#5a0000","#c01000","#ff3000","#900800"],"speed":14,"seed":7,"segments":[0,1,2,3],"blend":"max"},{"effect":"fire","colors":["#180000","#880200","#e01000","#ff3000","#ff5a0a"],"speed":25,"intensity":"$flame","seed":13,"blend":"max","opacity":90},{"effect":"meteor","colors":["#ff5a10","#801000"],"speed":8,"intensity":12,"direction":"up","segments":[4,5,6,7,8,9,10,11,12,13,14],"blend":"add","opacity":80}],"createdBy":"builtin","version":1},{"id":"red-rubies","name":"Rubies","emoji":"💎","description":"Ruby sparks twinkle all over a slowly shifting garnet glow.","kind":"animated","brightness":100,"fps":10,"params":[{"key":"density","label":"Sparkle","type":"number","default":35,"min":10,"max":85,"step":5}],"tags":["red","sparkle","party","art"],"layers":[{"effect":"aurora","colors":["#2c0008","#5a000f","#8a0a18","#3a000c"],"speed":16,"seed":11},{"effect":"sparkle","colors":["#000000","#ff0014","#ff1428","#c8000a"],"speed":26,"intensity":"$density","seed":7,"blend":"screen"},{"effect":"sparkle","colors":["#000000","#ff3a1c","#ff2440"],"speed":34,"intensity":4,"seed":23,"blend":"add"}],"createdBy":"builtin","version":1},{"id":"red-red-sunrise","name":"Red Sunrise","emoji":"🌄","description":"A 10-minute dawn from a faint ember to orange and warm white.","kind":"animated","durationMs":600000,"loop":false,"brightness":"$peak","fps":2,"params":[{"key":"peak","label":"Peak","type":"number","default":100,"min":20,"max":100,"step":5}],"tags":["red","sunrise","wake","morning","wellness"],"layers":[{"effect":"keyframes","colors":["#ff2a00"],"keyframes":[{"at":0,"colors":["#b00000","#480000","#180000","#080000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.05,"colors":["#b80000","#600000","#2c0000","#120000","#060000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.12,"colors":["#c00000","#800000","#4c0000","#2a0000","#160000","#0a0000","#040000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.24,"colors":["#d00600","#880000","#3c0000","#100000"],"easing":"linear"},{"at":0.36,"colors":["#ff1400","#c00600","#700000","#300000"],"easing":"linear"},{"at":0.48,"colors":["#ff2a00","#f01000","#b00800","#600000"],"easing":"linear"},{"at":0.6,"colors":["#ff4400","#ff2800","#e01400","#a00800"],"easing":"linear"},{"at":0.72,"colors":["#ff6010","#ff4808","#ff3000","#e02000"],"easing":"linear"},{"at":0.82,"colors":["#ff7e2c","#ff6c20","#ff5a14","#ff4a0c"],"easing":"linear"},{"at":0.9,"colors":["#ff9a4c","#ff9244","#ff8a3c","#ff8234"],"easing":"linear"},{"at":0.96,"colors":["#ffa757"],"easing":"linear"},{"at":1,"colors":["kelvin:2700"],"easing":"linear"}]}],"createdBy":"builtin","version":1},{"id":"red-siren","name":"Siren","emoji":"🚨","description":"Red surges to the ceiling and drains away every two seconds.","kind":"animated","durationMs":2000,"loop":true,"brightness":100,"fps":20,"tags":["red","cinema","alarm","sweep","energy"],"layers":[{"effect":"gradient","colors":["#2a0000","#0c0000","#080000","#0c0000","#200000"],"speed":0},{"effect":"solid","colors":["#500000"],"segments":[0,14],"blend":"max"},{"effect":"keyframes","colors":["#ff0000"],"segments":[0,1,2],"blend":"add","keyframes":[{"at":0.1165,"colors":["#ff2413","#ff5a30","#8c321a"],"easing":"easeOut"},{"at":0.3215,"colors":["#ff0000"],"easing":"linear"},{"at":0.69,"colors":["#ff0000"],"easing":"linear"},{"at":0.895,"colors":["#000000"],"easing":"linear"},{"at":0.9115,"colors":["#000000"],"easing":"step"}]},{"effect":"keyframes","colors":["#ff0000"],"segments":[3,4,5],"blend":"add","keyframes":[{"at":0.177,"colors":["#ff2413","#ff5a30","#8c321a"],"easing":"easeOut"},{"at":0.382,"colors":["#ff0000"],"easing":"linear"},{"at":0.6425,"colors":["#ff0000"],"easing":"linear"},{"at":0.8475,"colors":["#000000"],"easing":"linear"},{"at":0.972,"colors":["#000000"],"easing":"step"}]},{"effect":"keyframes","colors":["#ff0000"],"segments":[6,7,8],"blend":"add","keyframes":[{"at":0.0165,"colors":["#000000"],"easing":"step"},{"at":0.2215,"colors":["#ff2413","#ff5a30","#8c321a"],"easing":"easeOut"},{"at":0.4265,"colors":["#ff0000"],"easing":"linear"},{"at":0.595,"colors":["#ff0000"],"easing":"linear"},{"at":0.8,"colors":["#000000"],"easing":"linear"}]},{"effect":"keyframes","colors":["#ff0000"],"segments":[9,10,11],"blend":"add","keyframes":[{"at":0.0535,"colors":["#000000"],"easing":"step"},{"at":0.2585,"colors":["#ff2413","#ff5a30","#8c321a"],"easing":"easeOut"},{"at":0.4635,"colors":["#ff0000"],"easing":"linear"},{"at":0.5475,"colors":["#ff0000"],"easing":"linear"},{"at":0.7525,"colors":["#000000"],"easing":"linear"}]},{"effect":"keyframes","colors":["#ff0000"],"segments":[12,13,14],"blend":"add","keyframes":[{"at":0.086,"colors":["#000000"],"easing":"step"},{"at":0.291,"colors":["#ff2413","#ff5a30","#8c321a"],"easing":"easeOut"},{"at":0.496,"colors":["#ff0000"],"easing":"linear"},{"at":0.5,"colors":["#ff0000"],"easing":"linear"},{"at":0.705,"colors":["#000000"],"easing":"linear"}]},{"effect":"keyframes","colors":["#ff7030"],"segments":[10,11,12,13,14],"blend":"add","keyframes":[{"at":0.095,"colors":["#000000"],"easing":"step"},{"at":0.3,"colors":["#000000","#200400","#602008","#c04010","#ff7030"],"easing":"easeOut"},{"at":0.505,"colors":["#000000"],"easing":"linear"}]}],"createdBy":"builtin","version":1},{"id":"red-red-rhythm","name":"Red Rhythm","emoji":"🔊","description":"Follows the music: the lamp's mic pumps a column of pure red.","kind":"native","layers":[],"native":{"kind":"music","mode":2,"sensitivity":38,"autoColor":false,"color":"#ff0000"},"brightness":100,"tags":["red","music","party","mic"],"createdBy":"builtin","version":1},{"id":"red-wine-dark-sea","name":"Wine-Dark Sea","emoji":"🌊","description":"Crimson swells roll up the wall, slow enough to breathe with.","kind":"animated","brightness":85,"fps":10,"tags":["red","ocean","calm","breathe","nature"],"layers":[{"effect":"wave","colors":["#a8000a","#000000"],"speed":20,"intensity":100,"direction":"up"},{"effect":"wave","colors":["#ffffff","#000000"],"speed":20,"intensity":100,"direction":"up","blend":"multiply"},{"effect":"gradient","colors":["#1c0008","#120007","#0a0004"],"speed":0,"blend":"add"},{"effect":"aurora","colors":["#000000","#1e0008","#2a0004"],"speed":7,"seed":21,"blend":"add","opacity":70},{"effect":"wave","colors":["#2a0006","#000000"],"speed":3,"intensity":100,"direction":"up","blend":"add"},{"effect":"wave","colors":["#3c000e","#000000"],"speed":13,"intensity":100,"direction":"down","blend":"add"},{"effect":"sparkle","colors":["#000000","#ff2a40","#ff4a58"],"speed":10,"intensity":8,"seed":17,"blend":"max","opacity":55}],"createdBy":"builtin","version":1},{"id":"red-blood-moon","name":"Blood Moon","emoji":"🌕","description":"A copper moon climbs and darkens into a blood-red eclipse.","kind":"animated","durationMs":60000,"loop":true,"brightness":100,"fps":10,"tags":["red","cinema","moon","eclipse","slow"],"layers":[{"effect":"gradient","colors":["#3a0800","#240306","#120206","#0a0004","#060003"],"speed":0},{"effect":"aurora","colors":["#500800","#300400","#661000","#200200"],"segments":[0,1,2,3,4],"speed":6,"seed":7,"blend":"screen","opacity":55},{"effect":"keyframes","colors":["#ffffff"],"blend":"multiply","keyframes":[{"at":0,"colors":["#ffffff"],"easing":"linear"},{"at":0.25,"colors":["#ffffff"],"easing":"easeInOut"},{"at":0.3833,"colors":["#8c8c8c"],"easing":"linear"},{"at":0.6833,"colors":["#8c8c8c"],"easing":"easeInOut"},{"at":0.8167,"colors":["#ffffff"],"easing":"linear"},{"at":1,"colors":["#ffffff"],"easing":"linear"}]},{"effect":"sparkle","colors":["#000000","#a04434","#8a3a3c"],"segments":[8,9,10,11,12,13,14],"intensity":16,"speed":9,"seed":42,"blend":"add","opacity":50},{"effect":"keyframes","colors":["#86000f"],"segments":[1,2,3,4,5,6,7,8,9,10],"blend":"screen","keyframes":[{"at":0,"colors":["#000000"],"easing":"linear"},{"at":0.2833,"colors":["#000000"],"easing":"easeInOut"},{"at":0.4167,"colors":["#1b0003","#230003","#2c0005","#350006","#3f0007","#490008","#530009","#5d000a","#67000c","#72000d"],"easing":"easeInOut"},{"at":0.55,"colors":["#200003","#290004","#340005","#3e0007","#4a0008","#550009","#61000b","#6d000c","#7a000e","#86000f"],"easing":"easeInOut"},{"at":0.6667,"colors":["#1a0002","#210003","#290004","#320005","#3b0006","#440007","#4e0009","#57000a","#61000b","#6b000c"],"easing":"easeInOut"},{"at":0.8,"colors":["#000000"],"easing":"linear"},{"at":1,"colors":["#000000"],"easing":"linear"}]},{"effect":"keyframes","colors":["#ff5a2a"],"blend":"screen","keyframes":[{"at":0,"colors":["#551d0d","#1e0803","#0c0301","#030100","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.0167,"colors":["#60210f","#f85729","#290b04","#140602","#070201","#020000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.0333,"colors":["#0e0401","#401408","#ff5a2a","#832c14","#1d0803","#0b0301","#030100","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.05,"colors":["#030100","#100502","#240a04","#cc4721","#ce4821","#240a04","#110502","#050101","#010000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.0667,"colors":["#000000","#030100","#0c0301","#1e0803","#933217","#ff5a2a","#2f0e05","#150602","#070201","#020000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.0833,"colors":["#000000","#000000","#030100","#0a0301","#1a0703","#6b230f","#ff5a2a","#591d0c","#190702","#090301","#020100","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.1,"colors":["#000000","#000000","#000000","#020100","#090201","#190702","#561b0c","#ff5a2a","#6f2510","#1b0703","#0a0301","#030100","#000000","#000000","#000000"],"easing":"linear"},{"at":0.1167,"colors":["#000000","#000000","#000000","#000000","#020100","#090201","#180702","#551b0c","#ff5a2a","#702510","#1b0703","#0a0301","#030100","#000000","#000000"],"easing":"linear"},{"at":0.1333,"colors":["#000000","#000000","#000000","#000000","#000000","#030100","#0a0301","#1a0703","#69230f","#ff5a2a","#5b1d0d","#190703","#090301","#020100","#000000"],"easing":"linear"},{"at":0.15,"colors":["#000000","#000000","#000000","#000000","#000000","#010000","#030100","#0c0301","#1e0803","#933217","#ff5a2a","#2f0e05","#150602","#070201","#020000"],"easing":"linear"},{"at":0.1667,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#010000","#050101","#110502","#250a04","#d14922","#c84620","#240a04","#100402","#050100"],"easing":"linear"},{"at":0.1833,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#020100","#090201","#180702","#531b0b","#ff5a2a","#712511","#1b0703","#0a0301"],"easing":"linear"},{"at":0.2,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#050100","#100402","#230a04","#c64520","#d34a22","#250a04","#110502"],"easing":"linear"},{"at":0.2167,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#030100","#0b0301","#1d0803","#822c13","#ff5a2a","#421408","#170602"],"easing":"linear"},{"at":0.2333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#020100","#0a0301","#1a0703","#62200e","#ff5a2a","#62200e","#1a0703"],"easing":"linear"},{"at":0.275,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#020100","#0a0301","#170602","#53170b","#cc351c","#460f08","#0f0201"],"easing":"linear"},{"at":0.3167,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#020000","#060101","#0f0201","#3a0805","#920e0d","#2f0203","#0a0001"],"easing":"linear"},{"at":0.3583,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#040000","#0a0001","#2e0203","#83050a","#2e0203","#0a0001"],"easing":"easeInOut"},{"at":0.5167,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#050000","#0c0001","#3a0204","#a5070c","#3a0204","#0c0001"],"easing":"easeInOut"},{"at":0.6667,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#040000","#0a0001","#310203","#8a060a","#310203","#0a0001"],"easing":"linear"},{"at":0.725,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#020000","#070201","#110302","#400c07","#a11811","#350505","#0a0001"],"easing":"linear"},{"at":0.7833,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#020100","#0a0301","#1a0703","#62200e","#ff5a2a","#62200e","#1a0703"],"easing":"easeIn"},{"at":0.8833,"colors":["#000000"],"easing":"linear"},{"at":0.95,"colors":["#000000"],"easing":"easeIn"},{"at":1,"colors":["#551d0d","#1e0803","#0c0301","#030100","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"}]}],"createdBy":"builtin","version":1},{"id":"red-night-red","name":"Night Red","emoji":"🌙","description":"Whisper-dim pure red pools at the floor, with no blue light.","kind":"static","brightness":"$glow","params":[{"key":"glow","label":"Glow","type":"number","default":6,"min":1,"max":30,"step":1}],"tags":["red","night","sleep","calm","wellness"],"layers":[{"effect":"gradient","colors":["#ff0000","#f00000","#a80000","#500000","#1c0000"],"speed":0}],"createdBy":"builtin","version":1}];
+// ---- Red collection preview: lamp scene, music simulation, player and page ----
+// PROGRAMS (the collection, tour order) and LampRenderer (the app's renderer, task/5-renderer 9cff236)
+// are declared above.
+const R = LampRenderer;
+const COUNT = PROGRAMS.length;
+const FADE_MS = 1000;
+const MAX_FPS = 10; // segment frames over Wi-Fi (docs/research/raw/lan.md, maxFps)
+const THUMB_FPS = 4;
+const REDUCE = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false;
+
+// Page notes per program: time scale of the preview (note = the pill shown for time-lapses), show
+// slot, thumbnail moment, the "how it's made" line and facts about what the lamp does.
+const META = {
+  'red-plasma-blade': {
+    scale: 1, slot: 15600, note: '', thumbT: 5650,
+    shows: 'A 16 s scripted story in 8 layers. Five keyframe bands of 3 segments snap on in turn with a white-hot tip, cool to the blade colour (the $blade knob) and retract top first; the hilt glows on segment 0. A moving hum (wave, multiply) and a light shimmer (aurora, multiply) run over it, and an add-blend layer flares orange at 5.6 s and 10.3 s. Every keyframe step that changes the light lasts at least 0.4 s, the app’s flash limit, so a snap is a step keyframe.',
+    facts: [['0.4 s', 'ignition, floor to tip'], ['5 bands', 'of 3 segments snap on in turn'], ['2 hits', 'orange flares at 5.6 s and 10.3 s'], ['16 s', 'per loop, streamed at 10 fps']],
+  },
+  'red-heartbeat': {
+    scale: 1, slot: 12000, note: '', thumbT: 150,
+    shows: 'Four layers: a dark blood aurora; the lub, a step keyframe that snaps on, holds 100 ms and fades to an ember; the dub, a ring that lights 230 ms later and widens as it fades (max blend, so each segment rises and falls once per beat); and a vignette (segments, multiply).',
+    facts: [['55 bpm', 'one beat every 1.1 s'], ['10 of 15', 'segment where the lub lands, from the floor'], ['230 ms', 'from the lub to the ring around it'], ['100 ms', 'peak hold, so 10 fps catches every beat']],
+  },
+  'red-fifteen-reds': {
+    scale: 1, slot: 10000, note: '', thumbT: 0,
+    shows: 'Per-segment colour: 15 hand-picked reds (hue 342 to 12 degrees, value 40 to 100%) in one static frame.',
+    facts: [['15', 'reds, one per segment'], ['342° to 12°', 'hue, wine at the floor to scarlet on top'], ['1 frame', 'sent once, then held by the lamp']],
+  },
+  'red-magma-drift': {
+    scale: 4, slot: 14000, note: '4x speed', thumbT: 40000,
+    shows: 'Three screen-blended keyframe blob layers (31, 31 and 21 keyframes) coloured by heat (hot orange-red rising, crimson when cooling), a breathing base on segments 0-1 and a soft aurora shimmer. A 120 s loop, slow enough for 10 fps.',
+    facts: [['3 blobs', 'rise, merge, cool and sink'], ['83', 'keyframes move the blobs'], ['2 min', 'per loop'], ['4x', 'time-lapse in this preview']],
+  },
+  'red-ember-hearth': {
+    scale: 1, slot: 12000, note: '', thumbT: 3000,
+    shows: 'A fire effect (speed 25: tongues rise about 3 segments a second, the flame shape changes every 2.4 s) over an aurora coal bed on segments 0-3, plus a meteor spark on segments 4-14. A flame-height knob ($flame 20-100) stays flash-safe at both ends.',
+    facts: [['4 of 15', 'bottom segments make the coal bed'], ['1 spark', 'drifts up the top 11 segments'], ['20 to 100', 'flame knob, flash-safe at both ends']],
+  },
+  'red-rubies': {
+    scale: 1, slot: 12000, note: '', thumbT: 1500,
+    shows: 'Two sparkle layers (screen-blended rubies plus a few bright add-blended glints) over a slow aurora. A density knob ($density 10-85) stays at 2 swings a second or fewer, even at the top.',
+    facts: [['2', 'sparkle layers: rubies and bright glints'], ['10 to 85', 'sparkle density knob'], ['≤ 2/s', 'swings per segment, even at top density']],
+  },
+  'red-red-sunrise': {
+    scale: 30, slot: 21000, note: '30x speed', thumbT: 420000,
+    shows: '12 linear keyframes over 600 s at 2 fps with no loop, and every segment only gets brighter. It ends on the warm white of 2700 K, mixed by the colour LEDs. Peak brightness is a knob ($peak).',
+    facts: [['10 min', 'from a floor ember to warm white'], ['12', 'keyframes, every one brighter'], ['2 fps', 'plenty for a slow dawn'], ['30x', 'time-lapse in this preview']],
+  },
+  'red-siren': {
+    scale: 1, slot: 12000, note: '', thumbT: 700,
+    shows: 'Five keyframe bands of 3 segments snap on from the floor up with a hot front, then drain top first, one surge every 2 s (0.5 Hz, so never a strobe). A ceiling flare lights segments 10-14 as the front arrives.',
+    facts: [['2 s', 'per surge, 0.5 a second'], ['0.35 s', 'from the floor to the ceiling'], ['5 of 15', 'top segments flare orange']],
+  },
+  'red-red-rhythm': {
+    scale: 1, slot: 12000, note: 'Simulated beat', thumbT: 534,
+    shows: 'The lamp’s built-in music mode 2 (Rhythm), sensitivity 38, auto colour off, colour #ff0000. The lamp’s firmware runs it from its own microphone, so the app streams nothing and cannot cap how fast it pulses: with fast, loud music, lower the sensitivity. This preview fakes a calm 60 bpm beat.',
+    facts: [['Own mic', 'the lamp listens to the room'], ['Mode 2', 'Rhythm, sensitivity 38'], ['#ff0000', 'auto colour off: pure red only']],
+  },
+  'red-wine-dark-sea': {
+    scale: 1, slot: 14000, note: '', thumbT: 1500,
+    shows: '7 layers: a wave swell shaped by a wave multiply, gradient and aurora depth, a slow tide wave, a counter-swell running down, and faint sparkle glints.',
+    facts: [['10 s', 'per swell, slow enough to breathe with'], ['7 layers', 'blended into every frame'], ['2 ways', 'a swell rolls up, a counter-swell runs down']],
+  },
+  'red-blood-moon': {
+    scale: 3, slot: 18000, note: '3x speed', thumbT: 30000,
+    shows: 'A 60 s keyframed story: a 25-keyframe moon rises to segment 12 and darkens top first to blood red, holds totality, recovers and fades. Around it, red bleeds into the sky (segments 1-10), stars twinkle on segments 8-14 and haze glows at the horizon.',
+    facts: [['60 s', 'rise, eclipse, totality, return'], ['25', 'keyframes carry the moon up the wall'], ['7 of 15', 'top segments twinkle with stars'], ['3x', 'time-lapse in this preview']],
+  },
+  'red-night-red': {
+    scale: 1, slot: 10000, note: '', thumbT: 0,
+    shows: 'A static gradient of pure reds (#ff0000 down to #1c0000) at 6% brightness, adjustable with a glow knob ($glow 1-30).',
+    facts: [['6%', 'brightness, made for sleep'], ['0 blue', 'pure reds only'], ['1 to 30%', 'glow knob'], ['1 frame', 'sent once, nothing streams all night']],
+  },
+};
+const metaOf = (i) => META[PROGRAMS[i].id] || { scale: 1, slot: 12000, note: '', thumbT: 1500, shows: '', facts: [] };
+
+// ---------- colour maths ----------
+const LIN = new Float32Array(256);
+for (let i = 0; i < 256; i++) {
+  const s = i / 255;
+  LIN[i] = s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+}
+// Filmic curve 1 - e^-x, then sRGB, as one table indexed by sqrt(x) (fine steps in the dark).
+const TONE_N = 4096;
+const TONE_MAX = 10;
+const TONE = new Float32Array(TONE_N + 1);
+for (let k = 0; k <= TONE_N; k++) {
+  const y = 1 - Math.exp(-TONE_MAX * (k / TONE_N) * (k / TONE_N));
+  TONE[k] = 255 * (y <= 0.0031308 ? y * 12.92 : 1.055 * Math.pow(y, 1 / 2.4) - 0.055);
+}
+function tone(x) {
+  if (!(x > 0)) return 0;
+  if (x >= TONE_MAX) return TONE[TONE_N];
+  return TONE[(Math.sqrt(x / TONE_MAX) * TONE_N) | 0];
+}
+/** Direct view of an emitter: linear light -> [r,g,b] 0-255; hot cores spill toward orange, not pink. */
+function toneRGB(r, g, b, spill) {
+  const mx = Math.max(r, g, b);
+  if (mx > 1) {
+    const s = (mx - 1) * spill;
+    r += s; g += 0.42 * s; b += 0.12 * s;
+  }
+  return [tone(r) | 0, tone(g) | 0, tone(b) | 0];
+}
+const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+function hash01(n) {
+  let x = Math.imul((n | 0) ^ 0x5bd1e995, 0x27d4eb2d);
+  x ^= x >>> 15;
+  x = Math.imul(x, 0x165667b1);
+  x ^= x >>> 13;
+  return (x >>> 0) / 4294967296;
+}
+
+// ---------- frames ----------
+const PARAMS = PROGRAMS.map((p) => R.defaultParamValues(p));
+const effFps = (p) => Math.max(1, Math.min(typeof p.fps === 'number' ? p.fps : 10, MAX_FPS));
+
+/**
+ * Native music mode on the lamp, simulated: a calm 60 bpm beat with accents, fills and a quiet bar.
+ * One rise per second and a smooth fall, so at most 3 swings of 25 % in any second (flash limit).
+ */
+function musicFrame(p, t) {
+  const nat = p.native || {};
+  const parsed = nat.color ? R.parseColorValue(String(nat.color)) : null;
+  const base = parsed ? parsed.rgb : { r: 255, g: 0, b: 0 };
+  const sens = Math.min(1, Math.max(0, (typeof nat.sensitivity === 'number' ? nat.sensitivity : 50) / 100));
+  const gain = 0.55 + 0.75 * sens;
+  const tt = t - 460;
+  const k = Math.floor(tt / 1000);
+  const ph = (tt - k * 1000) / 1000;
+  const pos = ((k % 4) + 4) % 4;
+  const bar = Math.floor(k / 4);
+  let accent = [1, 0.5, 0.78, 0.56][pos];
+  if (((bar % 8) + 8) % 8 === 7) accent *= 0.6;
+  else if (((bar % 4) + 4) % 4 === 3 && pos === 3) accent = 0.95;
+  const level = accent * (0.86 + 0.28 * hash01(k));
+  const env = ph < 0.06 ? ph / 0.06 : Math.exp(-((ph - 0.06) * 1000) / 170);
+  const v = Math.min(1, 0.1 + 0.9 * level * env * gain);
+  const colors = [];
+  for (let s = 0; s < NS; s++) {
+    let f;
+    if (nat.mode === 2 || nat.mode === undefined) f = Math.min(1, Math.max(0, NS * v - s)) * (1 - (0.3 * s) / (NS - 1));
+    else f = v; // other modes: the whole lamp pumps
+    colors.push({ r: Math.round(base.r * f), g: Math.round(base.g * f), b: Math.round(base.b * f) });
+  }
+  const br = typeof p.brightness === 'number' ? Math.min(100, Math.max(1, p.brightness)) : 100;
+  return { colors, brightness: br, kelvin: null };
+}
+
+/** The frame the lamp shows for program i at program time t (ms). */
+function rawFrame(i, t) {
+  const p = PROGRAMS[i];
+  if (p.kind === 'native') return musicFrame(p, t);
+  return R.renderFrame(p, p.kind === 'static' ? 0 : t, PARAMS[i], NS);
+}
+/** The lamp holds each frame: animated programs change at most MAX_FPS times a second (on screen). */
+function heldTime(i, t) {
+  const p = PROGRAMS[i];
+  if (p.kind === 'static') return 0;
+  if (p.kind === 'native') return Math.floor(t / (1000 / 30)) * (1000 / 30); // on-lamp firmware speed
+  const step = Math.max(1000 / effFps(p), metaOf(i).scale * (1000 / MAX_FPS));
+  return Math.floor(t / step) * step;
+}
+const frameCache = new Map();
+function heldFrame(i, t) {
+  const tq = heldTime(i, t);
+  const key = i + ':' + tq;
+  let f = frameCache.get(key);
+  if (!f) {
+    f = rawFrame(i, tq);
+    frameCache.set(key, f);
+    if (frameCache.size > 64) frameCache.delete(frameCache.keys().next().value);
+  }
+  return f;
+}
+/** Adds k x the frame's linear light (lamp brightness applied) into out[NS * 3]. */
+function addLight(frame, k, out) {
+  const b = (k * frame.brightness) / 100;
+  for (let s = 0; s < NS; s++) {
+    const c = frame.colors[s];
+    out[s * 3] += b * LIN[c.r];
+    out[s * 3 + 1] += b * LIN[c.g];
+    out[s * 3 + 2] += b * LIN[c.b];
+  }
+}
+
+// ---------- the room ----------
+// A corner at night: two white walls meeting at x = 0 and z = 0, a dark wood floor, a ceiling at
+// 2.45 m. The lamp stands 30 cm out of the corner; its NS segments face the corner, so most light
+// washes the walls. Light falls off with distance and angle; a bounce term fills the room and the
+// floor mirrors the walls faintly. Lighting is linear in the NS colours, so it is precomputed per
+// pixel of a small buffer and each lamp frame is a weighted sum.
+function createScene(canvas) {
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const buf = document.createElement('canvas');
+  const bctx = buf.getContext('2d');
+  const ROOM = 2.4, LX = 0.3, LZ = 0.3, LAMP_H = 1.52, POLE_R = 0.022, SEG0 = 0.14, SEG1 = 1.46;
+  const SEG_H = (SEG1 - SEG0) / NS;
+  const DIRX = -Math.SQRT1_2, DIRZ = -Math.SQRT1_2;
+  const KB = 0.1;
+  const SRC = new Float32Array(NS * 3);
+  for (let i = 0; i < NS; i++) {
+    SRC[i * 3] = LX - 0.018;
+    SRC[i * 3 + 1] = SEG0 + (i + 0.5) * SEG_H;
+    SRC[i * 3 + 2] = LZ - 0.018;
+  }
+  const NRM = [[1, 0, 0], [0, 0, 1], [0, 1, 0], [0, -1, 0]];
+  const ALB = [0.82, 0.82, 0.3, 0.85];
+  const TINTS = [[1, 0.98, 0.95], [1, 0.98, 0.95], [1, 0.74, 0.58], [1, 1, 1]];
+  const C = [3 * Math.SQRT1_2, 0.95, 3 * Math.SQRT1_2];
+  const JIT = [[0, 0], [1, 0.3], [-0.8, 0.7], [0.3, -1], [-0.5, -0.6]];
+  let W = 0, H = 0, bw = 0, bh = 0, N = 0, aspect = 1, tanH = 0.52, expo = 1;
+  let F = [0, 0, -1], RV = [1, 0, 0], U = [0, 1, 0];
+  let M = null, TINT = null, AMB = null, DITH = null, img = null;
+  let ready = false;
+  const Lr = new Float32Array(NS), Lg = new Float32Array(NS), Lb = new Float32Array(NS);
+  const geo = { x: 0, base: 0, top: 0, pole: 8, seg: [], refl: [], baseRx: 10, baseRy: 3 };
+
+  function setBasis(theta) {
+    const hx = LX - C[0], hz = LZ - C[2], hl = Math.hypot(hx, hz);
+    F = [(hx / hl) * Math.cos(theta), Math.sin(theta), (hz / hl) * Math.cos(theta)];
+    const rl = Math.hypot(F[0], F[2]);
+    RV = [-F[2] / rl, 0, F[0] / rl];
+    U = [RV[1] * F[2] - RV[2] * F[1], RV[2] * F[0] - RV[0] * F[2], RV[0] * F[1] - RV[1] * F[0]];
+  }
+  function camY(P) {
+    const v = [P[0] - C[0], P[1] - C[1], P[2] - C[2]];
+    return (v[0] * U[0] + v[1] * U[1] + v[2] * U[2]) / (v[0] * F[0] + v[1] * F[1] + v[2] * F[2]);
+  }
+  function project(x, y, z) {
+    const v0 = x - C[0], v1 = y - C[1], v2 = z - C[2];
+    const zc = v0 * F[0] + v1 * F[1] + v2 * F[2];
+    const sx = (v0 * RV[0] + v1 * RV[1] + v2 * RV[2]) / (zc * tanH * aspect);
+    const sy = (v0 * U[0] + v1 * U[1] + v2 * U[2]) / (zc * tanH);
+    return [((sx + 1) / 2) * W, ((1 - sy) / 2) * H, zc];
+  }
+  /** First room surface along a ray: [x, y, z, kind] (0 left wall, 1 right wall, 2 floor, 3 ceiling). */
+  function hit(ox, oy, oz, dx, dy, dz, noFloor) {
+    let t = Infinity, kind = -1;
+    if (dx < 0) {
+      const u = -ox / dx, y = oy + u * dy;
+      if (oz + u * dz >= 0 && y >= 0 && y <= ROOM && u < t) { t = u; kind = 0; }
+    }
+    if (dz < 0) {
+      const u = -oz / dz, y = oy + u * dy;
+      if (ox + u * dx >= 0 && y >= 0 && y <= ROOM && u < t) { t = u; kind = 1; }
+    }
+    if (!noFloor && dy < 0) {
+      const u = -oy / dy;
+      if (ox + u * dx >= 0 && oz + u * dz >= 0 && u < t) { t = u; kind = 2; }
+    }
+    if (dy > 0) {
+      const u = (ROOM - oy) / dy;
+      if (ox + u * dx >= 0 && oz + u * dz >= 0 && u < t) { t = u; kind = 3; }
+    }
+    return kind < 0 ? null : [ox + t * dx, oy + t * dy, oz + t * dz, kind];
+  }
+  /** Light from segment i reaching a surface point (direct, with the diffuser's lobe, plus bounce). */
+  function light(i, h) {
+    const dx = h[0] - SRC[i * 3], dy = h[1] - SRC[i * 3 + 1], dz = h[2] - SRC[i * 3 + 2];
+    const r2 = dx * dx + dy * dy + dz * dz + 0.003;
+    const r = Math.sqrt(r2);
+    const n = NRM[h[3]];
+    const inc = -(n[0] * dx + n[1] * dy + n[2] * dz) / r;
+    let direct = 0;
+    if (inc > 0) {
+      // wide diffuser: strongest toward the corner, fading smoothly to nothing straight back
+      const lobe = ((dx * DIRX + dz * DIRZ) / r + 1) / 2;
+      direct = (Math.pow(lobe, 1.6) * inc) / r2;
+    }
+    return direct + KB / (1 + r2 / 1.21);
+  }
+  /** Surface response at one hit: per-segment light into acc (scaled by w), plus the floor's mirror. */
+  function gather(h, d, w, acc) {
+    const a = ALB[h[3]] * w;
+    for (let i = 0; i < NS; i++) acc[i] += a * light(i, h);
+    if (h[3] !== 2) return;
+    // varnished floor: a soft mirror of the walls (Fresnel, five jittered rays)
+    const fres = 0.04 + 0.96 * Math.pow(1 - Math.abs(d[1]), 5);
+    const kr = (0.9 * fres * w) / JIT.length;
+    for (const j of JIT) {
+      const r = unit(d[0] + j[0] * 0.05, -d[1], d[2] + j[1] * 0.05);
+      const h2 = hit(h[0], 0.0001, h[2], r[0], r[1], r[2], true);
+      if (!h2) continue;
+      for (let i = 0; i < NS; i++) acc[i] += kr * ALB[h2[3]] * light(i, h2);
+    }
+  }
+  function unit(x, y, z) {
+    const l = Math.hypot(x, y, z);
+    return [x / l, y / l, z / l];
+  }
+  function viewRay(px, py) {
+    const sx = ((px / bw) * 2 - 1) * tanH * aspect;
+    const sy = (1 - (py / bh) * 2) * tanH;
+    return unit(F[0] + sx * RV[0] + sy * U[0], F[1] + sx * RV[1] + sy * U[1], F[2] + sx * RV[2] + sy * U[2]);
+  }
+
+  const perf = { resizeMs: 0, drawMs: 0 };
+  function resize(cssW, cssH) {
+    const t0 = performance.now();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = canvas.width = Math.max(2, Math.round(cssW * dpr));
+    H = canvas.height = Math.max(2, Math.round(cssH * dpr));
+    aspect = W / H;
+    bw = Math.max(24, Math.round(cssW / 2.2));
+    bh = Math.max(24, Math.round(cssH / 2.2));
+    if (bw * bh > 52000) {
+      const k = Math.sqrt(52000 / (bw * bh));
+      bw = Math.round(bw * k);
+      bh = Math.round(bh * k);
+    }
+    buf.width = bw;
+    buf.height = bh;
+    img = bctx.createImageData(bw, bh);
+    N = bw * bh;
+    M = new Float32Array(N * NS);
+    TINT = new Float32Array(N * 3);
+    AMB = new Float32Array(N * 3);
+    DITH = new Float32Array(N);
+
+    // Frame it: ceiling corner near the top edge, the lamp's foot near the bottom.
+    const ceil = [0, ROOM, 0], foot = [LX + 0.085, 0, LZ + 0.085];
+    let lo = -0.4, hi = 0.4;
+    for (let k = 0; k < 40; k++) {
+      const mid = (lo + hi) / 2;
+      setBasis(mid);
+      if (camY(ceil) * 0.75 + camY(foot) * 0.84 > 0) lo = mid; else hi = mid;
+    }
+    setBasis((lo + hi) / 2);
+    tanH = camY(ceil) / 0.84;
+
+    let peak = 0;
+    const acc = new Float64Array(NS);
+    const SUB = [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]];
+    const cast = (x, y) => {
+      const d = viewRay(x, y);
+      return [d, hit(C[0], C[1], C[2], d[0], d[1], d[2], false)];
+    };
+    for (let py = 0; py < bh; py++) {
+      for (let px = 0; px < bw; px++) {
+        const p = py * bw + px;
+        DITH[p] = hash01(p * 7 + 13) - 0.5;
+        const vx = (px + 0.5) / bw - 0.5, vy = (py + 0.5) / bh - 0.45;
+        const vig = Math.max(0.25, 1 - 0.9 * (vx * vx + vy * vy * 0.8));
+        // Four sub-rays: light once where they all land on one surface, else average them (clean edges).
+        const subs = SUB.map((o) => cast(px + o[0], py + o[1]));
+        const k0 = subs[0][1] ? subs[0][1][3] : -1;
+        const samples = subs.every((x) => (x[1] ? x[1][3] : -1) === k0) ? [cast(px + 0.5, py + 0.5)] : subs;
+        const w = vig / samples.length;
+        acc.fill(0);
+        let tr = 0, tg = 0, tb = 0, ar = 0, ag = 0, ab = 0;
+        for (const [d, h] of samples) {
+          if (!h) continue;
+          gather(h, d, w, acc);
+          const tn = TINTS[h[3]];
+          const up = h[3] === 3 ? 0.7 : 1 + 0.25 * Math.min(1, h[1] / ROOM);
+          const a = ALB[h[3]] * w;
+          tr += tn[0] / samples.length;
+          tg += tn[1] / samples.length;
+          tb += tn[2] / samples.length;
+          // faint cool night ambient so the room still reads when the lamp is dark
+          ar += 0.0026 * a * tn[0] * up;
+          ag += 0.003 * a * tn[1] * up;
+          ab += 0.0043 * a * tn[2] * up;
+        }
+        let sum = 0;
+        for (let i = 0; i < NS; i++) {
+          M[p * NS + i] = acc[i];
+          sum += acc[i];
+        }
+        TINT[p * 3] = tr; TINT[p * 3 + 1] = tg; TINT[p * 3 + 2] = tb;
+        AMB[p * 3] = ar; AMB[p * 3 + 1] = ag; AMB[p * 3 + 2] = ab;
+        if (sum > peak) peak = sum;
+      }
+    }
+    expo = peak > 0 ? 2.8 / peak : 1;
+
+    // The lamp on screen.
+    const axis = project(LX, 0, LZ);
+    const ppm = (H / 2 / tanH) / axis[2];
+    geo.x = axis[0];
+    geo.base = project(LX, 0.03, LZ)[1];
+    geo.top = project(LX, LAMP_H, LZ)[1];
+    geo.pole = Math.max(7 * dpr, 2 * POLE_R * ppm);
+    geo.baseRx = 0.12 * ppm;
+    geo.baseRy = Math.max(2, 0.12 * ppm * Math.abs(C[1] / Math.hypot(C[0] - LX, C[2] - LZ)));
+    geo.floorY = axis[1];
+    geo.seg = [];
+    geo.refl = [];
+    for (let i = 0; i < NS; i++) {
+      geo.seg.push([project(LX, SEG0 + i * SEG_H, LZ)[1], project(LX, SEG0 + (i + 1) * SEG_H, LZ)[1]]);
+      geo.refl.push([project(LX, -(SEG0 + i * SEG_H), LZ)[1], project(LX, -(SEG0 + (i + 1) * SEG_H), LZ)[1]]);
+    }
+    geo.dpr = dpr;
+    ready = true;
+    perf.resizeMs = performance.now() - t0;
+  }
+
+  function glow(x, y, rx, ry, c, a) {
+    if (rx < 0.5 || a <= 0.002) return;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1, ry / rx);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+    g.addColorStop(0, rgba(c, a));
+    g.addColorStop(0.3, rgba(c, a * 0.42));
+    g.addColorStop(0.65, rgba(c, a * 0.1));
+    g.addColorStop(1, rgba(c, 0));
+    ctx.fillStyle = g;
+    ctx.fillRect(-rx, -rx, 2 * rx, 2 * rx);
+    ctx.restore();
+  }
+
+  function drawLamp(L) {
+    const x = geo.x, pw = geo.pole, sw = Math.max(3, pw * 0.7);
+    // contact shadow and foot
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.save();
+    ctx.translate(x, geo.floorY);
+    ctx.scale(1, geo.baseRy / geo.baseRx);
+    const sh = ctx.createRadialGradient(0, 0, 0, 0, 0, geo.baseRx * 1.5);
+    sh.addColorStop(0, 'rgba(0,0,0,0.6)');
+    sh.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = sh;
+    ctx.fillRect(-geo.baseRx * 1.5, -geo.baseRx * 1.5, geo.baseRx * 3, geo.baseRx * 3);
+    ctx.restore();
+    // the bar's reflection in the varnished floor: one soft streak that starts at the foot and fades
+    // down and sideways (no hard edges)
+    {
+      const c0 = toneRGB(L[0] * 0.9, L[1] * 0.9, L[2] * 0.9, 0.2);
+      const y0 = geo.floorY, len = Math.max(geo.refl[6][0], geo.refl[6][1]) - y0, rx = sw * 1.6;
+      if (len > 1) {
+        ctx.save();
+        ctx.translate(x, y0);
+        ctx.scale(1, len / rx);
+        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+        g.addColorStop(0, rgba(c0, 0.16));
+        g.addColorStop(0.5, rgba(c0, 0.05));
+        g.addColorStop(1, rgba(c0, 0));
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = g;
+        ctx.fillRect(-rx, 0, 2 * rx, rx);
+        ctx.restore();
+      }
+    }
+    // foot
+    ctx.globalCompositeOperation = 'source-over';
+    const rim = toneRGB(L[0] * 0.35, L[1] * 0.35, L[2] * 0.35, 0.2);
+    ctx.beginPath();
+    ctx.ellipse(x, geo.base, geo.baseRx, geo.baseRy, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#0d0b0c';
+    ctx.fill();
+    ctx.lineWidth = Math.max(1, geo.dpr);
+    ctx.strokeStyle = rgba([Math.max(30, rim[0]), Math.max(26, rim[1]), Math.max(28, rim[2])], 0.9);
+    ctx.stroke();
+    // pole, backlit by the walls on both edges
+    const top = geo.top;
+    ctx.fillStyle = '#0e0c0d';
+    ctx.fillRect(x - pw / 2, top, pw, geo.base - top);
+    for (let i = 0; i < NS; i++) {
+      const [y0, y1] = geo.seg[i];
+      const c = toneRGB(L[i * 3] * 0.5, L[i * 3 + 1] * 0.5, L[i * 3 + 2] * 0.5, 0.1);
+      ctx.fillStyle = rgba(c, 0.85);
+      ctx.fillRect(x - pw / 2, y1, Math.max(1, geo.dpr), y0 - y1);
+      ctx.fillRect(x + pw / 2 - Math.max(1, geo.dpr), y1, Math.max(1, geo.dpr), y0 - y1);
+    }
+    // the NS segments behind one frosted diffuser: edge colour plus a hot core, no gaps between them
+    for (let i = 0; i < NS; i++) {
+      const [y0, y1] = geo.seg[i];
+      const r = L[i * 3], g = L[i * 3 + 1], b = L[i * 3 + 2];
+      const edge = toneRGB(r * 1.1 + 0.004, g * 1.1 + 0.004, b * 1.1 + 0.005, 0.15);
+      const core = toneRGB(r * 2.2 + 0.006, g * 2.2 + 0.006, b * 2.2 + 0.007, 0.3);
+      ctx.fillStyle = rgba(edge, 1);
+      ctx.fillRect(x - sw / 2, y1, sw, y0 - y1);
+      ctx.fillStyle = rgba(core, 1);
+      ctx.fillRect(x - sw * 0.22, y1, sw * 0.44, y0 - y1);
+    }
+    // a faint dip where two segments meet (the diffuser blends them)
+    ctx.fillStyle = 'rgba(0,0,0,.25)';
+    for (let i = 1; i < NS; i++) ctx.fillRect(x - sw / 2, geo.seg[i][0] - 0.5 * geo.dpr, sw, 0.75 * geo.dpr);
+    ctx.fillStyle = '#121012';
+    ctx.fillRect(x - pw / 2 - 1, top - pw * 0.4, pw + 2, pw * 0.5);
+    // bloom around each segment
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < NS; i++) {
+      const [y0, y1] = geo.seg[i];
+      const segPx = y0 - y1;
+      const r = L[i * 3], g = L[i * 3 + 1], b = L[i * 3 + 2];
+      if (r + g + b < 0.0005) continue;
+      const c = toneRGB(r * 0.9, g * 0.9, b * 0.9, 0.2);
+      glow(x, (y0 + y1) / 2, Math.max(pw * 2.6, segPx * 1.3), segPx * 1.25, c, 0.55);
+      // haze: light scattered in the air around the bar
+      const hz = toneRGB(r * 0.5, g * 0.5, b * 0.5, 0.1);
+      glow(x, (y0 + y1) / 2, Math.max(pw * 9, segPx * 4.5), segPx * 2.6, hz, 0.1);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  /** Paints the room for NS lights: linear RGB per segment with lamp brightness applied (NS * 3 numbers). */
+  function draw(L) {
+    if (!ready) return;
+    const t0 = performance.now();
+    for (let i = 0; i < NS; i++) {
+      Lr[i] = L[i * 3] * expo;
+      Lg[i] = L[i * 3 + 1] * expo;
+      Lb[i] = L[i * 3 + 2] * expo;
+    }
+    const d = img.data;
+    for (let p = 0, o = 0, q = 0; p < N; p++, o += 4, q += NS) {
+      let sr = 0, sg = 0, sb = 0;
+      for (let i = 0; i < NS; i++) {
+        const m = M[q + i];
+        sr += Lr[i] * m;
+        sg += Lg[i] * m;
+        sb += Lb[i] * m;
+      }
+      let r = AMB[p * 3] + TINT[p * 3] * sr;
+      let g = AMB[p * 3 + 1] + TINT[p * 3 + 1] * sg;
+      let b = AMB[p * 3 + 2] + TINT[p * 3 + 2] * sb;
+      const mx = r > g ? (r > b ? r : b) : g > b ? g : b;
+      if (mx > 1.4) {
+        const s = (mx - 1.4) * 0.05;
+        r += s; g += 0.7 * s; b += 0.45 * s;
+      }
+      const dd = DITH[p];
+      d[o] = tone(r) + dd;
+      d[o + 1] = tone(g) + dd;
+      d[o + 2] = tone(b) + dd;
+      d[o + 3] = 255;
+    }
+    bctx.putImageData(img, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(buf, 0, 0, W, H);
+    drawLamp(L);
+    perf.drawMs = perf.drawMs * 0.8 + (performance.now() - t0) * 0.2;
+  }
+
+  return { resize, draw, isReady: () => ready, perf };
+}
+return { NS, R, PROGRAMS, META, metaOf, rawFrame, heldTime, heldFrame, addLight, createScene, LIN, MAX_FPS, REDUCE };
+})();
+</script>
+<script>
+(function(){
+  const { NS, PROGRAMS, metaOf, rawFrame, heldTime, heldFrame, addLight, createScene, LIN, REDUCE } = Red;
+  const byId = Object.fromEntries(PROGRAMS.map((p, i) => [p.id, i]));
+  // Names and one-liners as the app ships them (src/lib/engine/redCollection.ts), by id.
+  const APP = {
+    'red-plasma-blade': ['Plasma Blade', 'An energy blade snaps on, hums, takes two hits and powers down.'],
+    'red-heartbeat': ['Heartbeat', 'A slow heartbeat thumps at chest height and ripples outward.'],
+    'red-fifteen-reds': ['Stacked Reds', 'A ramp of reds, one per segment, from deep wine at the bottom to scarlet at the top.'],
+    'red-magma-drift': ['Magma Drift', 'Molten blobs rise, kiss, cool to crimson and sink back.'],
+    'red-ember-hearth': ['Ember Hearth', 'Glowing coals, lazy flames and a lone spark drifting up.'],
+    'red-rubies': ['Rubies', 'Ruby sparks twinkle all over a slowly shifting garnet glow.'],
+    'red-red-sunrise': ['Red Sunrise', 'A 10-minute dawn from a faint ember to orange and warm white.'],
+    'red-siren': ['Siren', 'Red surges to the ceiling and drains away every two seconds.'],
+    'red-red-rhythm': ['Red Rhythm', 'Follows the music: the lamp\'s mic pumps a column of pure red.'],
+    'red-wine-dark-sea': ['Wine-Dark Sea', 'Crimson swells roll up the wall, slow enough to breathe with.'],
+    'red-blood-moon': ['Blood Moon', 'A copper moon climbs and darkens into a blood-red eclipse.'],
+    'red-night-red': ['Night Red', 'Whisper-dim pure red pools at the floor, with no blue light.'],
+  };
+  for (const p of PROGRAMS) if (APP[p.id]) { p.name = APP[p.id][0]; p.description = APP[p.id][1]; }
+
+  // ---- the lamp frame that Ember Hearth shows (for the painter) ----
+  const EMBER = ['#ff7a2a','#ff4a1c','#e02a12','#8a1208','#3a0804','#1a0402','#120202','#0e0101','#0c0101','#ff8c3c','#0c0101','#0a0101','#0a0101','#0a0101'];
+  document.querySelectorAll('[data-painter]').forEach(p=>{p.innerHTML=EMBER.map((c,i)=>'<div style="--c:'+c+'"'+(i===9?' class="on"':'')+'></div>').join('')});
+
+  // ---- Red collection cards on Home (first six) and the full gallery ----
+  const HOME_ORDER = ['red-fifteen-reds','red-plasma-blade','red-heartbeat','red-ember-hearth','red-magma-drift','red-rubies'];
+  document.querySelectorAll('[data-cards="red"]').forEach(row=>{
+    row.innerHTML=HOME_ORDER.map(id=>{const p=PROGRAMS[byId[id]];return '<div class="pcard'+(id==='red-fifteen-reds'?' active':'')+'"><canvas class="room" data-room="'+id+'" data-size="card" data-expo="thumb"></canvas>'+(id==='red-fifteen-reds'?'<span class="playing"><svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.9l11.3-7.2a1 1 0 0 0 0-1.7L8.5 3.9A1 1 0 0 0 7 4.8z"/></svg></span>':'')+'<div class="name"><span>'+p.name+'</span></div></div>'}).join('');
+  });
+  document.querySelectorAll('[data-gallery]').forEach(g=>{
+    g.innerHTML=PROGRAMS.map(p=>{const on=p.id==='red-fifteen-reds';return '<div class="gcard'+(on?' active':'')+'"><canvas class="room" data-room="'+p.id+'" data-size="gallery" data-expo="thumb"></canvas><div class="body"><div class="nm"><span>'+p.name+'</span></div><div class="ds">'+p.description+'</div><div class="play">'+(on?'<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>Playing':'<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.9l11.3-7.2a1 1 0 0 0 0-1.7L8.5 3.9A1 1 0 0 0 7 4.8z"/></svg>Play')+'</div></div></div>'}).join('');
+  });
+
+  // ---- icons (SF-Symbol-like strokes) ----
+  const S=(d,extra='')=>'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" '+extra+'>'+d+'</svg>';
+  const gearTeeth=()=>{let s='';for(let k=0;k<8;k++){const a=k*Math.PI/4;s+='<path d="M'+(12+6.6*Math.cos(a)).toFixed(2)+' '+(12+6.6*Math.sin(a)).toFixed(2)+'L'+(12+9.6*Math.cos(a)).toFixed(2)+' '+(12+9.6*Math.sin(a)).toFixed(2)+'"/>'}return s};
+  const ICONS={
+    house:S('<path d="M3.5 11.2 12 4l8.5 7.2"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5.5h4v5.5"/>'),
+    sliders:S('<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="15" cy="7" r="2.2" fill="#07070B"/><circle cx="9" cy="12" r="2.2" fill="#07070B"/><circle cx="16" cy="17" r="2.2" fill="#07070B"/>'),
+    sparkles:S('<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z" fill="currentColor" stroke="none"/><path d="M19 16.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" fill="currentColor" stroke="none"/>'),
+    books:S('<rect x="3.5" y="4.5" width="4.2" height="15" rx="1"/><rect x="9.4" y="4.5" width="4.2" height="15" rx="1"/><path d="M15 6.2l3.9-1 3.6 13.6-3.9 1z"/>'),
+    gear:S('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="6.6"/>'+gearTeeth(),'stroke-width="2.1"'),
+    chev:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 6l6 6-6 6"/></svg>',
+    back:'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>',
+    play:'<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.9l11.3-7.2a1 1 0 0 0 0-1.7L8.5 3.9A1 1 0 0 0 7 4.8z"/></svg>',
+    'play-sm':'<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.9l11.3-7.2a1 1 0 0 0 0-1.7L8.5 3.9A1 1 0 0 0 7 4.8z"/></svg>',
+    stop:'<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>',
+    plus:S('<path d="M12 5v14M5 12h14"/>'),
+    sparkle:'<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.3 6.2 6.2 2.3-6.2 2.3L12 19.5l-2.3-6.2L3.5 11l6.2-2.3z"/></svg>',
+    'sparkle-sm':'<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.3 6.2 6.2 2.3-6.2 2.3L12 19.5l-2.3-6.2L3.5 11l6.2-2.3z"/></svg>',
+    save:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4.5 19.5h15"/></svg>',
+    up:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5.5M5.5 12 12 5.5 18.5 12"/></svg>',
+    lamp:'<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="9" y="2.5" width="6" height="13" rx="3"/><rect x="11" y="15" width="2" height="4.5"/><rect x="6.5" y="19" width="11" height="2.5" rx="1.25"/></svg>',
+    segments:'<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="9" y="3" width="6" height="4" rx="1"/><rect x="9" y="8.5" width="6" height="4" rx="1"/><rect x="9" y="14" width="6" height="4" rx="1"/><rect x="7" y="19.5" width="10" height="2" rx="1"/></svg>',
+    pulse:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h3.5l2.5-6 3.5 12 3-9 1.8 3H21"/></svg>',
+    key:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="14" r="4.5"/><path d="M11.5 10.5 20 2.5M17 5.5l2.5 2.5M14.5 8l2.5 2.5"/></svg>',
+    brain:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><rect x="9" y="9" width="6" height="6" rx="1.5"/></svg>',
+    haptic:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="8" y="3" width="8" height="18" rx="2"/><path d="M4 9v6M20 9v6"/></svg>',
+    info:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.2"/></svg>',
+    export:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 13v6h14v-6"/></svg>',
+  };
+  document.querySelectorAll('[data-icon]').forEach(el=>{el.innerHTML=ICONS[el.dataset.icon]||''});
+  const STATUS='<svg width="19" height="12" viewBox="0 0 19 12" fill="currentColor"><rect x="0" y="7.5" width="3.3" height="4.5" rx="1"/><rect x="5" y="5" width="3.3" height="7" rx="1"/><rect x="10" y="2.5" width="3.3" height="9.5" rx="1"/><rect x="15" y="0" width="3.3" height="12" rx="1"/></svg>'
+    +'<svg width="17" height="12" viewBox="0 0 24 17" fill="currentColor"><path d="M12 16.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7.6 10.2a6.3 6.3 0 0 1 8.8 0l1.8-1.8a8.8 8.8 0 0 0-12.4 0zM3.5 6.1a12 12 0 0 1 17 0l1.8-1.8a14.6 14.6 0 0 0-20.6 0z"/></svg>'
+    +'<svg width="27" height="13" viewBox="0 0 27 13" fill="none"><rect x=".5" y=".5" width="23" height="12" rx="3.5" stroke="currentColor" opacity=".45"/><rect x="2" y="2" width="20" height="9" rx="2" fill="currentColor"/><path d="M25 4.5v4a2 2 0 0 0 0-4z" fill="currentColor" opacity=".45"/></svg>';
+  document.querySelectorAll('[data-status]').forEach(el=>el.innerHTML=STATUS);
+  const TABS=[['house','Home'],['sliders','Studio'],['sparkles','AI'],['books','Library'],['gear','Settings']];
+  document.querySelectorAll('[data-tabs]').forEach(nav=>{const on=+nav.dataset.tabs;nav.innerHTML=TABS.map(([ic,l],i)=>'<div class="tab'+(i===on?' on':'')+'">'+ICONS[ic]+'<span>'+l+'</span></div>').join('')});
+
+  // ---- fit: laptop shows all five phones; a phone shows one and scrolls sideways ----
+  const stage=document.getElementById('stage');
+  const PHONES=5;
+  function fit(){
+    const vw=document.documentElement.clientWidth;
+    const natural=PHONES*417+(PHONES-1)*28;
+    stage.style.zoom = vw>=900 ? Math.min(1,(vw-64)/natural) : Math.min(1,(vw-40)/417);
+  }
+  fit();addEventListener('resize',fit);
+
+  // ======================================================================================
+  // Live room renders. One offscreen scene per canvas size (the page does the same for its
+  // thumbnails): precompute the room once, then every lamp frame is a weighted sum.
+  // ======================================================================================
+  const SIZES={ hero:[361,432], preview:[361,238], card:[112,82], gallery:[174.5,128], chip:[72,92] };
+  const scenes={};
+  const targets=Array.from(document.querySelectorAll('canvas.room')).map(cv=>{
+    const [w,h]=SIZES[cv.dataset.size];
+    cv.style.width=w+'px'; cv.style.height=h+'px';
+    return { cv, ctx: cv.getContext('2d'), size: cv.dataset.size, i: byId[cv.dataset.room], expoMode: cv.dataset.expo, lastKey: '' };
+  });
+  // thumbnail exposure as on the page: the brightest channel of the thumb moment lands at 0.9
+  const exposure=PROGRAMS.map((p,i)=>{const f=rawFrame(i,metaOf(i).thumbT);let mx=0;for(const c of f.colors)mx=Math.max(mx,LIN[c.r],LIN[c.g],LIN[c.b]);mx*=f.brightness/100;return mx>0?Math.min(4,0.9/mx):1});
+  const lights=new Float32Array(NS*3);
+  const BREATHE_MS=4200; // slow breathe on every lamp: never faster than one swell per 4.2 s
+  let t0=performance.now();
+  function breathe(now){ return REDUCE ? 1 : 0.86 + 0.14 * Math.sin((now - t0) / BREATHE_MS * Math.PI * 2); }
+  function drawTarget(tg, now, force){
+    const sc=scenes[tg.size]; if(!sc) return;
+    const m=metaOf(tg.i);
+    const pt = REDUCE ? m.thumbT : m.thumbT + (now - t0) * m.scale;
+    const key = heldTime(tg.i, pt) + '|' + Math.round(breathe(now) * 40);
+    if(!force && key===tg.lastKey) return;
+    tg.lastKey=key;
+    lights.fill(0);
+    addLight(heldFrame(tg.i, pt), (tg.expoMode==='thumb' ? exposure[tg.i] : 1) * breathe(now), lights);
+    sc.scene.draw(lights);
+    if(tg.cv.width!==sc.canvas.width){tg.cv.width=sc.canvas.width;tg.cv.height=sc.canvas.height}
+    tg.ctx.drawImage(sc.canvas,0,0);
+  }
+  // precompute scene by scene (largest first) so the page paints between them
+  const order=['hero','preview','gallery','card','chip'];
+  let k=0;
+  function buildNext(){
+    if(k>=order.length){ window.__mockReady=true; return; }
+    const key=order[k++]; const [w,h]=SIZES[key];
+    const canvas=document.createElement('canvas');
+    const scene=createScene(canvas); scene.resize(w,h);
+    scenes[key]={canvas,scene};
+    const now=performance.now();
+    targets.filter(t=>t.size===key).forEach(t=>drawTarget(t,now,true));
+    setTimeout(buildNext,0);
+  }
+  setTimeout(buildNext,0);
+  let last=0;
+  function tick(now){
+    requestAnimationFrame(tick);
+    if(now-last<1000/12) return; last=now;
+    if(document.visibilityState==='hidden') return;
+    for(const t of targets) drawTarget(t,now,false);
+  }
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
