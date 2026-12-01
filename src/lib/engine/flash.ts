@@ -124,8 +124,6 @@ export interface FlashLimiter {
    * the frame as shown; false leaves no trace: the frame is to be dropped, not delayed.
    */
   admit(frame: Frame, tMs: number): boolean;
-  /** Records a frame the lamp shows anyway (a static frame): the next animated frame is judged after it. */
-  record(frame: Frame, tMs: number): void;
   /** Forgets the shown frames. */
   reset(): void;
 }
@@ -139,12 +137,12 @@ const CHANNELS: Channel[] = ['r', 'g', 'b'];
  *
  * Rule: a frame is admitted unless, on some channel, it would complete a swing (see countSwings)
  * when `rule.maxSwings` swings already completed within the trailing `rule.windowMs` of the frames
- * shown so far (admitted, or recorded static ones), counted as maxSwingsInWindow does. Rejected
- * frames are neither shown nor remembered, so the judged history is exactly what the lamp and the
- * preview showed. A frame that completes no swing (within `rule.threshold` of the current run, or
- * further along it) is always admitted, so a run of rejections can never hold the lamp on one frame
- * for good: once the oldest swing leaves the window the next big change goes through, and a program
- * flashing faster than the rule is shown at exactly the rule's rate.
+ * admitted so far, counted as maxSwingsInWindow does. The player asks only for frames it hands to
+ * the lamp right away, so the judged history is exactly what the lamp and the preview showed.
+ * Rejected frames leave no trace. A frame that completes no swing (within `rule.threshold` of the
+ * current run, or further along it) is always admitted, so a run of rejections can never hold the
+ * lamp on one frame for good: once the oldest swing leaves the window the next big change goes
+ * through, and a program flashing faster than the rule is shown at exactly the rule's rate.
  *
  * `tMs` is one clock for the limiter's whole life (the player uses its absolute clock): the history
  * survives program switches and stops, so restarting or alternating programs is judged like any
@@ -160,23 +158,18 @@ export function createFlashLimiter(rule: Readonly<FlashRule> = FLASH_RULE): Flas
     ends = { r: [], g: [], b: [] };
   };
   reset();
-  /** Judges `frame` at `tMs`; commits it to the history unless it is blocked and `force` is false. */
-  const judge = (frame: Frame, tMs: number, force: boolean): boolean => {
-    const levels = lampLevels(frame);
-    const inWindow = (end: number) => tMs - end < rule.windowMs;
-    const next = CHANNELS.map((ch) => stepRun(runs[ch], levels[ch], rule.threshold));
-    const blocked = CHANNELS.some((ch, i) => next[i].swing && ends[ch].filter(inWindow).length >= rule.maxSwings);
-    if (blocked && !force) return false;
-    CHANNELS.forEach((ch, i) => {
-      runs[ch] = next[i].run;
-      if (next[i].swing) ends[ch] = [...ends[ch].filter(inWindow), tMs];
-    });
-    return !blocked;
-  };
   return {
-    admit: (frame, tMs) => judge(frame, tMs, false),
-    record: (frame, tMs) => {
-      judge(frame, tMs, true);
+    admit(frame, tMs) {
+      const levels = lampLevels(frame);
+      const inWindow = (end: number) => tMs - end < rule.windowMs;
+      const next = CHANNELS.map((ch) => stepRun(runs[ch], levels[ch], rule.threshold));
+      const blocked = CHANNELS.some((ch, i) => next[i].swing && ends[ch].filter(inWindow).length >= rule.maxSwings);
+      if (blocked) return false;
+      CHANNELS.forEach((ch, i) => {
+        runs[ch] = next[i].run;
+        if (next[i].swing) ends[ch] = [...ends[ch].filter(inWindow), tMs];
+      });
+      return true;
     },
     reset,
   };

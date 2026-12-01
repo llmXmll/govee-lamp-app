@@ -136,14 +136,16 @@ export const BUILTIN_PROGRAMS: LightProgram[];           // ids prefixed "builti
 Player rules: `static` -> render once at t=0 and send; `native` -> `lamp.playScene` / `lamp.setMusic`;
 `animated` -> tick at `min(program.fps ?? 10, settings.maxFps, transport.capabilities.maxFps)`, drop
 a frame if the previous send has not finished (no queue build-up), keep the screen awake while playing
-(expo-keep-awake), stop when the app goes to background. Flash safety (Task 18): animated frames pass the
+(expo-keep-awake), stop when the app goes to background. Flash safety (Task 18): every frame passes the
 frame limiter (`createFlashLimiter` in `engine/flash.ts`, FLASH_RULE on the whole-lamp level per channel)
-before they are sent or shown to `onFrame` listeners; a rejected frame is dropped, never delayed. An
-animated frame that arrives while a send is in flight is dropped before it is judged, so what is judged,
-sent and shown is one stream. The limiter runs on the player's clock for its whole life and is never reset
-on play or stop: restarting or alternating programs (even every 250 ms, from a sequence) is judged like any
-other change, including the jump from the last frame shown to a new program's first one; old swings leave
-the 1 s window by time alone. Static frames and setParam re-renders are always shown but recorded. `play()`
+at the moment it is handed to `sendFrame`, and `onFrame` listeners see exactly the frames handed to
+`sendFrame`, in that order (judged == sent == shown). An animated frame that arrives while a send is in
+flight, or that the limiter rejects, is dropped, never delayed. A static frame (static program, static
+setParam) is never dropped: it waits (latest only) while a send is in flight or the limiter rejects it and
+goes out as soon as it may, at most 1 s later; stop() and a program switch drop it. The limiter runs on the
+player's clock (monotonic: `performance.now()` where available) for its whole life and is never reset on
+play or stop: restarting or alternating programs (even every 250 ms, from a sequence) is judged like any
+other change, against what the lamp last got; old swings leave the 1 s window by time alone. `play()`
 calls `lamp.cancelSequence()` synchronously before its first lamp call (a program started by the user ends
 an AI sequence and counts as a takeover; from inside a sequence's own runProgram step the service ignores
 it).

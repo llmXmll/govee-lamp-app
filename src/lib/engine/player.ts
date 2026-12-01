@@ -5,12 +5,15 @@
  * - animated: tick at min(program.fps ?? 10, settings.maxFps, transport.capabilities.maxFps),
  *   drop a frame if the previous send has not finished, keep the screen awake while playing,
  *   stop when the app goes to the background.
- * - flash safety: animated frames pass the flash limiter (flash.ts, FLASH_RULE) before they are sent
- *   or shown; a rejected frame is dropped, never delayed, so the animation stays on time. An animated
- *   frame that arrives while a send is in flight is dropped before it is judged, so what is judged,
- *   sent and shown is one and the same stream. The limiter runs on the player's clock for its whole
- *   life (never reset): restarting or alternating programs is judged like any other change. Static
- *   frames and setParam re-renders are the user's own pace: always shown, but recorded.
+ * - flash safety: every frame passes the flash limiter (flash.ts, FLASH_RULE) at the moment it is
+ *   handed to the lamp, and the onFrame listeners see exactly the frames handed to the lamp, in that
+ *   order (judged == sent == shown). An animated frame that arrives while a send is in flight, or
+ *   that the limiter rejects, is dropped, never delayed, so the animation stays on time. A static
+ *   frame (a static program's frame, a static setParam re-render) is never dropped: while a send is
+ *   in flight or the limiter rejects it, it waits (the latest one only) and goes out as soon as it
+ *   may, at most windowMs later; stop() and a program switch drop it. The limiter runs on the
+ *   player's clock (monotonic in the app) for its whole life, never reset: restarting or alternating
+ *   programs is judged like any other change, against what the lamp last got.
  * - play() cancels a running sequence (lamp.cancelSequence) before its first lamp call; from inside
  *   a sequence's own runProgram step the lamp service ignores that.
  * onFrame listeners (the UI preview) get every shown frame, even with no lamp connected.
@@ -89,6 +92,17 @@ const DEFAULT_FPS = 10;
 /** expo-keep-awake tag held while an animation plays. */
 const KEEP_AWAKE_TAG = 'lamp-player';
 
+/** How often a static frame the flash limiter rejected is tried again (it waits at most FLASH_RULE.windowMs). */
+const STATIC_RETRY_MS = 50;
+
+/**
+ * The player's clock: monotonic where the platform has one, so a wall-clock leap can neither age the
+ * flash limiter's window nor jump an animation. Only differences matter, never the offset.
+ */
+export function monotonicNow(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+}
+
 /**
  * State `playing` is true only while an animation ticks; a static or native program stays the
  * active program (programId set) until stop() or another play().
@@ -108,7 +122,9 @@ export function createPlayer(deps: PlayerDeps): Player {
   // waits instead (only the latest one), so the lamp ends on the last value without a backlog.
   let sending = false;
   let waiting: Frame | null = null;
-  /** Judges animated frames on deps.now(); its history outlives plays and stops. */
+  /** Ticks while a static frame waits for the flash limiter. */
+  let retry: unknown = null;
+  /** Judges every frame handed to the lamp, on deps.now(); its history outlives plays and stops. */
   const limiter = createFlashLimiter();
 
   function setState(next: PlayerState) {
@@ -122,37 +138,45 @@ export function createPlayer(deps: PlayerDeps): Player {
     deps.keepAwake(on);
   }
 
-  function send(frame: Frame, mustArrive: boolean) {
-    if (sending) {
-      if (mustArrive) waiting = frame;
-      return;
-    }
+  /**
+   * Hands a frame to the lamp now and shows it to the onFrame listeners, if the flash limiter admits
+   * it (the only place a frame is judged, sent or shown). Never called while a send is in flight.
+   */
+  function dispatch(frame: Frame): boolean {
+    if (!limiter.admit(frame, deps.now())) return false;
     sending = true;
     const settled = () => {
       sending = false;
-      const next = waiting;
-      waiting = null;
-      if (next) send(next, true);
+      sendWaiting();
     };
     deps.lamp.sendFrame(frame).then(settled, settled);
-  }
-
-  /** Sends the frame and shows it to the onFrame listeners. */
-  function show(frame: Frame, mustArrive: boolean) {
-    send(frame, mustArrive);
     for (const fn of [...frameListeners]) fn(frame);
+    return true;
   }
 
-  /** A static frame: always shown (the user's own pace), and remembered by the flash limiter. */
-  function showStatic(frame: Frame) {
-    limiter.record(frame, deps.now());
-    show(frame, true);
-  }
-
-  /** An animated frame: dropped while a send is in flight, else shown only if the flash limiter admits it. */
+  /** An animated frame: dropped while a send is in flight or when the limiter rejects it. */
   function showAnimated(frame: Frame) {
-    if (sending) return;
-    if (limiter.admit(frame, deps.now())) show(frame, false);
+    if (!sending) dispatch(frame);
+  }
+
+  /** A static frame: the latest one waits until the lamp is free and the limiter admits it. */
+  function showStatic(frame: Frame) {
+    waiting = frame;
+    sendWaiting();
+  }
+
+  /** Sends the waiting static frame if it may go now; else keeps a small timer ticking until it may. */
+  function sendWaiting() {
+    if (waiting && !sending && dispatch(waiting)) waiting = null;
+    if (waiting && retry === null) retry = deps.setInterval(sendWaiting, STATIC_RETRY_MS);
+    if (!waiting) dropWaiting();
+  }
+
+  /** Forgets the waiting static frame and its timer. */
+  function dropWaiting() {
+    waiting = null;
+    if (retry !== null) deps.clearInterval(retry);
+    retry = null;
   }
 
   /** Renders with the lamp's current brightness unless the program sets its own. */
@@ -219,7 +243,7 @@ export function createPlayer(deps: PlayerDeps): Player {
     interval = null;
     stopWatchingBackground?.();
     stopWatchingBackground = null;
-    waiting = null;
+    dropWaiting();
     run++;
     setAwake(next.playing);
     setState(next);
@@ -353,7 +377,7 @@ export const player: Player = createPlayer({
   getMaxFps: () => useAppStore.getState().settings.maxFps,
   render: renderFrame,
   defaults: defaultParamValues,
-  now: () => Date.now(),
+  now: monotonicNow,
   setInterval: (fn, ms) => setInterval(fn, ms),
   clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
   keepAwake: (on) => {
