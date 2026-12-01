@@ -8,16 +8,19 @@
  * CONTRACT STUB: state reads work (INITIAL_DATA); the actions and persistence are implemented
  * test-first by the plan task that owns this file. Exported names and types are final.
  */
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import type { ZodType } from 'zod';
 
-import type { LightProgram } from '../engine/program';
-import type { Favorite } from '../lamp/actions';
-import { notImplemented } from '../notImplemented';
-import type { Panel } from '../panels/panel';
+import { LightProgramSchema, type LightProgram } from '../engine/program';
+import { FavoriteSchema, type Favorite } from '../lamp/actions';
+import { PanelSchema, type Panel } from '../panels/panel';
 import {
   DEFAULT_CONNECTION,
   DEFAULT_SETTINGS,
   type AppData,
+  type ChatActionResult,
   type ChatMessage,
   type Idea,
   type LampConnection,
@@ -70,43 +73,276 @@ export const INITIAL_DATA: AppData = {
   onboardingDone: false,
 };
 
-const todo =
-  (name: string) =>
-  (..._args: unknown[]): never =>
-    notImplemented(`store.${name}`);
 
-export const useAppStore = create<AppStore>()(() => ({
-  ...INITIAL_DATA,
-  addProgram: todo('addProgram'),
-  updateProgram: todo('updateProgram'),
-  deleteProgram: todo('deleteProgram'),
-  addPanel: todo('addPanel'),
-  updatePanel: todo('updatePanel'),
-  deletePanel: todo('deletePanel'),
-  addFavorite: todo('addFavorite'),
-  updateFavorite: todo('updateFavorite'),
-  deleteFavorite: todo('deleteFavorite'),
-  addIdea: todo('addIdea'),
-  updateIdea: todo('updateIdea'),
-  deleteIdea: todo('deleteIdea'),
-  appendChat: todo('appendChat'),
-  updateChat: todo('updateChat'),
-  clearChat: todo('clearChat'),
-  setConnection: todo('setConnection'),
-  setSettings: todo('setSettings'),
-  addRecentColor: todo('addRecentColor'),
-  setOnboardingDone: todo('setOnboardingDone'),
-  exportData: todo('exportData'),
-  importData: todo('importData'),
-}));
+type Item = { id: string };
 
-/** True once persisted data has been loaded (the root layout waits for it). Stub: always true. */
+const upsert = <T extends Item>(list: T[], item: T): T[] =>
+  list.some((x) => x.id === item.id)
+    ? list.map((x) => (x.id === item.id ? item : x))
+    : [...list, item];
+
+/** Patches the item with `id`; the id itself can never change. */
+const patchItem = <T extends Item>(list: T[], id: string, patch: Partial<T>, stamp = false): T[] =>
+  list.map((x) =>
+    x.id === id ? { ...x, ...patch, id, ...(stamp ? { updatedAt: Date.now() } : {}) } : x,
+  );
+
+const without = <T extends Item>(list: T[], id: string): T[] => list.filter((x) => x.id !== id);
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Keeps the items that pass `schema`, as the parsed value (unknown keys stripped). */
+function validItems<T>(v: unknown[], schema: ZodType<T>): T[] {
+  return v.flatMap((x) => {
+    const r = schema.safeParse(x);
+    return r.success ? [r.data] : [];
+  });
+}
+
+const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+const num = (v: unknown): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+const bool = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : undefined);
+const strOrNull = (v: unknown): string | null | undefined => (v === null ? null : str(v));
+const numOrNull = (v: unknown): number | null | undefined => (v === null ? null : num(v));
+const oneOf = <T extends string>(v: unknown, allowed: readonly T[]): T | undefined =>
+  allowed.find((a) => a === v);
+
+/** Drops keys whose value is undefined. */
+const defined = <T extends object>(o: T): T =>
+  Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
+
+/** The validated value, or `base` when it was invalid (null is a valid value). */
+const orBase = <T>(v: T | undefined, base: T): T => (v === undefined ? base : v);
+
+const TRANSPORTS = ['auto', 'lan', 'cloud', 'ble', 'demo'] as const;
+const EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const;
+
+/** Known settings fields only; invalid values fall back to `base`. */
+function cleanSettings(v: Record<string, unknown>, base: Settings): Settings {
+  const fps = num(v.maxFps);
+  return {
+    aiModel: str(v.aiModel)?.trim() ? (v.aiModel as string) : base.aiModel,
+    aiEffort: oneOf(v.aiEffort, EFFORTS) ?? base.aiEffort,
+    transportPreference: oneOf(v.transportPreference, TRANSPORTS) ?? base.transportPreference,
+    maxFps: fps === undefined ? base.maxFps : Math.min(30, Math.max(1, fps)),
+    haptics: bool(v.haptics) ?? base.haptics,
+    githubRepo: orBase(strOrNull(v.githubRepo), base.githubRepo),
+    developerMode: bool(v.developerMode) ?? base.developerMode,
+  };
+}
+
+function cleanConnection(v: Record<string, unknown>, base: LampConnection): LampConnection {
+  return {
+    ip: orBase(strOrNull(v.ip), base.ip),
+    device: orBase(strOrNull(v.device), base.device),
+    sku: orBase(strOrNull(v.sku), base.sku),
+    lastSeenAt: orBase(numOrNull(v.lastSeenAt), base.lastSeenAt),
+  };
+}
+
+function cleanAction(x: unknown): ChatActionResult | undefined {
+  if (!isObject(x) || !str(x.type) || str(x.label) === undefined || bool(x.ok) === undefined) {
+    return undefined;
+  }
+  return defined({
+    type: x.type as ChatActionResult['type'],
+    label: x.label as string,
+    ok: x.ok as boolean,
+    error: str(x.error),
+    refId: str(x.refId),
+    autoOpen: bool(x.autoOpen),
+  });
+}
+
+function cleanChat(x: unknown): ChatMessage | undefined {
+  if (!isObject(x)) return undefined;
+  const role = oneOf(x.role, ['user', 'assistant'] as const);
+  const id = str(x.id);
+  const text = str(x.text);
+  const createdAt = num(x.createdAt);
+  if (!role || id === undefined || text === undefined || createdAt === undefined) return undefined;
+  return defined({
+    id,
+    role,
+    text,
+    createdAt,
+    actions: Array.isArray(x.actions)
+      ? x.actions.flatMap((a) => cleanAction(a) ?? [])
+      : undefined,
+    suggestions: Array.isArray(x.suggestions)
+      ? x.suggestions.filter((s): s is string => typeof s === 'string')
+      : undefined,
+    error: str(x.error),
+  });
+}
+
+function cleanIdea(x: unknown): Idea | undefined {
+  if (!isObject(x)) return undefined;
+  const status = oneOf(x.status, ['new', 'shared', 'done'] as const);
+  const source = oneOf(x.source, ['ai', 'user'] as const);
+  const id = str(x.id);
+  const title = str(x.title);
+  const details = str(x.details);
+  const createdAt = num(x.createdAt);
+  if (
+    !status || !source || id === undefined || title === undefined ||
+    details === undefined || createdAt === undefined
+  ) {
+    return undefined;
+  }
+  return defined({ id, title, details, createdAt, status, source, githubIssueUrl: str(x.githubIssueUrl) });
+}
+
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/**
+ * Turns untrusted data (from disk or an import file) into valid AppData fields. A key is included
+ * only when its value has the right outer type; bad items are dropped; a non-empty list with no
+ * valid items is left out so it can never wipe existing data. `base` supplies fallbacks for
+ * invalid settings/connection fields.
+ */
+function sanitize(
+  raw: unknown,
+  base: Pick<AppData, 'settings' | 'connection'> = {
+    settings: DEFAULT_SETTINGS,
+    connection: DEFAULT_CONNECTION,
+  },
+): Partial<AppData> {
+  if (!isObject(raw)) return {};
+  const out: Partial<AppData> = {};
+  const list = <T>(key: keyof AppData, clean: (items: unknown[]) => T[]): T[] | undefined => {
+    const v = raw[key];
+    if (!Array.isArray(v)) return undefined;
+    const items = clean(v);
+    return v.length > 0 && items.length === 0 ? undefined : items;
+  };
+  if (isObject(raw.connection)) out.connection = cleanConnection(raw.connection, base.connection);
+  if (isObject(raw.settings)) out.settings = cleanSettings(raw.settings, base.settings);
+  const favorites = list('favorites', (v) => validItems(v, FavoriteSchema));
+  if (favorites) out.favorites = favorites;
+  const programs = list('programs', (v) => validItems(v, LightProgramSchema));
+  if (programs) out.programs = programs;
+  const panels = list('panels', (v) => validItems(v, PanelSchema));
+  if (panels) out.panels = panels;
+  const ideas = list('ideas', (v) => v.flatMap((x) => cleanIdea(x) ?? []));
+  if (ideas) out.ideas = ideas;
+  const chat = list('chat', (v) => v.flatMap((x) => cleanChat(x) ?? []));
+  if (chat) out.chat = chat.slice(-MAX_CHAT_MESSAGES);
+  const colors = list('recentColors', (v) => [
+    ...new Set(
+      v.filter((x): x is string => typeof x === 'string' && HEX.test(x)).map((x) => x.toLowerCase()),
+    ),
+  ]);
+  if (colors) out.recentColors = colors.slice(0, MAX_RECENT_COLORS);
+  if (typeof raw.onboardingDone === 'boolean') out.onboardingDone = raw.onboardingDone;
+  return out;
+}
+
+const pickData = (s: AppData): AppData => ({
+  connection: s.connection,
+  settings: s.settings,
+  favorites: s.favorites,
+  programs: s.programs,
+  panels: s.panels,
+  ideas: s.ideas,
+  chat: s.chat,
+  recentColors: s.recentColors,
+  onboardingDone: s.onboardingDone,
+});
+
+/** Fields an import may replace (never the lamp connection, chat or onboarding state). */
+const IMPORT_KEYS = ['settings', 'favorites', 'programs', 'panels', 'ideas', 'recentColors'] as const;
+
+export const useAppStore = create<AppStore>()(
+  persist(
+    (set, get) => ({
+      ...INITIAL_DATA,
+      addProgram: (p) => set((s) => ({ programs: upsert(s.programs, p) })),
+      updateProgram: (id, patch) =>
+        set((s) => ({ programs: patchItem(s.programs, id, patch, true) })),
+      deleteProgram: (id) => set((s) => ({ programs: without(s.programs, id) })),
+      addPanel: (p) => set((s) => ({ panels: upsert(s.panels, p) })),
+      updatePanel: (id, patch) => set((s) => ({ panels: patchItem(s.panels, id, patch, true) })),
+      deletePanel: (id) => set((s) => ({ panels: without(s.panels, id) })),
+      addFavorite: (f) => set((s) => ({ favorites: upsert(s.favorites, f) })),
+      updateFavorite: (id, patch) => set((s) => ({ favorites: patchItem(s.favorites, id, patch) })),
+      deleteFavorite: (id) => set((s) => ({ favorites: without(s.favorites, id) })),
+      addIdea: (i) => set((s) => ({ ideas: upsert(s.ideas, i) })),
+      updateIdea: (id, patch) => set((s) => ({ ideas: patchItem(s.ideas, id, patch) })),
+      deleteIdea: (id) => set((s) => ({ ideas: without(s.ideas, id) })),
+      appendChat: (m) => set((s) => ({ chat: [...s.chat, m].slice(-MAX_CHAT_MESSAGES) })),
+      updateChat: (id, patch) => set((s) => ({ chat: patchItem(s.chat, id, patch) })),
+      clearChat: () => set({ chat: [] }),
+      setConnection: (patch) => set((s) => ({ connection: { ...s.connection, ...patch } })),
+      setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
+      addRecentColor: (hex) =>
+        set((s) => {
+          const c = hex.toLowerCase();
+          return {
+            recentColors: [c, ...s.recentColors.filter((x) => x !== c)].slice(0, MAX_RECENT_COLORS),
+          };
+        }),
+      setOnboardingDone: (v) => set({ onboardingDone: v }),
+      exportData: () => JSON.stringify({ app: 'lamp-studio', version: 1, data: pickData(get()) }),
+      importData: (json) => {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(json);
+        } catch {
+          return { ok: false, error: 'That is not valid JSON.' };
+        }
+        const source = isObject(parsed) && isObject(parsed.data) ? parsed.data : parsed;
+        const clean = sanitize(source, get());
+        const patch: Partial<AppData> = {};
+        for (const k of IMPORT_KEYS) {
+          if (k in clean) Object.assign(patch, { [k]: clean[k] });
+        }
+        if (Object.keys(patch).length === 0) {
+          return { ok: false, error: 'No Lamp Studio data found in that file.' };
+        }
+        set(patch);
+        return { ok: true };
+      },
+    }),
+    {
+      name: 'lamp-studio',
+      version: 1,
+      storage: createJSONStorage(() => AsyncStorage),
+      partialize: (s) => pickData(s) as AppStore,
+      // Other persist versions are read the same way: `merge` sanitizes whatever shape it finds.
+      migrate: (persisted) => persisted as AppStore,
+      merge: (persisted, current) => ({ ...current, ...sanitize(persisted) }),
+      onRehydrateStorage: () => () => markHydrated(),
+    },
+  ),
+);
+
+// zustand's hasHydrated() stays false when loading fails, so keep our own ready flag: a failed
+// load marks the store ready with defaults instead of blocking the app forever.
+let ready = false;
+const hydratedListeners = new Set<() => void>();
+
+function markHydrated(): void {
+  ready = true;
+  [...hydratedListeners].forEach((fn) => fn());
+}
+
+useAppStore.persist.onHydrate(() => {
+  ready = false;
+});
+
+/** True once persisted data has been loaded, or loading failed and defaults are in use. */
 export function isStoreHydrated(): boolean {
-  return true;
+  return ready;
 }
 
 /** Calls fn once hydration finishes (immediately if it already has). Returns unsubscribe. */
 export function onStoreHydrated(fn: () => void): () => void {
-  fn();
-  return () => {};
+  if (ready) fn();
+  hydratedListeners.add(fn);
+  return () => {
+    hydratedListeners.delete(fn);
+  };
 }
