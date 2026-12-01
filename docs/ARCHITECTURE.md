@@ -127,11 +127,12 @@ look; the same scene or music at another brightness is judged by that brightness
 start then runs through `playNative` without being judged twice; a native program started from the UI is
 judged and delayed by `playNative` itself. Once admitted, both parts of the start are handed to their lanes
 at once (no await between admission and the sends), and the player's `stop()`/`play()` call `cancelNative()`,
-so a start still waiting is moot: nothing of a stale start is sent or recorded. In the limiter, the first
-level after an opaque look (`admitOpaque(level, t)`, level = brightness/100) is a full swing, and the run
-restarts from the opaque level: bounds min(level, v)..max(level, v), the direction of level -> v when that is
-a threshold-sized move, so a swing is never counted before it physically completes and the limiter's history
-is never short of a swing the lamp showed (no run carries bounds it did not sample). Manual controls from the UI (top-level, not sequences) are
+so a start still waiting is moot: nothing of a stale start is sent or recorded. In the limiter, an opaque look
+(`admitOpaque(level, t)`, level = brightness/100 on every channel) is a sample of the lamp's physical run like
+any other level (a swing it completes counts, a swing that spans it is counted when it completes, never
+before) plus one full entry swing for the look itself; the run is never replaced, so the limiter's history is
+never short of a swing the lamp physically showed in any 1 s window (property-tested over 20 000 random
+sequences). Manual controls from the UI (top-level, not sequences) are
 human-paced: never delayed, but recorded in the limiter (as a forced record), so its history is what the
 lamp really showed and the next program or step is judged against it; they already cancel sequences.
 

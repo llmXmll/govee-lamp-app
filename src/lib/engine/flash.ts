@@ -130,11 +130,6 @@ function swingEnds(values: number[], threshold: number): number[] {
 interface Run {
   /** A finite value seen. */
   started: boolean;
-  /**
-   * After an opaque look (a scene, music) at the level in low/high/extreme: the next value completes
-   * the swing in and out of it, and the run restarts from the opaque level and that value.
-   */
-  unknown?: boolean;
   /** +1 rising, -1 falling, 0 not known yet (no threshold-sized change from the first value). */
   direction: number;
   low: number;
@@ -144,27 +139,18 @@ interface Run {
 }
 
 const NO_RUN: Run = { started: false, direction: 0, low: 0, high: 0, extreme: 0 };
-/** The run after an opaque look at `level`: whatever comes next is a change (completes a swing); the run restarts from `level`. */
-const opaqueRun = (level: number): Run => ({ started: true, unknown: true, direction: 0, low: level, high: level, extreme: level });
 
 /**
  * Feeds one value to the swing detector: the run after it, and whether it completed a swing (the
  * run first reached `threshold` away from its start). A value that is not finite leaves the run as is.
- * The first value v after an opaque look at level L counts the swing in and out of it, and the run
- * restarts from L: bounds min(L, v)..max(L, v), direction that of L -> v when it is a threshold-sized
- * move (else not known yet), extreme v. So a swing is never counted before it physically completes
- * (a small move out of the opaque level still has to reach the threshold), and no run ever carries
- * bounds it did not sample.
+ * The run is the lamp's physical level over time and is never replaced: an opaque look (a scene, a
+ * music mode) is a sample of it too, at its brightness level (see admitOpaque), so a swing that spans
+ * the look is counted when it completes, and never before.
  */
 function stepRun(run: Run, v: number, threshold: number): { run: Run; swing: boolean } {
   const size = threshold - EPSILON;
   if (!Number.isFinite(v)) return { run, swing: false };
   if (!run.started) return { run: { started: true, direction: 0, low: v, high: v, extreme: v }, swing: false };
-  if (run.unknown) {
-    const level = run.extreme;
-    const direction = v - level >= size ? 1 : level - v >= size ? -1 : 0;
-    return { run: { started: true, direction, low: Math.min(level, v), high: Math.max(level, v), extreme: v }, swing: true };
-  }
   if (run.direction === 0) {
     const low = Math.min(run.low, v);
     const high = Math.max(run.high, v);
@@ -192,9 +178,9 @@ export interface FlashLimiter {
   wouldSwing(levels: Levels): boolean;
   /**
    * Whether the lamp may switch to an opaque look (a scene, a music mode) at `tMs`: a lamp whose
-   * real look is unknown, at `level` (brightness / 100) on every channel. True records one full swing
-   * on every channel and makes the next output a swing too (anything is a change from an unknown
-   * look; the run then continues from `level`); false leaves no trace. `force` as for admitLevels.
+   * real look is unknown, at `level` (brightness / 100) on every channel. True records it as a sample
+   * of the physical run (a swing it completes counts) plus one full entry swing on every channel for
+   * the look itself; false leaves no trace. `force` as for admitLevels.
    */
   admitOpaque(level: number, tMs: number, force?: boolean): boolean;
   /** Forgets the shown frames. */
@@ -252,8 +238,9 @@ export function createFlashLimiter(rule: Readonly<FlashRule> = FLASH_RULE): Flas
       const blocked = CHANNELS.some((ch) => recent(ch, tMs).length >= rule.maxSwings);
       if (blocked && !force) return false;
       for (const ch of CHANNELS) {
-        ends[ch] = [...recent(ch, tMs), tMs];
-        runs[ch] = opaqueRun(level);
+        const next = stepRun(runs[ch], level, rule.threshold); // the physical run goes on through the look
+        runs[ch] = next.run;
+        ends[ch] = [...recent(ch, tMs), tMs, ...(next.swing ? [tMs] : [])]; // the entry swing, plus the one the level completes
       }
       return !blocked;
     },

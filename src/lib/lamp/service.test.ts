@@ -1620,8 +1620,8 @@ describe('flash safety of sequence output steps (one shared limiter per lamp)', 
     const running = svc.run({
       kind: 'sequence',
       steps: [
-        { kind: 'scene', code: 22 }, // the 6th swing
-        { kind: 'color', color: '#ff0000' }, // a 7th: waits
+        { kind: 'scene', code: 22 }, // the 6th swing (the entry; dark -> the scene at 80 % is a 7th on every channel)
+        { kind: 'color', color: '#000000' }, // the scene at 0.8 -> dark: another swing: waits
       ],
     });
     await jest.advanceTimersByTimeAsync(SEQUENCE_MIN_STEP_MS + 100);
@@ -1630,7 +1630,7 @@ describe('flash safety of sequence output steps (one shared limiter per lamp)', 
     await running;
     expect(cmds(log)).toEqual([
       ['scene', { code: 22 }],
-      ['color', red],
+      ['color', black],
     ]);
   });
 
@@ -1878,7 +1878,7 @@ describe('native programs judged, manual taps recorded, waiting steps first (fix
     // the next output is judged after the opaque look: a color is a swing and the window holds it
     expect(svc.flashLimiter.wouldSwing({ r: 0.8, g: 0, b: 0 })).toBe(true);
     // a newer look while a native start waits makes it moot
-    fillBudget(svc, 4); // the first frame after an opaque look is a swing too: with the opaque one, the window is full again
+    fillBudget(svc, 3); // the scene at 1 % left red dark (two swings on red: the entry and the drop): four more fill the window
     log.length = 0;
     const waiting = svc.playNative({ native: { kind: 'music', music: { mode: 2, sensitivity: 50 } }, brightness: 50 });
     await jest.advanceTimersByTimeAsync(100);

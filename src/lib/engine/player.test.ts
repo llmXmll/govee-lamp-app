@@ -1383,6 +1383,38 @@ describe('flash limiter', () => {
       expect(worst(looks)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
     });
 
+    test.each([7, 14, 15])('a dark lamp, a scene at brightness 20 (opaque at 0.2), then frames 0.2, and a second later 0.44/0 every 100 ms, at %i segments: the swing that spans the scene is counted; transport and state stay within FLASH_RULE', async (segments) => {
+      const h = await e2e(segments, []);
+      const looks: { t: number; v: Levels }[] = [];
+      h.svc.subscribe(() => looks.push({ t: monotonicNow(), v: lookLevels(h.svc.getLook(), segments) }));
+      await h.svc.setColor(BLACK);
+      await h.svc.setBrightness(20);
+      await h.runFor(1500);
+      void h.svc.run({ kind: 'sequence', steps: [{ kind: 'scene', code: 22 }] }); // opaque at level 0.2
+      await h.runFor(100);
+      const gray = (v: number): Frame => {
+        const c = Math.round(v * 255);
+        return { colors: Array.from({ length: segments }, () => ({ r: c, g: c, b: c })), brightness: 100, kelvin: null };
+      };
+      const results: boolean[] = [];
+      const send = (v: number) => {
+        const f = h.svc.admitFrame(gray(v));
+        results.push(f !== null);
+        if (f) void h.svc.sendFrame(f);
+      };
+      send(0.2);
+      await h.runFor(1050);
+      send(0.44); // 0 -> 0.44 across the scene: the first swing
+      for (let i = 0; i < 6; i++) {
+        await h.runFor(100);
+        send(i % 2 ? 0.44 : 0);
+      }
+      await h.runFor(1500);
+      expect(results.filter(Boolean).length).toBeLessThan(results.length);
+      expect(worst(h.transport)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+      expect(worst(looks)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+    });
+
     describe('a stale native start never lands on the lamp', () => {
       const dim: LightProgram = { id: 'p-dim', name: 'Dim scene', kind: 'native', layers: [], native: { kind: 'scene', code: 22 }, brightness: 1 };
       const black: Frame = { colors: Array.from({ length: 15 }, () => BLACK), brightness: 100, kelvin: null };
