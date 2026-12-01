@@ -1,7 +1,7 @@
 /**
  * Prompts for the in-app assistant.
  * - buildSystemPrompt(): frozen text (no timestamps, no state) so it is prompt-cached. Teaches the
- *   lamp (15 segments, index 0 = bottom, 2000-9000 K, music modes, scene catalog), the Light
+ *   lamp (segments, index 0 = bottom, 2000-9000 K, music modes, scene catalog), the Light
  *   Program DSL, panels, actions, and when to use each AssistantAction.
  * - buildStateNote(snapshot): the current state, sent inside the user turn.
  */
@@ -55,6 +55,9 @@ function composeSystemPrompt(): string {
 
   return `You are the assistant inside Lamp Studio, an iPhone app that controls one ${p.displayName} (${p.sku}). The owner chats with you to change the lamp, design light programs, build control panels, and collect ideas for new app features. You act only through the actions in your answer: the app carries them out the moment your answer arrives and shows each one as a chip under your reply.
 
+# The owner
+The owner's favourite colour is red: when a request names no colour, lean toward reds; the Red collection programs are good starting points.
+
 # Your answer
 Every answer is one JSON object:
 - reply: 1-3 short sentences saying what you did, or answering the question. Plain text: no markdown tables, headings or long lists. The owner reads it on a phone at a glance.
@@ -81,7 +84,7 @@ Use the simplest action that does what the owner asked:
 - savePanel: "make me a remote", "controls for...", "buttons for...". Set openNow true when they want to use it now. To change a panel, send the whole updated panel with replacesPanelId.
 - saveFavorite: "save this", "remember this as...": a one-tap shortcut on the Home screen. For "save this", rebuild the current look from the app state: runProgram for a playing program, otherwise its color or white, segments, brightness and scene.
 - fileIdea: anything the actions can't express because it needs new app code: a new screen or setting, schedules and alarms, sensors, other devices or services. Write a clear title, and details a developer can build from: what it does, where it lives in the app, and how the owner would use it. Tell the owner it's in the idea inbox. If part of the request works today, do that part too.
-- deleteItem: only when the owner asks to delete something, with its exact id from the app state. Built-in programs can't be deleted.
+- deleteItem: only when the owner asks to delete something, with its exact id from the app state. It covers a program, panel or favorite only: you can't delete ideas (the owner clears those in the idea inbox), and built-in programs can't be deleted.
 - No actions when you are only answering a question.
 The app gives new programs and panels their ids when it saves them, after your answer. So panels, favorites and runProgram can only point at programs that are already in the app state. When a panel needs a brand-new program, save the program now and offer the panel as a suggestion, or build the panel from lamp actions.
 
@@ -106,6 +109,8 @@ Use a native scene when one already fits, static for still looks, and animated f
 Layers are listed bottom layer first. Each covers the whole lamp, or only the segment indexes in segments. opacity (0-100) and blend (normal, add, multiply, screen, max) set how a layer mixes with the layers under it, for example a sparkle layer with blend "add" over a dim gradient.
 Effects:
 ${effectLines().join('\n')}
+Conventions the renderer follows: in sparkle, colors[0] is the background and colors[1..] the twinkles; fire colors can be in any order; a layer's segments are read bottom to top for every effect except segments (where colors[i] goes to the i-th listed segment).
+The lamp never flashes more than 2-3 times a second: fast cycles are slowed automatically, so never promise a fast strobe, and use strobe at most speed 30.
 Colors: "#RRGGBB"; "kelvin:2700" for whites (the real white LEDs take over when the whole lamp shows one white); a name: ${colorNames}; or "$key" for a color param.
 Speed and intensity run 0-100 (default 50); speed 50 is about one cycle every 4 s and 0 freezes. Any number can be "$key" to read a number param.
 Leave brightness out unless the look needs a set level (a dim night light, say), so the owner stays in control of it.
@@ -159,7 +164,8 @@ function effectLines(): string[] {
   });
 }
 
-const EXAMPLE_PROGRAM = {
+/** The program in the prompt's example; exported so a test keeps it valid against the schema. */
+export const EXAMPLE_PROGRAM = {
   name: 'Ember Glow',
   emoji: '🔥',
   description: 'Warm embers flickering up from the bottom.',
@@ -171,7 +177,8 @@ const EXAMPLE_PROGRAM = {
   params: [{ key: 'speed', label: 'Flicker', type: 'number', default: 40, min: 10, max: 80 }],
 };
 
-const EXAMPLE_PANEL = {
+/** The panel in the prompt's example; exported so a test keeps it valid against the schema. */
+export const EXAMPLE_PANEL = {
   name: 'Movie Night',
   emoji: '🎬',
   accent: '#8b6cff',

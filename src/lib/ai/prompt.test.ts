@@ -1,8 +1,9 @@
-import { EFFECT_TYPES } from '../engine/program';
+import { EFFECT_TYPES, ProgramSpecSchema } from '../engine/program';
 import { H8076_PROFILE } from '../govee/profile';
 import { SCENE_CATALOG } from '../govee/scenes';
 import { INITIAL_LAMP_STATE, INITIAL_STATUS } from '../lamp/service';
-import { buildStateNote, buildSystemPrompt } from './prompt';
+import { PanelSpecSchema } from '../panels/panel';
+import { EXAMPLE_PANEL, EXAMPLE_PROGRAM, buildStateNote, buildSystemPrompt } from './prompt';
 import { AssistantActionSchema } from './schema';
 import type { AppSnapshot } from './snapshot';
 
@@ -99,6 +100,40 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toMatch(/up to 3 suggestions/i);
     expect(prompt).toContain('<app_state>');
     expect(prompt).toContain('never above speed 30');
+  });
+
+  test('the system prompt says the owner loves red and stays byte-identical across calls', () => {
+    const first = freshPromptModule().buildSystemPrompt();
+    const second = freshPromptModule().buildSystemPrompt();
+    expect(first).toContain("The owner's favourite colour is red");
+    expect(first).toMatch(/when a request names no colou?r, lean toward reds/);
+    expect(first).toContain('the Red collection programs are good starting points');
+    expect(second).toBe(first);
+    expect(buildSystemPrompt()).toBe(buildSystemPrompt());
+  });
+
+  test('says the assistant cannot delete ideas: deleteItem covers only programs, panels and favorites', () => {
+    const prompt = buildSystemPrompt();
+    expect(prompt).toMatch(/deleteItem: only .*program, panel or favorite/);
+    expect(prompt).toMatch(/can't delete ideas/);
+  });
+
+  test("teaches the renderer's conventions: sparkle background, fire colors, bottom-to-top segments, slowed cycles, strobe", () => {
+    const prompt = buildSystemPrompt();
+    expect(prompt).toMatch(/in sparkle, colors\[0\] is the background and colors\[1\.\.\] the twinkles/);
+    expect(prompt).toMatch(/fire colors can be in any order/);
+    expect(prompt).toMatch(/segments .* read bottom to top for every effect except segments/);
+    expect(prompt).toMatch(/never flashes more than 2-3 times a second/);
+    expect(prompt).toMatch(/fast cycles are slowed automatically/);
+    expect(prompt).toMatch(/never promise a fast strobe/);
+    expect(prompt).toMatch(/strobe at most speed 30/);
+  });
+
+  test('the prompt examples parse with the schemas, so they cannot drift', () => {
+    expect(ProgramSpecSchema.safeParse(EXAMPLE_PROGRAM).success).toBe(true);
+    expect(PanelSpecSchema.safeParse(EXAMPLE_PANEL).success).toBe(true);
+    expect(buildSystemPrompt()).toContain(JSON.stringify(EXAMPLE_PROGRAM));
+    expect(buildSystemPrompt()).toContain(JSON.stringify(EXAMPLE_PANEL));
   });
 });
 
