@@ -34,6 +34,13 @@ export const Colors = {
   /** Shading across the lamp bar: dark edges and a bright middle, so it reads as a glowing tube. */
   glossEdge: 'rgba(0,0,0,0.22)',
   glossShine: 'rgba(255,255,255,0.24)',
+  /** The corner-room render (RoomLamp): the backdrop behind the canvas and the lamp's dark body parts. */
+  roomBackdrop: '#050203',
+  roomFoot: '#0d0b0c',
+  roomPole: '#0e0c0d',
+  roomCap: '#121012',
+  /** The dimmest the foot's rim gets, so an unlit lamp still shows its foot. */
+  roomRim: '#1e1a1c',
 } as const;
 
 export type ColorToken = keyof typeof Colors;
@@ -148,6 +155,17 @@ export const LampArt = {
   sm: { bar: 8, segment: 6, gap: 1, width: 72 },
   md: { bar: 18, segment: 12, gap: 2, width: 150 },
   lg: { bar: 26, segment: 20, gap: 2, width: 230 },
+} as const;
+
+/**
+ * The corner-room render (RoomLamp) per size, from the approved mockup: sm is the fixed AI-card
+ * chip (72 x 92 pt); md (program cards, 174 x 128) and lg (the Home hero, 361 x 432) fill their
+ * width at the mockup's aspect (width / height). Picture geometry, not layout spacing.
+ */
+export const RoomLampArt = {
+  sm: { width: 72, height: 92 },
+  md: { aspect: 174 / 128 },
+  lg: { aspect: 361 / 432 },
 } as const;
 
 /** Space to leave at the bottom of scroll views so content clears the tab bar. */

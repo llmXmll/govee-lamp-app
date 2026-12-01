@@ -207,6 +207,14 @@ progressive disclosure (simple Home; everything else in Studio).
 
 Visual language: dark (#07070B), cards #111118, warm amber accent (#FFB547) for lamp actions, purple
 (#8B6CFF) for AI, generous spacing, rounded 20 px cards, glows in the lamp's current color.
+The lamp's visual everywhere (Home hero, program cards, Studio preview, AI cards, the Red collection
+gallery) is `src/components/lamp/RoomLamp`: the Red collection preview page's corner-room render (the
+H8076 in a room corner, per-segment light on two walls and a varnished floor, filmic tone map), one Skia
+runtime shader on iOS (`RoomLamp.tsx`, uniforms driven on the UI thread from a Reanimated frame) and a
+`<canvas>` port of the page's JS renderer on web (`RoomLamp.web.tsx`); both take their camera, lamp
+geometry, lights and exposure from the pure `roomLight.ts`, and both expose `lamp-preview-seg-<i>`
+labels for tests. `LampPreview` stays as the flat drawing behind the Studio segment painter.
+
 Shared UI kit in `src/components/ui` (AppText, Button, Card, Chip, Screen, SectionHeader) and tokens in
 `src/constants/theme.ts`. Use them; extend them rather than restyling ad hoc.
 
