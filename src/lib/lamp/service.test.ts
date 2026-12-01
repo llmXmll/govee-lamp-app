@@ -1,5 +1,6 @@
 import { kelvinToRgb, type RGB } from '../color';
 import { FLASH_RULE, lampLevels, maxSwingsInWindow, monotonicNow } from '../engine/flash';
+import { applyChange, lookLevels, resolveStep } from './stepModel';
 import { createDemoTransport, DEMO_CAPABILITIES, type DemoTransport } from '../govee/demo';
 import { LampError, type LampState, type LampTransport } from '../govee/types';
 import type { Action, PrimitiveAction } from './actions';
@@ -1666,5 +1667,111 @@ describe('flash safety of sequence output steps (one shared limiter per lamp)', 
       ['white', 3000],
       ['color', black],
     ]);
+  });
+});
+
+describe('one step model for the optimistic state and the flash judging', () => {
+  const frame = (rgb: RGB) => ({ colors: fill(rgb), brightness: 80, kelvin: null });
+  const swings = (svc: LampService, n: number) => {
+    for (let i = 0; i <= n; i++) expect(svc.flashLimiter.admit(frame(i % 2 === 0 ? red : black), monotonicNow() + i * 10)).toBe(true);
+  };
+
+  test('[off, brightness 30, on] records exactly one swing, at the power-on', async () => {
+    jest.useFakeTimers();
+    const { svc, log } = await lampWith();
+    await svc.setColor(red);
+    swings(svc, 4); // 4 swings used, ending on red; off = 5th, on = 6th, a 7th would wait
+    log.length = 0;
+    const running = svc.run({
+      kind: 'sequence',
+      steps: [
+        { kind: 'power', on: false },
+        { kind: 'brightness', value: 30 }, // while off: no change of what the lamp shows
+        { kind: 'power', on: true }, // dark -> red at 30 %: the 6th swing, at once
+        { kind: 'power', on: false }, // red at 30 % -> dark: a reversal of 0.3, the 7th swing: waits
+      ],
+    });
+    await jest.advanceTimersByTimeAsync(3 * SEQUENCE_MIN_STEP_MS + 100);
+    expect(cmds(log)).toEqual([
+      ['power', false],
+      ['brightness', 30],
+      ['power', true],
+    ]);
+    expect(svc.getState()).toMatchObject({ on: true, brightness: 30 });
+    await jest.advanceTimersByTimeAsync(2 * FLASH_RULE.windowMs);
+    await running;
+    expect(cmds(log)).toHaveLength(4);
+  });
+
+  test('a brightness step during an animated program runs at the deadline and is recorded in the limiter', async () => {
+    jest.useFakeTimers();
+    const { svc, log } = await lampWith();
+    await svc.setColor(red);
+    registerProgramRunner(fakeRunner(true));
+    // The program's frames keep the window full, like the player does at exactly the rule's rate
+    // (6 swings per second: every 1 s window holds 6, and each new frame is the 6th of its own).
+    const gaps = [166, 167, 167, 166, 167, 167];
+    let n = 0;
+    let frames: ReturnType<typeof setTimeout>;
+    const nextFrame = () => {
+      svc.flashLimiter.admit(frame(n % 2 ? red : black), monotonicNow());
+      frames = setTimeout(nextFrame, gaps[n++ % gaps.length]);
+    };
+    frames = setTimeout(nextFrame, gaps[gaps.length - 1]);
+    await jest.advanceTimersByTimeAsync(1200);
+    log.length = 0;
+    const forced = jest.spyOn(svc.flashLimiter, 'admitLevels');
+    // red at 40 % is a swing from a red frame (0.8 -> 0.4) and from a black one (0 -> 0.4): blocked while the window is full
+    const running = svc.run({ kind: 'sequence', steps: [{ kind: 'brightness', value: 40 }] });
+    await jest.advanceTimersByTimeAsync(FLASH_RULE.windowMs);
+    expect(cmds(log)).toEqual([]); // waiting
+    await jest.advanceTimersByTimeAsync(200);
+    await running;
+    clearTimeout(frames);
+    expect(cmds(log)).toEqual([['brightness', 40]]);
+    expect(forced.mock.calls.some(([, , force]) => force === true)).toBe(true);
+  });
+
+  test('property: for 2000 random steps the judged level is the level of the state the service ends in', async () => {
+    const { svc } = await lampWith();
+    let seed = 12345;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const int = (n: number) => Math.floor(rnd() * n);
+    const hex = () => `#${int(0x1000000).toString(16).padStart(6, '0')}`;
+    const colorValue = () => [hex, () => 'red', () => `kelvin:${2000 + int(7000)}`, () => 'banana'][int(4)]();
+    const randomStep = (): PrimitiveAction => {
+      switch (int(9)) {
+        case 0:
+          return { kind: 'power', on: rnd() < 0.5 };
+        case 1:
+          return { kind: 'brightness', value: int(120) - 10 };
+        case 2:
+          return { kind: 'color', color: colorValue() };
+        case 3:
+          return { kind: 'white', kelvin: 1000 + int(9000) };
+        case 4:
+          return { kind: 'segments', colors: Array.from({ length: int(16) }, () => (rnd() < 0.3 ? '' : colorValue())) };
+        case 5:
+          return { kind: 'segmentBrightness', segments: Array.from({ length: 1 + int(4) }, () => int(16)), value: int(101) };
+        case 6:
+          return { kind: 'scene', code: int(100) };
+        case 7:
+          return { kind: 'music', mode: 1 + int(6), sensitivity: int(101), autoColor: rnd() < 0.5 };
+        default:
+          return { kind: 'gradient', on: rnd() < 0.5 };
+      }
+    };
+    for (let i = 0; i < 2000; i++) {
+      const step = randomStep();
+      const before = svc.getLook();
+      const change = resolveStep(step, svc.profile);
+      await svc.run(step);
+      const after = svc.getLook();
+      const predicted = change ? applyChange(before, change, svc.profile) : before;
+      expect([i, step.kind, lookLevels(after, svc.profile.segments)]).toEqual([i, step.kind, lookLevels(predicted, svc.profile.segments)]);
+      const { updatedAt: _a, source: _b, reachable: _c, ...actual } = after.state;
+      const { updatedAt: _d, source: _e, reachable: _f, ...expected } = predicted.state;
+      expect([i, step.kind, actual, after.segmentBrightness]).toEqual([i, step.kind, expected, predicted.segmentBrightness]);
+    }
   });
 });

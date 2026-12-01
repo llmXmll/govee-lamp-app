@@ -5,16 +5,16 @@
  * - animated: tick at min(program.fps ?? 10, settings.maxFps, transport.capabilities.maxFps),
  *   drop a frame if the previous send has not finished, keep the screen awake while playing,
  *   stop when the app goes to the background.
- * - flash safety: every frame passes the flash limiter (flash.ts, FLASH_RULE) at the moment it is
- *   handed to the lamp, and the onFrame listeners see exactly the frames handed to the lamp, in that
- *   order (judged == sent == shown). An animated frame that arrives while a send is in flight, or
+ * - flash safety: every frame passes the lamp's flash limiter (lamp.admitFrame, which judges the
+ *   frame exactly as the service will send it) at the moment it is handed to the lamp, and the
+ *   onFrame listeners see exactly the frames as sent, in that order (judged == sent == shown). An animated frame that arrives while a send is in flight, or
  *   that the limiter rejects, is dropped, never delayed, so the animation stays on time. A static
  *   frame (a static program's frame, a static setParam re-render) is never dropped: while a send is
  *   in flight or the limiter rejects it, it waits (the latest one only) and goes out as soon as it
  *   may, at most windowMs later; stop() and a program switch drop it. The limiter is the lamp
- *   service's (one per lamp, shared with its sequence steps), asked on the player's clock (the same
- *   monotonic clock as the service's), never reset: restarting or alternating programs, or a program
- *   after a sequence step, is judged like any other change, against what the lamp last got.
+ *   service's (one per lamp, shared with its sequence steps, on its monotonic clock), never reset:
+ *   restarting or alternating programs, or a program after a sequence step, is judged like any
+ *   other change, against what the lamp last got.
  * - play() cancels a running sequence (lamp.cancelSequence) before its first lamp call; from inside
  *   a sequence's own runProgram step the lamp service ignores that.
  * onFrame listeners (the UI preview) get every shown frame, even with no lamp connected.
@@ -75,7 +75,7 @@ export interface PlayerDeps {
     | 'getState'
     | 'setBrightness'
     | 'cancelSequence'
-    | 'flashLimiter'
+    | 'admitFrame'
   >;
   getMaxFps(): number;
   render(program: ProgramSpec, tMs: number, params: ParamValues, segmentCount: number): Frame;
@@ -121,8 +121,6 @@ export function createPlayer(deps: PlayerDeps): Player {
   let waiting: Frame | null = null;
   /** Ticks while a static frame waits for the flash limiter. */
   let retry: unknown = null;
-  /** The lamp's flash limiter (shared with the service's sequence steps), asked at deps.now(). */
-  const limiter = deps.lamp.flashLimiter;
 
   function setState(next: PlayerState) {
     state = next;
@@ -136,18 +134,20 @@ export function createPlayer(deps: PlayerDeps): Player {
   }
 
   /**
-   * Hands a frame to the lamp now and shows it to the onFrame listeners, if the flash limiter admits
-   * it (the only place a frame is judged, sent or shown). Never called while a send is in flight.
+   * Hands a frame to the lamp now and shows it to the onFrame listeners, if the lamp's flash limiter
+   * admits it (lamp.admitFrame: the only place a frame is judged, sent or shown; the listeners get
+   * the frame as the lamp sends it). Never called while a send is in flight.
    */
   function dispatch(frame: Frame): boolean {
-    if (!limiter.admit(frame, deps.now())) return false;
+    const sent = deps.lamp.admitFrame(frame);
+    if (!sent) return false;
     sending = true;
     const settled = () => {
       sending = false;
       sendWaiting();
     };
     deps.lamp.sendFrame(frame).then(settled, settled);
-    for (const fn of [...frameListeners]) fn(frame);
+    for (const fn of [...frameListeners]) fn(sent);
     return true;
   }
 

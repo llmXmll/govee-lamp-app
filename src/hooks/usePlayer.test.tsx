@@ -1,11 +1,10 @@
 import { act, renderHook } from '@testing-library/react-native';
 
 import type { RGB } from '@/lib/color';
-import { createFlashLimiter } from '@/lib/engine/flash';
 import { createPlayer, IDLE_PLAYER_STATE, type Player } from '@/lib/engine/player';
 import type { LightProgram } from '@/lib/engine/program';
 import { H8076_PROFILE } from '@/lib/govee/profile';
-import type { LampState } from '@/lib/govee/types';
+import type { Frame, LampState } from '@/lib/govee/types';
 import { INITIAL_LAMP_STATE } from '@/lib/lamp/service';
 
 import { usePlayerState, usePreviewFrame } from './usePlayer';
@@ -43,7 +42,7 @@ function fakeLamp(initial: Partial<LampState>) {
       };
     },
     getTransport: () => null,
-    flashLimiter: createFlashLimiter(),
+    admitFrame: (frame: Frame) => frame,
     cancelSequence: () => {},
     sendFrame: async () => {},
     playScene: async () => {},

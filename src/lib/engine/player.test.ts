@@ -8,7 +8,7 @@ import type { Frame, LampState, LampTransport, MusicOptions, SceneRef } from '..
 import { createLampService, INITIAL_LAMP_STATE, registerProgramRunner } from '../lamp/service';
 import { useAppStore } from '../store/store';
 import { BUILTIN_PROGRAMS } from './builtins';
-import { createFlashLimiter, FLASH_RULE, lampLevels, maxSwingsInWindow } from './flash';
+import { createFlashLimiter, FLASH_RULE, lampLevels, lampLevelsOfState, maxSwingsInWindow } from './flash';
 import {
   createPlayer,
   createProgramRunner,
@@ -128,6 +128,7 @@ function setup(opts: SetupOptions = {}) {
   const intervals = new Map<number, { fn: () => void; ms: number }>();
   let nextHandle = 1;
   let now = 1_000;
+  const limiter = createFlashLimiter();
   const keepAwake: boolean[] = [];
   const backgroundListeners = new Set<() => void>();
   let rendersFail = false;
@@ -139,7 +140,8 @@ function setup(opts: SetupOptions = {}) {
 
   const lamp: PlayerDeps['lamp'] = {
     profile: { ...H8076_PROFILE, segments: opts.segments ?? H8076_PROFILE.segments },
-    flashLimiter: createFlashLimiter(),
+    // Like the service: judges the frame as it will be sent (here: as is), on the fake clock.
+    admitFrame: (frame) => (limiter.admit(frame, now) ? frame : null),
     getState: () => lampState,
     getTransport: () => transport,
     cancelSequence: () => {
@@ -1030,10 +1032,11 @@ describe('flash limiter', () => {
     test('a forward clock leap does not release swings early', async () => {
       jest.useFakeTimers();
       const sent: Frame[] = [];
+      const leapLimiter = createFlashLimiter();
       const p = createPlayer({
         lamp: {
           profile: H8076_PROFILE,
-          flashLimiter: createFlashLimiter(),
+          admitFrame: (frame) => (leapLimiter.admit(frame, monotonicNow()) ? frame : null),
           getState: () => INITIAL_LAMP_STATE,
           getTransport: () => null,
           cancelSequence: () => {},
@@ -1089,15 +1092,16 @@ describe('flash limiter', () => {
     const worst = (samples: { t: number; v: Levels }[]) =>
       Math.max(...(['r', 'g', 'b'] as const).map((ch) => maxSwingsInWindow(samples.map((s) => ({ t: s.t, v: s.v[ch] })))));
 
-    async function e2e() {
+    async function e2e(segments = 15, programs: LightProgram[] = [oddMask, BLACK_STATIC]) {
       jest.useFakeTimers();
-      const svc = createLampService();
+      const svc = createLampService({ ...H8076_PROFILE, segments });
       const demo = createDemoTransport({ latencyMs: 0 });
       await demo.connect();
       await svc.setTransport(demo);
       expect(svc.getState().brightness).toBe(80);
       const sent: { t: number; v: Levels }[] = [];
-      const shown: { t: number; v: Levels }[] = [];
+      const shown: Frame[] = [];
+      const shownAt: number[] = [];
       const states: { t: number; v: Levels }[] = [{ t: monotonicNow(), v: stateLevels(svc.getState()) }];
       svc.subscribe((st) => states.push({ t: monotonicNow(), v: stateLevels(st) }));
       const p = createPlayer({
@@ -1117,10 +1121,31 @@ describe('flash limiter', () => {
         keepAwake: () => {},
         onBackground: () => () => {},
       });
-      p.onFrame((f) => shown.push({ t: monotonicNow(), v: lampLevels(f) }));
-      const programs = [oddMask, BLACK_STATIC];
+      p.onFrame((f) => {
+        shown.push(f);
+        shownAt.push(monotonicNow());
+      });
       registerProgramRunner(createProgramRunner(p, (id) => programs.find((x) => x.id === id), svc));
-      return { svc, demo, p, sent, shown, states };
+      /** The level the transport's lamp shows (the demo's own state, plus the segment brightness it was sent). */
+      const transport: { t: number; v: Levels }[] = [];
+      const segmentBrightness = Array.from({ length: segments }, () => 100);
+      let seen = 0;
+      async function runFor(ms: number) {
+        for (let t = 0; t < ms; t += 10) {
+          await jest.advanceTimersByTimeAsync(10);
+          for (const e of demo.log.slice(seen)) {
+            if (e.cmd === 'segmentBrightness') {
+              const { segments: idx, percent } = e.args as { segments: number[]; percent: number };
+              for (const i of idx) segmentBrightness[i] = percent;
+            }
+          }
+          seen = demo.log.length;
+          const st = await demo.queryState();
+          if (st) transport.push({ t: monotonicNow(), v: lampLevelsOfState({ ...INITIAL_LAMP_STATE, ...st }, segments, segmentBrightness) });
+        }
+      }
+      const shownLevels = () => shown.map((f, i) => ({ t: shownAt[i], v: lampLevels(f) }));
+      return { svc, demo, p, sent, shown, shownLevels, states, transport, runFor };
     }
 
     afterEach(() => {
@@ -1143,9 +1168,9 @@ describe('flash limiter', () => {
       h.p.stop();
       expect(h.sent.length).toBeGreaterThan(10);
       expect(worst(h.sent)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
-      expect(worst(h.shown)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+      expect(worst(h.shownLevels())).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
       expect(worst(h.states)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
-      expect(h.shown.map((s) => s.v)).toEqual(h.sent.map((s) => s.v));
+      expect(h.shownLevels().map((s) => s.v)).toEqual(h.sent.map((s) => s.v));
     });
 
     test('an AI sequence alternating the odd-mask composition and a color step: the lamp state stays within FLASH_RULE', async () => {
@@ -1181,6 +1206,69 @@ describe('flash limiter', () => {
       h.p.stop();
       expect(h.demo.log.filter((e) => e.cmd === 'scene')).toHaveLength(10);
       expect(worst(h.states)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+    });
+
+    const oddMaskFor = (n: number): LightProgram => ({
+      ...oddMask,
+      layers: [
+        { effect: 'gradient', colors: Array.from({ length: n }, (_, i) => (i % 2 === 0 ? '#ffffff' : '#000000')), speed: 100 },
+        { effect: 'solid', colors: ['#000000'], segments: Array.from({ length: n }, (_, i) => i).filter((i) => i % 2 === 1) },
+      ],
+    });
+
+    test.each([7, 14, 15])('[scene, power off, power on, runProgram odd-mask] x 10 at %i segments: lamp state and transport stay within FLASH_RULE', async (segments) => {
+      const h = await e2e(segments, [oddMaskFor(segments)]);
+      const run = h.svc.run({
+        kind: 'sequence',
+        repeat: 10,
+        steps: [
+          { kind: 'scene', code: 22 },
+          { kind: 'power', on: false },
+          { kind: 'power', on: true },
+          { kind: 'runProgram', programId: oddMask.id },
+        ],
+      });
+      await h.runFor(14_000);
+      await run;
+      h.p.stop();
+      expect(h.demo.log.filter((e) => e.cmd === 'scene')).toHaveLength(10);
+      expect(worst(h.states)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+      expect(worst(h.transport)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+    });
+
+    test.each([7, 14, 15])('[runProgram odd-mask, segmentBrightness all 0, segmentBrightness all 100] x 10 at %i segments: lamp state and transport stay within FLASH_RULE', async (segments) => {
+      const h = await e2e(segments, [oddMaskFor(segments)]);
+      const all = Array.from({ length: segments }, (_, i) => i);
+      const run = h.svc.run({
+        kind: 'sequence',
+        repeat: 10,
+        steps: [
+          { kind: 'runProgram', programId: oddMask.id },
+          { kind: 'segmentBrightness', segments: all, value: 0 },
+          { kind: 'segmentBrightness', segments: all, value: 100 },
+        ],
+      });
+      await h.runFor(14_000);
+      await run;
+      h.p.stop();
+      expect(h.demo.log.filter((e) => e.cmd === 'segmentBrightness')).toHaveLength(20);
+      expect(worst(h.transport)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+      expect(worst(h.states)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+    });
+
+    test("the player's judged frame is what reached the lamp: the brightness slider moved mid-program", async () => {
+      const dim: LightProgram = { ...oddMask, id: 'p-dim', brightness: 60 };
+      const h = await e2e(15, [dim]);
+      void h.svc.run({ kind: 'runProgram', programId: dim.id });
+      await h.runFor(300);
+      await h.svc.setBrightness(30); // the slider wins over the program's brightness from now on
+      await h.runFor(500);
+      h.p.stop();
+      const transportFrames = h.demo.log.filter((e) => e.cmd === 'frame').map((e) => (e.args as Frame).brightness);
+      expect(transportFrames).toContain(60);
+      expect(transportFrames.slice(-1)).toEqual([30]);
+      expect(h.shown.map((f) => f.brightness)).toEqual(transportFrames);
+      expect(h.svc.getState().brightness).toBe(30);
     });
 
     test('a manual setColor during a flashy program is not delayed', async () => {

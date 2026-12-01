@@ -15,12 +15,13 @@
  *   value still waiting). A call that hangs is given up on after a few seconds ("not responding")
  *   so its lane is not blocked for good.
  * - A sequence's output steps start at least SEQUENCE_MIN_STEP_MS apart, and each is judged by the
- *   lamp's flash limiter before it runs (photosensitivity; see flashLimiter).
+ *   lamp's flash limiter before it runs (photosensitivity; see flashLimiter). Every control and step
+ *   is one LampChange (stepModel.ts): applyChange gives both the optimistic state and what is judged.
  *
  * The program player registers itself with `registerProgramRunner` so this module does not import
  * the engine (no import cycle).
  */
-import { clamp, equalRGB, kelvinToRgb, parseColorValue, rgb, type ParsedColor, type RGB } from '../color';
+import { clamp, equalRGB, rgb, type RGB } from '../color';
 import { createFlashLimiter, FLASH_RULE, monotonicNow, type FlashLimiter } from '../engine/flash';
 import type { ParamValues } from '../engine/program';
 import { H8076_PROFILE } from '../govee/profile';
@@ -36,6 +37,17 @@ import {
   type TransportKind,
 } from '../govee/types';
 import type { Action, ParamValue, PrimitiveAction, SequenceAction } from './actions';
+import {
+  applyChange,
+  CHANGE_STEP_KINDS,
+  isSceneCode,
+  lookLevels,
+  looksOpaque,
+  resolveSegmentBrightness,
+  resolveStep,
+  type LampChange,
+  type LampLook,
+} from './stepModel';
 
 export type ConnectionStatus = {
   kind: TransportKind | null;
@@ -57,12 +69,21 @@ export interface LampService {
   readonly profile: LampProfile;
   /**
    * The lamp's one flash limiter (engine/flash.ts, FLASH_RULE), on the monotonicNow clock. The player
-   * asks it for every frame it hands to sendFrame; the service asks it for a sequence's output steps
-   * (color, white, segments, power, brightness: the level they would make; scene and music: an
-   * opaque full swing) before they run, delaying a step until it may go (at most windowMs + 50 ms).
-   * Manual controls (top-level, from the UI) are human-paced and are neither judged nor delayed.
+   * asks it through admitFrame for every frame it hands to sendFrame; the service asks it for a
+   * sequence's output steps (the level the lamp state would show after the step, stepModel.ts;
+   * entering a scene or music: an opaque full swing) before they run, delaying a step until it may go
+   * (at most windowMs + 50 ms, then it runs recorded). Manual controls (top-level, from the UI) are
+   * human-paced and are neither judged nor delayed.
    */
   readonly flashLimiter: FlashLimiter;
+  /** What the lamp shows as the app believes it: the state plus the per-segment brightness. */
+  getLook(): LampLook;
+  /**
+   * Used by the player right before sendFrame: the frame exactly as sendFrame would send it now
+   * (colors cut to the lamp, the brightness slider's rule applied) if the flash limiter admits the
+   * change it makes to the lamp, recorded; null if not (the player drops or delays the frame).
+   */
+  admitFrame(frame: Frame): Frame | null;
   getState(): LampState;
   subscribe(fn: (s: LampState) => void): () => void;
   getStatus(): ConnectionStatus;
@@ -173,7 +194,8 @@ const TIMEOUT_MS = 5000;
 const MAX_REPEAT = 100;
 const MAX_WAIT_MS = 60_000;
 /** Scene codes travel as two little-endian bytes. */
-const MAX_SCENE_CODE = 0xffff;
+/** A look's transport command, given the state it was committed as. */
+type LookCommand = (t: LampTransport, s: LampState) => Promise<void>;
 
 /** Rejects with a "not responding" LampError when `promise` takes longer than `ms`. Shared with connection.ts. */
 export function withTimeout<T>(promise: Promise<T>, ms: number = TIMEOUT_MS): Promise<T> {
@@ -245,8 +267,12 @@ class LampServiceImpl implements LampService {
   private sequence: SequenceRun | null = null;
   /** Above 0 while a sequence's own step runs (its synchronous part): it must not cancel the sequence. */
   private ownStep = 0;
+  /** Per-segment brightness as sent (0-100), not part of LampState. */
+  private segmentBrightness: number[];
 
-  constructor(readonly profile: LampProfile) {}
+  constructor(readonly profile: LampProfile) {
+    this.segmentBrightness = Array.from({ length: profile.segments }, () => 100);
+  }
 
   // Public methods are arrow properties so they also work unbound (e.g. passed straight to
   // useSyncExternalStore or an onPress). The async ones are guarded: they never reject.
@@ -333,72 +359,95 @@ class LampServiceImpl implements LampService {
     await this.refresh();
   });
 
-  power = this.guard(async (on: boolean) => {
-    this.takeOver();
-    this.apply({ on });
-    await this.send('power', (t) => t.power(on));
-  });
+  getLook = (): LampLook => ({ state: this.state, segmentBrightness: this.segmentBrightness });
 
-  setBrightness = this.guard(async (percent: number) => {
-    const { min, max } = this.profile.brightness;
-    const brightness = clamp(Math.round(percent), min, max);
-    this.apply({ brightness });
-    await this.send('brightness', (t) => t.brightness(brightness));
-  });
+  power = this.guard((on: boolean) => this.runChange({ kind: 'power', on }));
 
-  setColor = this.guard(async (input: RGB) => {
-    const color = rgb(input.r, input.g, input.b);
-    await this.show({ color, kelvin: null, segments: this.fill(color) }, (t) => t.color(color));
-  });
+  setBrightness = this.guard((percent: number) => this.runChange({ kind: 'brightness', value: percent }));
 
-  setWhite = this.guard(async (kelvin: number) => {
-    const { min, max } = this.profile.kelvin;
-    const k = clamp(Math.round(kelvin), min, max);
-    await this.show({ kelvin: k, color: null, segments: this.fill(kelvinToRgb(k)) }, (t) => t.white(k));
-  });
+  setColor = this.guard((input: RGB) => this.runChange({ kind: 'color', rgb: rgb(input.r, input.g, input.b) }));
 
-  setSegments = this.guard(async (colors: (RGB | null)[]) => {
-    const changes = colors.slice(0, this.profile.segments).map((c) => (c ? rgb(c.r, c.g, c.b) : null));
-    if (!changes.some(Boolean)) return;
-    const current = this.state.segments ?? this.fill(this.state.color);
-    const segments = this.fill(null).map((_, i) => changes[i] ?? current[i] ?? null);
-    changes.forEach((c, i) => c && this.unsentSegments.add(i));
-    await this.show({ segments, kelvin: null }, null);
-  });
+  setWhite = this.guard((kelvin: number) => this.runChange({ kind: 'white', kelvin }));
 
-  setSegmentBrightness = this.guard(async (segments: number[], percent: number) => {
-    const valid = segments.filter((i) => Number.isInteger(i) && i >= 0 && i < this.profile.segments);
-    if (valid.length === 0) return;
-    const value = clamp(Math.round(percent), 0, 100);
-    this.takeOver();
-    for (const i of valid) this.unsentSegmentBrightness.set(i, value);
-    await this.send('segmentBrightness', (t) => this.flushSegmentBrightness(t));
-  });
+  setSegments = this.guard((colors: (RGB | null)[]) =>
+    this.runChange({ kind: 'segments', colors: colors.map((c) => (c ? rgb(c.r, c.g, c.b) : null)) }),
+  );
 
-  playScene = this.guard(async (scene: SceneRef) => {
-    if (!Number.isInteger(scene.code) || scene.code < 0 || scene.code > MAX_SCENE_CODE) {
-      this.showError(`Unknown scene ${scene.code}.`);
-      return;
+  setSegmentBrightness = this.guard((segments: number[], percent: number) =>
+    this.runChange({ kind: 'segmentBrightness', segments, value: percent }),
+  );
+
+  playScene = this.guard((scene: SceneRef) => this.runChange({ kind: 'scene', scene: { ...scene } }));
+
+  setMusic = this.guard((options: MusicOptions) => this.runChange({ kind: 'music', music: { ...options } }));
+
+  setGradient = this.guard((on: boolean) => this.runChange({ kind: 'gradient', on }));
+
+  /** Every control and step: commits the change's optimistic look (applyChange) and sends it. */
+  private async runChange(change: LampChange): Promise<void> {
+    switch (change.kind) {
+      case 'power':
+        this.takeOver();
+        this.commitChange(change);
+        return this.send('power', (t) => t.power(change.on));
+      case 'brightness': {
+        const next = this.commitChange(change);
+        return this.send('brightness', (t) => t.brightness(next.state.brightness));
+      }
+      case 'gradient':
+        this.commitChange(change);
+        return this.send('gradient', (t) => t.gradient(change.on));
+      case 'segmentBrightness': {
+        const { segments, value } = resolveSegmentBrightness(change, this.profile);
+        if (segments.length === 0) return;
+        this.takeOver();
+        this.commitChange(change);
+        for (const i of segments) this.unsentSegmentBrightness.set(i, value);
+        return this.send('segmentBrightness', (t) => this.flushSegmentBrightness(t));
+      }
+      case 'segments': {
+        const changes = change.colors.slice(0, this.profile.segments);
+        if (!changes.some(Boolean)) return;
+        changes.forEach((c, i) => c && this.unsentSegments.add(i));
+        return this.show(change, null);
+      }
+      case 'color':
+        return this.show(change, (t, s) => t.color(s.color ?? change.rgb));
+      case 'white':
+        return this.show(change, (t, s) => t.white(s.kelvin ?? change.kelvin));
+      case 'scene':
+        if (!isSceneCode(change.scene.code)) {
+          this.showError(`Unknown scene ${change.scene.code}.`);
+          return;
+        }
+        return this.show(change, (t, s) => t.scene(s.scene ?? change.scene));
+      case 'music':
+        if (!this.profile.musicModes.some((m) => m.id === change.music.mode)) {
+          this.showError(`Unknown music mode ${change.music.mode}.`);
+          return;
+        }
+        return this.show(change, (t, s) => t.music(s.music ?? change.music));
+      case 'frame':
+        return; // frames go through sendFrame
     }
-    const ref = { ...scene };
-    await this.show({ scene: ref, color: null, kelvin: null, segments: null }, (t) => t.scene(ref));
-  });
+  }
 
-  setMusic = this.guard(async (options: MusicOptions) => {
-    if (!this.profile.musicModes.some((m) => m.id === options.mode)) {
-      this.showError(`Unknown music mode ${options.mode}.`);
-      return;
-    }
-    const music: MusicOptions = { ...options, sensitivity: clamp(Math.round(options.sensitivity), 0, 100) };
-    await this.show({ music, color: null, kelvin: null, segments: null }, (t) => t.music(music));
-  });
+  /** The optimistic look after `change`, committed to the state (what the UI shows at once). */
+  private commitChange(change: LampChange): LampLook {
+    const next = applyChange(this.getLook(), change, this.profile);
+    this.segmentBrightness = next.segmentBrightness;
+    this.apply(next.state);
+    return next;
+  }
 
-  setGradient = this.guard(async (on: boolean) => {
-    this.apply({ gradient: on });
-    await this.send('gradient', (t) => t.gradient(on));
-  });
+  admitFrame = (frame: Frame): Frame | null => {
+    const { sent, color } = this.planFrame(frame);
+    const after = applyChange(this.getLook(), { kind: 'frame', frame: sent, color }, this.profile);
+    return this.admitLook(after, false) ? sent : null;
+  };
 
-  sendFrame = this.guard(async (frame: Frame) => {
+  /** The frame sendFrame would send now: colors cut to the lamp, kelvin clamped, the brightness slider's rule applied. */
+  private planFrame(frame: Frame): { sent: Frame; requested: number; color: RGB | null } {
     const { segments: count, brightness: range, kelvin: kelvinRange } = this.profile;
     const colors = frame.colors.slice(0, count);
     const uniform = uniformColor(colors);
@@ -407,18 +456,33 @@ class LampServiceImpl implements LampService {
     const requested = clamp(Math.round(frame.brightness), range.min, range.max);
     // A program's brightness applies when it starts or changes; in between, the brightness slider wins.
     const brightness = this.programBrightness === requested ? this.state.brightness : requested;
+    // A frame of mixed colors leaves the lamp's own whole color as it was (not a dropped look's).
+    const color = kelvin !== null ? null : (uniform ?? this.sentColor);
+    return { sent: { colors, brightness, kelvin }, requested, color };
+  }
+
+  /**
+   * Whether the flash limiter admits the look the lamp is about to show (recorded if so): entering
+   * a scene or music is an opaque full swing, anything else is judged by its whole-lamp level. With
+   * `force` it is recorded regardless (the change goes to the lamp anyway).
+   */
+  private admitLook(after: LampLook, force: boolean): boolean {
+    const t = monotonicNow();
+    if (looksOpaque(after) && !looksOpaque(this.getLook())) return this.flashLimiter.admitOpaque(t, force);
+    return this.flashLimiter.admitLevels(lookLevels(after, this.profile.segments), t, force);
+  }
+
+  sendFrame = this.guard(async (frame: Frame) => {
+    const { sent: sentFrame, requested, color } = this.planFrame(frame);
     this.programBrightness = requested;
     const previous = this.lastFrame;
-    const brightnessChanged = this.frameResync || brightness !== this.state.brightness;
+    const brightnessChanged = this.frameResync || sentFrame.brightness !== this.state.brightness;
     this.frameResync = false;
-    const sentFrame: Frame = { colors, brightness, kelvin };
     this.lastFrame = sentFrame;
     this.replaceLook(null); // the frame repaints the whole lamp: looks and paints still waiting are moot
     if (brightnessChanged) this.dropPending('brightness'); // and its brightness is newer than the slider's
-    // A frame of mixed colors leaves the lamp's own whole color as it was (not a dropped look's).
-    const color = kelvin !== null ? null : (uniform ?? this.sentColor);
     const wasOff = !this.state.on;
-    this.apply({ on: true, brightness, segments: colors, kelvin, color, scene: null, music: null });
+    this.commitChange({ kind: 'frame', frame: sentFrame, color });
     const [, sent] = await Promise.all([
       wasOff ? this.send('power', (t) => t.power(true)) : undefined,
       this.exec((t) => {
@@ -489,13 +553,13 @@ class LampServiceImpl implements LampService {
    * Color / white / scene / music (`look`), or a segment paint (null, its segments already in
    * unsentSegments): take over, show it, turn the lamp on if needed and queue it on the look lane.
    */
-  private async show(patch: Partial<LampState>, look: Command | null): Promise<void> {
+  private async show(change: LampChange, look: LookCommand | null): Promise<void> {
     this.takeOver();
     this.lastFrame = null;
     this.programBrightness = null;
-    if (look) this.replaceLook({ command: look, color: patch.color ?? null });
     const wasOff = !this.state.on;
-    this.apply({ scene: null, music: null, ...patch, on: true });
+    const next = this.commitChange(change);
+    if (look) this.replaceLook({ command: (t) => look(t, next.state), color: next.state.color });
     await Promise.all([
       wasOff ? this.send('power', (t) => t.power(true)) : undefined,
       this.enqueue('look', () => this.lookRound()),
@@ -559,39 +623,6 @@ class LampServiceImpl implements LampService {
 
   private async runStep(a: PrimitiveAction): Promise<void> {
     switch (a.kind) {
-      case 'power':
-        return this.power(a.on);
-      case 'brightness':
-        return this.setBrightness(a.value);
-      case 'color': {
-        const parsed = this.parseColor(a.color);
-        if (!parsed) return;
-        return parsed.kelvin !== null ? this.setWhite(parsed.kelvin) : this.setColor(parsed.rgb);
-      }
-      case 'white':
-        return this.setWhite(a.kelvin);
-      case 'segments':
-        return this.setSegments(
-          a.colors
-            .slice(0, this.profile.segments)
-            .map((c) => (c.trim() === '' ? null : (this.parseColor(c)?.rgb ?? null))),
-        );
-      case 'segmentBrightness':
-        return this.setSegmentBrightness(a.segments, a.value);
-      case 'scene':
-        return this.playScene({ code: a.code, name: a.name });
-      case 'music': {
-        const parsed = a.color === undefined ? null : this.parseColor(a.color);
-        if (a.color !== undefined && !parsed) return;
-        return this.setMusic({
-          mode: a.mode,
-          sensitivity: a.sensitivity,
-          autoColor: a.autoColor,
-          ...(parsed && { rgb: parsed.rgb }),
-        });
-      }
-      case 'gradient':
-        return this.setGradient(a.on);
       case 'runProgram':
         return this.runProgram(a.programId, a.params);
       case 'stopProgram':
@@ -599,8 +630,14 @@ class LampServiceImpl implements LampService {
         return;
       case 'wait':
         return sleep(clamp(a.ms, 0, MAX_WAIT_MS));
-      default:
-        this.showError(`Unknown action "${(a as { kind?: unknown }).kind}".`);
+      default: {
+        if (!CHANGE_STEP_KINDS.has(a.kind)) {
+          this.showError(`Unknown action "${(a as { kind?: unknown }).kind}".`);
+          return;
+        }
+        const change = resolveStep(a, this.profile, (message) => this.showError(message));
+        if (change) await this.runChange(change);
+      }
     }
   }
 
@@ -649,70 +686,32 @@ class LampServiceImpl implements LampService {
   }
 
   /**
-   * Waits until the flash limiter admits the change a sequence step makes to the whole lamp (none
-   * for runProgram: the player judges its frames; wait, gradient and segmentBrightness change no
-   * level). A step that stops the program does so before waiting, so the program's frames cannot
-   * keep the window full. The wait is capped at windowMs + STEP_RETRY_MS: by then every earlier
-   * swing has left the window unless unlimited manual taps keep it full, and a sequence must not
-   * stall behind the user. Ends at once when the sequence is cancelled.
+   * Waits until the flash limiter admits what a sequence step would leave on the lamp (applyChange
+   * of the look; nothing for runProgram, which the player judges frame by frame, or wait). A step
+   * that stops the program does so before waiting, so the program's frames cannot keep the window
+   * full. The wait is capped at windowMs + STEP_RETRY_MS: by then every earlier swing has left the
+   * window unless a program's frames keep it full (a brightness or gradient step leaves the program
+   * running), and a sequence must not stall behind a program; a step that runs at the deadline is
+   * recorded all the same (nothing reaches the lamp unrecorded). Ends at once when cancelled.
    */
   private async admitStep(step: PrimitiveAction, sequence: SequenceRun): Promise<void> {
-    let admit: (() => boolean) | null;
+    let change: LampChange | null;
     try {
-      admit = this.stepAdmission(step);
+      change = resolveStep(step, this.profile);
     } catch {
       return; // a malformed step: nothing to judge, runStepSafely reports it
     }
-    if (!admit || admit()) return;
-    if (step.kind !== 'brightness') this.stopProgram();
+    if (!change) return;
+    const after = () => applyChange(this.getLook(), change, this.profile);
+    if (this.admitLook(after(), false)) return;
+    if (change.kind !== 'brightness' && change.kind !== 'gradient') this.stopProgram();
     const deadline = monotonicNow() + FLASH_RULE.windowMs + STEP_RETRY_MS;
-    while (!admit()) {
-      if (monotonicNow() >= deadline) return;
+    while (monotonicNow() < deadline) {
       await sequence.sleep(STEP_RETRY_MS);
       if (sequence.cancelled) return;
+      if (this.admitLook(after(), false)) return;
     }
-  }
-
-  /** How the limiter judges `step` now (null: nothing to judge), from the frame the step would leave on the lamp. */
-  private stepAdmission(step: PrimitiveAction): (() => boolean) | null {
-    const { flashLimiter: limiter } = this;
-    switch (step.kind) {
-      case 'scene':
-      case 'music':
-        return () => limiter.admitOpaque(monotonicNow());
-      case 'power':
-        return this.frameAdmission({ on: step.on });
-      case 'brightness':
-        return this.frameAdmission({ brightness: clamp(Math.round(step.value), 1, 100), on: true });
-      case 'color': {
-        const parsed = parseColorValue(step.color);
-        if (!parsed) return null;
-        return this.frameAdmission({ segments: this.fill(parsed.rgb), on: true });
-      }
-      case 'white':
-        return this.frameAdmission({ segments: this.fill(kelvinToRgb(clamp(Math.round(step.kelvin), 2000, 9000))), on: true });
-      case 'segments': {
-        const current = this.state.segments ?? this.fill(this.state.color);
-        const segments = this.fill(null).map((_, i) => {
-          const c = step.colors[i];
-          return c === undefined || c.trim() === '' ? (current[i] ?? null) : (parseColorValue(c)?.rgb ?? current[i] ?? null);
-        });
-        return this.frameAdmission({ segments, on: true });
-      }
-      default:
-        return null;
-    }
-  }
-
-  /** Judges the whole-lamp level the state would show after `patch` (off = dark). */
-  private frameAdmission(patch: Partial<LampState>): () => boolean {
-    const next = { ...this.state, ...patch };
-    const frame: Frame = {
-      colors: (next.segments ?? this.fill(next.color ?? { r: 0, g: 0, b: 0 })).map((c) => c ?? { r: 0, g: 0, b: 0 }),
-      brightness: next.on ? next.brightness : 0,
-      kelvin: null,
-    };
-    return () => this.flashLimiter.admit(frame, monotonicNow());
+    this.admitLook(after(), true);
   }
 
   private async runProgram(programId: string, params: ParamValue[] = []): Promise<void> {
@@ -723,13 +722,6 @@ class LampServiceImpl implements LampService {
     const values: ParamValues = {};
     for (const { key, value } of params) values[key] = value;
     await runner.play(programId, values);
-  }
-
-  /** parseColorValue that reports values it cannot read. */
-  private parseColor(value: string): ParsedColor | null {
-    const parsed = parseColorValue(value);
-    if (!parsed) this.showError(`Unknown color "${value}".`);
-    return parsed;
   }
 
   private stopProgram(): void {

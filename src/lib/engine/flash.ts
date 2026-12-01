@@ -8,7 +8,8 @@
  * FLASH_RULE.maxSwings = 6 swings per FLASH_RULE.windowMs. A sample that is not a finite number
  * (NaN, Infinity) is skipped: it can neither make a swing nor hide the ones after it.
  */
-import type { Frame } from '../govee/types';
+import { kelvinToRgb } from '../color';
+import type { Frame, LampState } from '../govee/types';
 
 /** A flash rule: at most `maxSwings` swings of at least `threshold` (0..1) per channel in any `windowMs`. */
 export type FlashRule = { windowMs: number; maxSwings: number; threshold: number };
@@ -19,12 +20,17 @@ export const FLASH_RULE: Readonly<FlashRule> = { windowMs: 1000, maxSwings: 6, t
 /** Tolerance for floating-point error, so a change of exactly `threshold` counts. */
 const EPSILON = 1e-9;
 
+/** Whole-lamp light per channel, 0..1. */
+export type Levels = { r: number; g: number; b: number };
+
+const DARK: Levels = { r: 0, g: 0, b: 0 };
+
 /**
  * Whole-lamp light per channel, 0..1: the mean of channel / 255 over the segments, times
  * brightness / 100. Each number is read as the lamp shows it (channels clamped to 0-255,
  * brightness to 0-100, NaN as 0), so the levels are finite for any frame.
  */
-export function lampLevels(frame: Frame): { r: number; g: number; b: number } {
+export function lampLevels(frame: Frame): Levels {
   const n = frame.colors.length;
   if (n === 0) return { r: 0, g: 0, b: 0 };
   let r = 0;
@@ -42,6 +48,41 @@ export function lampLevels(frame: Frame): { r: number; g: number; b: number } {
 /** A number as the lamp shows it: clamped to 0..max, NaN as 0. */
 function shown(value: number, max: number): number {
   return value > 0 ? Math.min(value, max) : 0;
+}
+
+/** The part of the lamp state that decides what the lamp shows. */
+export type LampLookState = Pick<LampState, 'on' | 'brightness' | 'color' | 'kelvin' | 'segments' | 'scene' | 'music'>;
+
+/**
+ * Whole-lamp light per channel (0..1) of a lamp state, as lampLevels reads a frame: a lamp that is
+ * off is dark; otherwise segments ?? fill(color, or the kelvin white's RGB) scaled by brightness / 100
+ * and, per segment, by `segmentBrightness[i]` / 100 (default 100). A scene or music on the lamp is
+ * an opaque lit lamp: brightness / 100 on every channel (its real look is unknown).
+ */
+export function lampLevelsOfState(
+  state: LampLookState,
+  segmentCount: number,
+  segmentBrightness?: readonly number[],
+): Levels {
+  if (!state.on) return DARK;
+  const brightness = shown(state.brightness, 100) / 100;
+  if (state.scene || state.music) return { r: brightness, g: brightness, b: brightness };
+  const n = Number.isFinite(segmentCount) && segmentCount > 0 ? Math.floor(segmentCount) : 0;
+  if (n === 0) return DARK;
+  const fallback = state.color ?? (state.kelvin != null ? kelvinToRgb(state.kelvin) : null);
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  for (let i = 0; i < n; i++) {
+    const c = state.segments?.[i] ?? fallback;
+    if (!c) continue;
+    const k = shown(segmentBrightness?.[i] ?? 100, 100) / 100;
+    r += shown(c.r, 255) * k;
+    g += shown(c.g, 255) * k;
+    b += shown(c.b, 255) * k;
+  }
+  const scale = brightness / (255 * n);
+  return { r: r * scale, g: g * scale, b: b * scale };
 }
 
 /** How many swings of at least `threshold` the values make. */
@@ -127,11 +168,17 @@ export interface FlashLimiter {
    */
   admit(frame: Frame, tMs: number): boolean;
   /**
+   * The same for whole-lamp levels (e.g. lampLevelsOfState of what a step would leave). With
+   * `force`, the change is recorded even when it breaks the rule (it goes to the lamp regardless:
+   * nothing reaches the lamp unrecorded); the result still says whether it was within the rule.
+   */
+  admitLevels(levels: Levels, tMs: number, force?: boolean): boolean;
+  /**
    * Whether the lamp may switch to a look of unknown level at `tMs` (a scene, a music mode). True
    * records one full swing on every channel and makes the next output a swing too (anything is a
-   * change from an unknown look); false leaves no trace.
+   * change from an unknown look); false leaves no trace. `force` as for admitLevels.
    */
-  admitOpaque(tMs: number): boolean;
+  admitOpaque(tMs: number, force?: boolean): boolean;
   /** Forgets the shown frames. */
   reset(): void;
 }
@@ -167,25 +214,27 @@ export function createFlashLimiter(rule: Readonly<FlashRule> = FLASH_RULE): Flas
   };
   reset();
   const recent = (ch: Channel, tMs: number) => ends[ch].filter((end) => tMs - end < rule.windowMs);
+  const admitLevels = (levels: Levels, tMs: number, force = false): boolean => {
+    const next = CHANNELS.map((ch) => stepRun(runs[ch], levels[ch], rule.threshold));
+    const blocked = CHANNELS.some((ch, i) => next[i].swing && recent(ch, tMs).length >= rule.maxSwings);
+    if (blocked && !force) return false;
+    CHANNELS.forEach((ch, i) => {
+      runs[ch] = next[i].run;
+      if (next[i].swing) ends[ch] = [...recent(ch, tMs), tMs];
+    });
+    return !blocked;
+  };
   return {
-    admit(frame, tMs) {
-      const levels = lampLevels(frame);
-      const next = CHANNELS.map((ch) => stepRun(runs[ch], levels[ch], rule.threshold));
-      const blocked = CHANNELS.some((ch, i) => next[i].swing && recent(ch, tMs).length >= rule.maxSwings);
-      if (blocked) return false;
-      CHANNELS.forEach((ch, i) => {
-        runs[ch] = next[i].run;
-        if (next[i].swing) ends[ch] = [...recent(ch, tMs), tMs];
-      });
-      return true;
-    },
-    admitOpaque(tMs) {
-      if (CHANNELS.some((ch) => recent(ch, tMs).length >= rule.maxSwings)) return false;
+    admit: (frame, tMs) => admitLevels(lampLevels(frame), tMs),
+    admitLevels,
+    admitOpaque(tMs, force = false) {
+      const blocked = CHANNELS.some((ch) => recent(ch, tMs).length >= rule.maxSwings);
+      if (blocked && !force) return false;
       for (const ch of CHANNELS) {
         ends[ch] = [...recent(ch, tMs), tMs];
         runs[ch] = UNKNOWN_RUN;
       }
-      return true;
+      return !blocked;
     },
     reset,
   };

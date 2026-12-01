@@ -81,8 +81,11 @@ export interface LampService {
   sendFrame(frame: Frame): Promise<void>;     // used by the player: transport.frame() if available,
                                               // else uniform -> color/white, else diff + segmentColors
   run(action: Action): Promise<void>;         // executes any Action incl. sequence/runProgram/stopProgram
-  readonly flashLimiter: FlashLimiter;        // the lamp's one flash limiter (engine/flash.ts), shared with
-                                              // the player; judges a sequence's output steps too (Task 18)
+  readonly flashLimiter: FlashLimiter;        // the lamp's one flash limiter (engine/flash.ts); judges a
+                                              // sequence's output steps too (Task 18)
+  getLook(): LampLook;                        // state + per-segment brightness (lamp/stepModel.ts)
+  admitFrame(frame: Frame): Frame | null;     // the player asks before sendFrame: the frame as it will be
+                                              // sent if the limiter admits it (recorded), else null
   cancelSequence(): void;                     // stops a running sequence; ignored when called synchronously
                                               // from inside that sequence's own step (Task 4 fix)
   subscribeTakeover(fn: () => void): () => void;  // fired synchronously when the user takes the lamp over:
@@ -100,13 +103,19 @@ program and cancel a running sequence first, synchronously before the first awai
 `subscribeTakeover` listeners; so do a top-level `run` of a sequence or runProgram (a favorite) and
 `cancelSequence()` itself (the player calls it when the user starts a program). Brightness and the gradient
 toggle do none of that. A sequence's own steps never cancel it (nor count as a takeover), and its output
-steps start at least 250 ms apart (flash safety). Flash safety of sequences: before a sequence's output step
-runs, the service asks `flashLimiter` whether the whole-lamp level the step would leave (from the optimistic
-state: color, white, segments, power, brightness) may be shown now; a scene or music step is an opaque full
-swing on every channel. A rejected step is delayed, never dropped (at most 1 s + 50 ms; a step that stops
-the program does so before waiting), keeping the step order and the 250 ms floor. Manual controls from the UI
-(top-level, not sequences) are human-paced: they are neither judged nor delayed and already cancel
-sequences.
+steps start at least 250 ms apart (flash safety). One step model (`src/lib/lamp/stepModel.ts`, pure): every
+control and step is a `LampChange` (`resolveStep(step, profile, onError)` parses a step's colors, clamps its
+numbers to the profile and gives null for a step that changes nothing or that the lamp cannot take: an
+unreadable color, an unknown scene code or music mode, reported through `onError`);
+`applyChange(look, change, profile)` gives the optimistic state the
+service commits AND the look the flash limiter judges (`lampLevelsOfState` in `engine/flash.ts`: off is dark,
+segments ?? fill(color or the kelvin white) scaled by brightness and per-segment brightness; a lit scene or
+music is an opaque lamp at brightness/100, and entering one is a full swing on every channel; a brightness
+step never implies power on). Before a sequence's output step runs, the service asks the limiter for the look
+the step would leave; a rejected step is delayed, never dropped (at most 1 s + 50 ms, then it runs recorded;
+a step that stops the program does so before waiting), keeping the step order and the 250 ms floor. Manual
+controls from the UI (top-level, not sequences) are human-paced: they are neither judged nor delayed and
+already cancel sequences.
 
 ### `src/lib/lamp/connection.ts`
 ```ts
@@ -145,9 +154,10 @@ Player rules: `static` -> render once at t=0 and send; `native` -> `lamp.playSce
 `animated` -> tick at `min(program.fps ?? 10, settings.maxFps, transport.capabilities.maxFps)`, drop
 a frame if the previous send has not finished (no queue build-up), keep the screen awake while playing
 (expo-keep-awake), stop when the app goes to background. Flash safety (Task 18): every frame passes the
-frame limiter (`createFlashLimiter` in `engine/flash.ts`, FLASH_RULE on the whole-lamp level per channel)
-at the moment it is handed to `sendFrame`, and `onFrame` listeners see exactly the frames handed to
-`sendFrame`, in that order (judged == sent == shown). An animated frame that arrives while a send is in
+lamp's flash limiter through `lamp.admitFrame` at the moment it is handed to `sendFrame`; the service judges
+the frame exactly as it will send it (colors cut to the lamp, the brightness slider's rule applied) against
+the look the lamp will have, and `onFrame` listeners see exactly the frames as sent, in that order
+(judged == sent == shown). An animated frame that arrives while a send is in
 flight, or that the limiter rejects, is dropped, never delayed. A static frame (static program, static
 setParam) is never dropped: it waits (latest only) while a send is in flight or the limiter rejects it and
 goes out as soon as it may, at most 1 s later; stop() and a program switch drop it. The limiter runs on the

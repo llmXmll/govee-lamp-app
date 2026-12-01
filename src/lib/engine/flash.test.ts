@@ -4,7 +4,9 @@
 import type { RGB } from '../color';
 import type { Frame } from '../govee/types';
 import { BUILTIN_PROGRAMS } from './builtins';
-import { FLASH_RULE, countSwings, createFlashLimiter, lampLevels, maxSwingsInWindow } from './flash';
+import { kelvinToRgb } from '../color';
+import { INITIAL_LAMP_STATE } from '../lamp/service';
+import { FLASH_RULE, countSwings, createFlashLimiter, lampLevels, lampLevelsOfState, maxSwingsInWindow } from './flash';
 import { defaultParamValues } from './normalize';
 import type { ProgramSpec } from './program';
 import { renderFrame } from './render';
@@ -282,5 +284,64 @@ describe('built-in programs never trip the limiter', () => {
       }
       expect([program.id, rejected]).toEqual([program.id, 0]);
     }
+  });
+});
+
+describe('lampLevelsOfState: the whole-lamp level the lamp state shows', () => {
+  const base = { ...INITIAL_LAMP_STATE, on: true, brightness: 80, color: RED, kelvin: null, segments: null, scene: null, music: null };
+
+  test('off is dark; segments ?? fill(color) scaled by brightness', () => {
+    expect(lampLevelsOfState({ ...base, on: false }, 15)).toEqual({ r: 0, g: 0, b: 0 });
+    expect(lampLevelsOfState(base, 15).r).toBeCloseTo(0.8, 10);
+    const half = lampLevelsOfState({ ...base, segments: [...Array(5).fill(RED), ...Array(5).fill(BLACK)] }, 10);
+    expect(half.r).toBeCloseTo(0.4, 10);
+    expect(lampLevelsOfState({ ...base, color: null, segments: null }, 15)).toEqual({ r: 0, g: 0, b: 0 });
+  });
+
+  test('per-segment brightness scales each segment', () => {
+    const dim = Array(15).fill(0);
+    expect(lampLevelsOfState(base, 15, dim)).toEqual({ r: 0, g: 0, b: 0 });
+    const halfDim = Array.from({ length: 15 }, (_, i) => (i < 5 ? 0 : 100));
+    expect(lampLevelsOfState(base, 15, halfDim).r).toBeCloseTo((0.8 * 10) / 15, 10);
+  });
+
+  test('white is its kelvin RGB approximation when no segments are known', () => {
+    const white = lampLevelsOfState({ ...base, color: null, kelvin: 4000, segments: null }, 15);
+    const rgb = kelvinToRgb(4000);
+    expect(white.r).toBeCloseTo((rgb.r / 255) * 0.8, 10);
+    expect(white.b).toBeCloseTo((rgb.b / 255) * 0.8, 10);
+  });
+
+  test('a scene or music on the lamp is an opaque lit lamp: brightness/100 on every channel, dark when off', () => {
+    expect(lampLevelsOfState({ ...base, color: null, segments: null, scene: { code: 22 } }, 15)).toEqual({ r: 0.8, g: 0.8, b: 0.8 });
+    expect(lampLevelsOfState({ ...base, music: { mode: 1, sensitivity: 50 }, brightness: 30 }, 15)).toEqual({ r: 0.3, g: 0.3, b: 0.3 });
+    expect(lampLevelsOfState({ ...base, on: false, scene: { code: 22 } }, 15)).toEqual({ r: 0, g: 0, b: 0 });
+  });
+});
+
+describe('createFlashLimiter: levels, opaque looks and forced records', () => {
+  test('admitLevels judges raw levels like admit judges frames; force records a blocked change', () => {
+    const limiter = createFlashLimiter();
+    for (let i = 0; i <= 6; i++) expect(limiter.admitLevels({ r: i % 2, g: 0, b: 0 }, i * 10)).toBe(true);
+    expect(limiter.admitLevels({ r: 1, g: 0, b: 0 }, 70)).toBe(false); // a 7th swing
+    expect(limiter.admitLevels({ r: 1, g: 0, b: 0 }, 70, true)).toBe(false); // forced: goes out, recorded, still over the rule
+    expect(limiter.admitLevels({ r: 1, g: 0, b: 0 }, 80)).toBe(true); // no change since the forced one
+    expect(limiter.admitLevels({ r: 0, g: 0, b: 0 }, 1015)).toBe(false); // 20..70 are still in the window: 6
+    expect(limiter.admitLevels({ r: 0, g: 0, b: 0 }, 1025)).toBe(true);
+  });
+
+  test('admitOpaque is a full swing on every channel and makes the next output a swing too', () => {
+    const limiter = createFlashLimiter();
+    expect(limiter.admitLevels({ r: 0.8, g: 0, b: 0 }, 0)).toBe(true);
+    expect(limiter.admitOpaque(10)).toBe(true);
+    expect(limiter.admitLevels({ r: 0.8, g: 0, b: 0 }, 20)).toBe(true); // back from a scene: a change, whatever the level
+    for (let i = 0; i < 4; i++) expect(limiter.admitLevels({ r: i % 2 ? 0.8 : 0, g: 0, b: 0 }, 30 + i * 10)).toBe(true);
+    // swings so far: opaque (10), 20, 30, 40, 50, 60 = 6
+    expect(limiter.admitOpaque(70)).toBe(false);
+    expect(limiter.admitLevels({ r: 0.8, g: 0, b: 0 }, 70)).toBe(true); // the level it already shows: no change
+    expect(limiter.admitLevels({ r: 0, g: 0, b: 0 }, 70)).toBe(false); // a 7th swing
+    expect(limiter.admitOpaque(70, true)).toBe(false); // forced
+    expect(limiter.admitLevels({ r: 0.8, g: 0, b: 0 }, 1015)).toBe(false); // 20..70 still inside
+    expect(limiter.admitLevels({ r: 0.8, g: 0, b: 0 }, 1075)).toBe(true);
   });
 });
