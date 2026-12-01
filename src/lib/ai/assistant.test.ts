@@ -74,8 +74,25 @@ const msg = (role: ChatMessage['role'], text: string, patch: Partial<ChatMessage
   ...patch,
 });
 
-const apiError = (status: number, type: string, message: string) =>
-  Anthropic.APIError.generate(status, { type: 'error', error: { type, message } }, undefined, new Headers());
+/** Turns an error response into the APIError the SDK client throws for it, error_code subclasses included. */
+class ErrorMaker extends Anthropic {
+  make(status: number, body: object) {
+    return this.makeStatusError(status, body, undefined, new Headers());
+  }
+}
+const errorMaker = new ErrorMaker({ apiKey: 'sk-ant-test' });
+
+const apiError = (status: number, type: string, message?: string, errorCode?: string) =>
+  errorMaker.make(status, {
+    type: 'error',
+    error: { type, message, ...(errorCode ? { details: { error_code: errorCode } } : {}) },
+  });
+
+/** Matches exactly this text. */
+const exactly = (text: string) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
+
+const WAIT_AND_RETRY = "Your key hit Claude's rate limit. Wait a minute and try again.";
+const SPEND_LIMIT = 'Your Claude API spend limit was reached. Raise it in the Claude Console.';
 
 async function expectFailure(promise: Promise<unknown>, code: AssistantErrorCode): Promise<AssistantError> {
   const error = await promise.then(
@@ -258,7 +275,10 @@ describe('askAssistant errors', () => {
     ['AuthenticationError -> code auth with message mentioning Settings', () => apiError(401, 'authentication_error', 'invalid x-api-key'), 'auth', /Settings/],
     ['PermissionDeniedError -> code auth, pointing at Settings', () => apiError(403, 'permission_error', 'not allowed'), 'auth', /Settings/],
     ['NotFoundError (bad model id) -> unknown, naming the model and Settings', () => apiError(404, 'not_found_error', 'model: x'), 'unknown', /claude-sonnet-5-5.*Settings/],
-    ['RateLimitError -> rate_limited', () => apiError(429, 'rate_limit_error', 'slow down'), 'rate_limited', /\w/],
+    ['RateLimitError -> rate_limited', () => apiError(429, 'rate_limit_error', 'slow down'), 'rate_limited', exactly(WAIT_AND_RETRY)],
+    ['ramp limit (429 ramp_limit_exceeded) -> rate_limited, wait and try again', () => apiError(429, 'rate_limit_error', 'Usage is growing too fast.', 'ramp_limit_exceeded'), 'rate_limited', exactly(WAIT_AND_RETRY)],
+    ['contract spend limit -> rate_limited, raise it in the Console, then the API message', () => apiError(429, 'rate_limit_error', 'Contract spend limit reached.', 'contract_spend_limit_reached'), 'rate_limited', exactly(`${SPEND_LIMIT} Contract spend limit reached.`)],
+    ['enforced spend limit -> rate_limited, raise it in the Console, then the API message', () => apiError(429, 'rate_limit_error', 'Monthly usage limit reached.', 'enforced_spend_limit_reached'), 'rate_limited', exactly(`${SPEND_LIMIT} Monthly usage limit reached.`)],
     ['529/overloaded -> overloaded', () => apiError(529, 'overloaded_error', 'Overloaded'), 'overloaded', /\w/],
     ['APIConnectionError -> network', () => new Anthropic.APIConnectionError({ message: 'Connection error.' }), 'network', /internet/i],
     ['APIConnectionTimeoutError -> network', () => new Anthropic.APIConnectionTimeoutError(), 'network', /\w/],
@@ -270,6 +290,15 @@ describe('askAssistant errors', () => {
     const error = await expectFailure(askAssistant(input({ client })), code);
     expect(error.message).toMatch(message);
     expect(create).not.toHaveBeenCalled();
+  });
+
+  test('a spend limit without an API message shows only the spend-limit sentence', async () => {
+    const spendLimit = apiError(429, 'rate_limit_error', undefined, 'enforced_spend_limit_reached');
+    expect(spendLimit).toBeInstanceOf(Anthropic.EnforcedSpendLimitReachedError); // what the SDK client throws
+    const { client, parse } = fakeClient();
+    parse.mockRejectedValue(spendLimit);
+    const error = await expectFailure(askAssistant(input({ client })), 'rate_limited');
+    expect(error.message).toBe(SPEND_LIMIT);
   });
 
   test('aborted signal -> cancelled', async () => {
@@ -326,5 +355,11 @@ describe('createClient', () => {
     } finally {
       delete scope.document;
     }
+  });
+
+  test('retries a failed request at most once and gives up on a hung one after 5 minutes', () => {
+    const client = createClient('sk-ant-test');
+    expect(client.maxRetries).toBe(1);
+    expect(client.timeout).toBe(300_000);
   });
 });

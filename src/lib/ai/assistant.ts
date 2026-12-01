@@ -214,6 +214,9 @@ function throwIfUnfinished(stopReason: string | null): void {
 const invalidOutput = () =>
   new AssistantError("Claude's answer came back in a shape the app can't use. Please try again.", 'invalid_output');
 
+/** 429 error codes that waiting won't fix: an organization spend limit. (A ramp limit passes with time.) */
+const SPEND_LIMIT_CODES = new Set<string | null>(['contract_spend_limit_reached', 'enforced_spend_limit_reached']);
+
 /** Typed SDK errors -> one friendly sentence each. Once the user cancels, nothing else is reported. */
 function toAssistantError(error: unknown, { signal, settings }: AskAssistantInput): AssistantError {
   const fail = (message: string, code: AssistantErrorCode) => new AssistantError(message, code);
@@ -233,6 +236,10 @@ function toAssistantError(error: unknown, { signal, settings }: AskAssistantInpu
   }
   if (error instanceof Anthropic.NotFoundError) {
     return fail(`The model "${settings.aiModel}" isn't available to your API key. Pick another one in Settings.`, 'unknown');
+  }
+  if (error instanceof Anthropic.RateLimitError && SPEND_LIMIT_CODES.has(error.errorCode)) {
+    const message = 'Your Claude API spend limit was reached. Raise it in the Claude Console.';
+    return fail(error.apiMessage ? `${message} ${error.apiMessage}` : message, 'rate_limited');
   }
   if (error instanceof Anthropic.RateLimitError) {
     return fail("Your key hit Claude's rate limit. Wait a minute and try again.", 'rate_limited');
