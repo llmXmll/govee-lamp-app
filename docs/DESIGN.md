@@ -83,7 +83,8 @@ iOS has ... I love aesthetical designs and symmetry and alignment should be corr
    and outer margins; last rows align to the leading edge.
 5. `borderCurve: 'continuous'` on rounded views; radii from tokens.
 6. Tabular numbers on live values; shared baselines in rows; SF Symbols for icons.
-7. Reduce Motion handled; targets at least 44 pt.
+7. Reduce Motion handled; targets at least 44 pt (exception: the 15 stacked lamp segments, whose column is at least
+   44 pt wide and acts as one tap/drag target).
 
 Automated guards: `src/constants/design-lint.test.ts` (Task 16) scans `src/app` and `src/components` for
 rules 1, 4 and 5 and for hard-coded colours; the web e2e (Task 15) measures the gutter, grid gaps and

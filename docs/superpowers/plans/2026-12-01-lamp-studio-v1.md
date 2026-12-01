@@ -24,6 +24,7 @@
 - UX (owner has ADHD): one obvious action per area, big touch targets (min 44 pt), instant visual feedback, no walls of text, progressive disclosure. Use tokens from `src/constants/theme.ts` and the UI kit; no hardcoded colors in screens.
 - **Feel and layout (owner, 2026-12-01: "buttery smooth ... that classy bounce that iOS has ... symmetry and alignment"):** `docs/DESIGN.md` is binding for every UI task: UI-thread motion (Reanimated 4 + gesture-handler 3, never `PanResponder`), the `Motion` springs, `PressableScale` on every tappable, native bounce/large titles/tabs/sheets, haptics through one helper, 4-pt `Spacing` tokens only, a 16/20 pt gutter as the one leading edge, symmetric grids, `borderCurve: 'continuous'`, tabular numbers on live values. Reviewers check its checklist.
 - **Red (owner, 2026-12-01: "I love red"):** the accent is red (`#FF3040`), the AI accent coral (`#FF7A5C`); a featured Red collection of built-in programs leads Home.
+- **Flash safety (controller ruling, 2026-12-01):** the lamp and the on-screen preview never flash more than 3 times in any 1 s (WCAG 2.3.1). Metric in `src/lib/engine/flash.ts`: per-channel whole-lamp level (mean over segments of channel/255 x frame brightness/100); a swing is a monotonic run of at least 0.25 between reversals; at most 6 swings per channel in any 1 s. Single effects stay at 2 flashes/s or less by construction (renderer), compositions are held by a frame limiter in the player (Task 18), sequences run output steps at least 250 ms apart (Task 4), and a turn's lamp calls start at least 250 ms apart (Task 18).
 - Tests live next to modules as `*.test.ts(x)`. RNTL 14 `render`, `fireEvent.*`, `renderHook`, `act` are async: always `await` them. `npm run typecheck` and `npm test` must pass.
 - Each task works in its own git worktree/branch, touches only the files its **Files** block lists, and commits only those files.
 
@@ -444,7 +445,7 @@ Expected: FAIL (modules missing).
 
 ## Wave A+: feel foundation and the Red collection (added 2026-12-01 from the owner's requests)
 
-Task 16 starts when Task 9 is merged; Task 17 when Tasks 5 and 7 are merged. Wave B starts after both.
+Task 16 starts when Task 9 is merged; Task 17 when Tasks 5 and 7 are merged; Task 18 when Tasks 4 and 5 are merged (it can run beside Task 17). Wave B starts after all three.
 
 ### Task 16: Feel foundation and red theme
 
@@ -497,7 +498,7 @@ Task 16 starts when Task 9 is merged; Task 17 when Tasks 5 and 7 are merged. Wav
 'every Red collection program normalizes with zero warnings'
 'ids are unique, start with builtin-red- and do not collide with other built-ins'
 'red dominates: rendered every 100 ms for 12 s, >= 85% of lit segments (luminance > 8%) have hue 330-30 deg' // the sunrise is exempt in its last third; native programs skipped
-'flash safety: no segment and no whole-lamp mean has more than 3 direction-reversing luminance swings > 25% in any 1 s'
+'flash safety (flash.ts metric, threshold 0.25 absolute, sampled every 100 ms and every 33 ms over 12 s): no channel of the whole-lamp level and no channel of any single segment has more than 3 swings in any 1 s'
 'findBuiltin("builtin-red-night-red") returns Night Red'
 // prompt.test.ts
 'the system prompt says the owner loves red and stays byte-identical across calls'
@@ -507,7 +508,33 @@ Task 16 starts when Task 9 is merged; Task 17 when Tasks 5 and 7 are merged. Wav
 - [ ] **Step 4: Run** `npx jest` and `npx tsc --noEmit`. Expected: PASS / exit 0.
 - [ ] **Step 5: Commit** `feat(engine): the Red collection built-ins`
 
-## Wave B: screens (start after Wave A and Tasks 16-17 are merged; Tasks 11-14 run in parallel)
+### Task 18: Flash guard
+
+**Files:**
+- Modify: `src/lib/engine/flash.ts` (+ `flash.test.ts`), `src/lib/engine/player.ts` (+ `player.test.ts`), `src/lib/ai/executor.ts` (+ `executor.test.ts`)
+
+**Interfaces:**
+- Consumes: `lampLevels`, `countSwings`, `maxSwingsInWindow`, `FLASH_RULE` (Task 5 fix, `flash.ts`); `LampService.cancelSequence()` (Task 4 fix); `createPlayer` (Task 6); the executor's per-turn `lampQueue` (Task 8).
+- Produces: `createFlashLimiter(rule = FLASH_RULE): { admit(frame: Frame, tMs: number): boolean; reset(): void }` in `flash.ts`; the player drops animated frames the limiter rejects (neither sent nor shown) and resets it on every play/stop; `player.play()` calls `lamp.cancelSequence()` synchronously before its first lamp call (`PlayerDeps.lamp` picks it); the executor starts consecutive lamp/player calls of one turn at least 250 ms apart.
+
+- [ ] **Step 1: Tests first**
+```
+// flash.test.ts
+'createFlashLimiter admits a 2 Hz red/black square wave and rejects the frame that would make a 4th flash within 1 s'
+'a rejected frame does not count; frames are admitted again once the window slides'
+// player.test.ts
+'a fake render flashing red/black at 5 Hz reaches the lamp and the onFrame listeners at most 3 times a second (maxSwingsInWindow <= 6 on what was sent and shown)'
+'frames the limiter drops are neither sent nor shown; stop() and play() reset it'
+'play() calls lamp.cancelSequence() before its first lamp call; static frames and setParam are not limited'
+// executor.test.ts
+'two lamp actions in one turn start at least 250 ms apart (fake timers); store-only actions are not delayed'
+```
+- [ ] **Step 2: Run** `npx jest src/lib/engine src/lib/ai --reporters=default`. Expected: FAIL.
+- [ ] **Step 3: Implement.** The limiter judges whole-lamp levels only (single segments may twinkle). It never delays: it admits or drops, so animations stay on time.
+- [ ] **Step 4: Run** `npx jest --reporters=default` and `npx tsc --noEmit`. Expected: PASS / exit 0.
+- [ ] **Step 5: Commit** `feat(safety): flash limiter for animations; programs cancel sequences; spaced AI lamp calls`
+
+## Wave B: screens (start after Wave A and Tasks 16-18 are merged; Tasks 11-14 run in parallel)
 
 Common to Tasks 11-14: screens use only hooks, singletons (`lamp`, `player`, `chat`, `useAppStore`, `connectLamp`) and the component library; no protocol code. Each screen gets an e2e spec (`e2e/<screen>.e2e.mjs`) written first, run RED (route missing / testID missing), then GREEN. Run `npm run e2e` (it builds once). Pure helpers extracted from screens get jest tests. Every screen follows `docs/DESIGN.md` with Task 16's `PressableScale`, `Motion`, `haptic`, `gutter` and `gridItemWidth`: native large-title headers, `formSheet` routes with detents for screen-sized sheets, `FlatList` for long lists, layout animations for inserts/removals.
 
