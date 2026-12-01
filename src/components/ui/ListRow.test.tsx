@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { Switch, Text } from 'react-native';
 
 import { Colors } from '@/constants/theme';
 
@@ -38,5 +38,31 @@ describe('ListRow', () => {
   it('shows destructive rows in the danger color', async () => {
     await render(<ListRow title="Delete program" destructive onPress={jest.fn()} />);
     expect(screen.getByText('Delete program')).toHaveStyle({ color: Colors.danger });
+  });
+
+  it('keeps an interactive right-slot control as its own accessible element', async () => {
+    const onPress = jest.fn();
+    const onValueChange = jest.fn();
+    await render(
+      <ListRow
+        title="Night light"
+        onPress={onPress}
+        right={<Switch accessibilityLabel="Night light on" value={false} onValueChange={onValueChange} />}
+      />,
+    );
+    const row = screen.getByRole('button', { name: 'Night light' });
+    const toggle = screen.getByRole('switch', { name: 'Night light on' });
+    // VoiceOver reaches the switch: no accessible element (like the row's button) wraps it.
+    expect(row).not.toContainElement(toggle);
+    for (let parent = toggle.parent; parent; parent = parent.parent) {
+      expect(parent.props.accessible).not.toBe(true);
+    }
+
+    await fireEvent(toggle, 'valueChange', true);
+    expect(onValueChange).toHaveBeenCalledWith(true);
+    expect(onPress).not.toHaveBeenCalled();
+
+    await fireEvent.press(row);
+    expect(onPress).toHaveBeenCalledTimes(1);
   });
 });

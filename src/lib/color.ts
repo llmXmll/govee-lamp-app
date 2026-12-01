@@ -9,12 +9,23 @@ export type HSV = { h: number; s: number; v: number }; // h 0-360, s 0-1, v 0-1
 export const BLACK: RGB = { r: 0, g: 0, b: 0 };
 export const WHITE: RGB = { r: 255, g: 255, b: 255 };
 
-export const clamp = (v: number, lo: number, hi: number): number =>
-  Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo;
+/*
+ * The helpers marked 'worklet' also run on the UI thread (the color controls follow the finger
+ * there). The directive is a plain string: this file still imports nothing from React Native.
+ */
 
-export const clampByte = (v: number): number => Math.round(clamp(v, 0, 255));
+export const clamp = (v: number, lo: number, hi: number): number => {
+  'worklet';
+  return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : lo;
+};
+
+export const clampByte = (v: number): number => {
+  'worklet';
+  return Math.round(clamp(v, 0, 255));
+};
 
 export function rgb(r: number, g: number, b: number): RGB {
+  'worklet';
   return { r: clampByte(r), g: clampByte(g), b: clampByte(b) };
 }
 
@@ -39,6 +50,7 @@ export function parseHex(input: string): RGB | null {
 }
 
 export function toHex(c: RGB): string {
+  'worklet';
   const h = (n: number) => clampByte(n).toString(16).padStart(2, '0');
   return `#${h(c.r)}${h(c.g)}${h(c.b)}`;
 }
@@ -53,6 +65,7 @@ export function fromInt(n: number): RGB {
 }
 
 export function equalRGB(a: RGB | null | undefined, b: RGB | null | undefined): boolean {
+  'worklet';
   if (!a || !b) return a === b;
   return a.r === b.r && a.g === b.g && a.b === b.b;
 }
@@ -72,6 +85,7 @@ export function scale(c: RGB, factor: number): RGB {
 }
 
 export function rgbToHsv(c: RGB): HSV {
+  'worklet';
   const r = c.r / 255;
   const g = c.g / 255;
   const b = c.b / 255;
@@ -90,6 +104,7 @@ export function rgbToHsv(c: RGB): HSV {
 }
 
 export function hsvToRgb({ h, s, v }: HSV): RGB {
+  'worklet';
   const hh = ((h % 360) + 360) % 360;
   const c = v * s;
   const x = c * (1 - Math.abs(((hh / 60) % 2) - 1));

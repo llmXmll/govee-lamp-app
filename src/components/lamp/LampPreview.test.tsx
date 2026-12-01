@@ -45,6 +45,12 @@ describe('LampPreview', () => {
     expect(onSegmentPress).toHaveBeenCalledWith(3);
   });
 
+  it('makes the column one tap target: each segment reaches 44 pt wide and halfway into the gaps', async () => {
+    await render(<LampPreview colors={fifteen} brightness={80} on onSegmentPress={jest.fn()} />);
+    // md: 18 pt bar, 2 pt gaps
+    expect(screen.getByTestId('lamp-preview-seg-7').props.hitSlop).toEqual({ left: 13, right: 13, top: 1, bottom: 1 });
+  });
+
   it('is not pressable without onSegmentPress', async () => {
     await render(<LampPreview colors={fifteen} brightness={80} on />);
     expect(screen.queryAllByRole('button')).toHaveLength(0);

@@ -1,9 +1,10 @@
 export { AppText, type AppTextProps } from './AppText';
-export { Button, tapHaptic, type ButtonProps, type ButtonVariant } from './Button';
+export { Button, type ButtonProps, type ButtonVariant } from './Button';
 export { Card, type CardProps } from './Card';
 export { Chip, type ChipProps } from './Chip';
 export { EmptyState, type EmptyStateProps } from './EmptyState';
 export { ListRow, type ListRowProps } from './ListRow';
+export { PressableScale, type PressableScaleProps } from './PressableScale';
 export { Screen, type ScreenProps } from './Screen';
 export { SectionHeader } from './SectionHeader';
 export { SegmentedControl, type SegmentedControlProps, type SegmentedOption } from './SegmentedControl';

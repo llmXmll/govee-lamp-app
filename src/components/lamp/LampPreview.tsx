@@ -1,9 +1,10 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useId } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Svg, { Defs, Ellipse, RadialGradient, Stop } from 'react-native-svg';
 
-import { Colors, Radius } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { Colors, HitTarget, LampArt, Radius } from '@/constants/theme';
 import { BLACK, clamp, rgb, toHex, type RGB } from '@/lib/color';
 
 export type LampPreviewProps = {
@@ -14,26 +15,22 @@ export type LampPreviewProps = {
   on: boolean;
   /** sm: list thumbnails, md: cards (default), lg: the Home hero. */
   size?: 'sm' | 'md' | 'lg';
-  /** Makes every segment a button, e.g. to pick segments in Studio. */
+  /**
+   * Makes every segment a button, e.g. to pick segments in Studio. The segments are exempt from the
+   * 44 pt height rule: the column is 44 pt wide and each segment reaches halfway into its gaps, so
+   * the column is one continuous tap target.
+   */
   onSegmentPress?: (i: number) => void;
   /** Segments drawn with a selection ring. */
   selected?: number[];
   testID?: string;
 };
 
-const SIZES = {
-  sm: { bar: 8, segment: 6, gap: 1, width: 72 },
-  md: { bar: 18, segment: 12, gap: 2, width: 150 },
-  lg: { bar: 26, segment: 20, gap: 2, width: 230 },
-} as const;
-
-/** Minimum touch width of a pressable segment. */
-const HIT_WIDTH = 44;
 /** An unlit lamp: every segment the same dim gray. */
 const OFF_COLOR = Colors.textFaint;
 const OFF_OPACITY = 0.2;
 /** Shading across the bar (dark edges, bright middle) that makes it read as a glowing tube. */
-const GLOSS = ['rgba(0,0,0,0.22)', 'rgba(255,255,255,0.24)', 'rgba(0,0,0,0.22)'] as const;
+const GLOSS = [Colors.glossEdge, Colors.glossShine, Colors.glossEdge] as const;
 
 /**
  * The glow color: the average of the segment colors, rescaled so its strongest channel matches
@@ -67,13 +64,13 @@ export function LampPreview({ colors, brightness, on, size = 'md', onSegmentPres
   const prefix = testID ?? 'lamp-preview';
   // SVG ids are global on web: make the gradient id unique per lamp (useId may contain ':' or '«»').
   const glowId = `glow${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
-  const s = SIZES[size];
+  const s = LampArt[size];
   const count = colors.length;
   const level = clamp(brightness, 0, 100) / 100;
   const barHeight = count * s.segment + Math.max(0, count - 1) * s.gap;
   const glowPad = Math.round(barHeight * 0.12);
   const glowHeight = barHeight + glowPad * 2;
-  const columnWidth = onSegmentPress ? Math.max(s.bar, HIT_WIDTH) : s.bar;
+  const columnWidth = onSegmentPress ? Math.max(s.bar, HitTarget) : s.bar;
   const slop = (columnWidth - s.bar) / 2;
   const glow = on ? toHex(glowColor(colors)) : null;
   const radius = s.bar / 2;
@@ -89,16 +86,17 @@ export function LampPreview({ colors, brightness, on, size = 'md', onSegmentPres
     const style = [
       { width: s.bar, height: s.segment },
       on ? { backgroundColor: hex, opacity: 0.4 + 0.6 * level } : { backgroundColor: OFF_COLOR, opacity: OFF_OPACITY },
-      i === count - 1 ? { borderTopLeftRadius: radius, borderTopRightRadius: radius } : null,
-      i === 0 ? { borderBottomLeftRadius: radius, borderBottomRightRadius: radius } : null,
+      i === count - 1 ? { borderTopLeftRadius: radius, borderTopRightRadius: radius, borderCurve: 'continuous' as const } : null,
+      i === 0 ? { borderBottomLeftRadius: radius, borderBottomRightRadius: radius, borderCurve: 'continuous' as const } : null,
       isSelected ? styles.selected : null,
     ];
     return onSegmentPress ? (
-      <Pressable
+      <PressableScale
         key={i}
         {...common}
-        accessibilityRole="button"
-        hitSlop={{ left: slop, right: slop }}
+        haptic="selection"
+        // Out to the 44 pt column and halfway into the gaps: neighbours never overlap.
+        hitSlop={{ left: slop, right: slop, top: s.gap / 2, bottom: s.gap / 2 }}
         onPress={() => onSegmentPress(i)}
         style={style}
       />
@@ -139,7 +137,7 @@ export function LampPreview({ colors, brightness, on, size = 'md', onSegmentPres
           colors={GLOSS}
           start={{ x: 0, y: 0.5 }}
           end={{ x: 1, y: 0.5 }}
-          style={[styles.gloss, { left: slop, width: s.bar, height: barHeight, borderRadius: radius }]}
+          style={[styles.gloss, { left: slop, width: s.bar, height: barHeight }]}
         />
       </View>
       <View style={[styles.neck, { width: Math.max(2, s.bar * 0.35), height: Math.max(4, s.segment * 0.6) }]} />
@@ -168,12 +166,15 @@ const styles = StyleSheet.create({
   gloss: {
     position: 'absolute',
     top: 0,
+    borderRadius: Radius.pill,
+    borderCurve: 'continuous',
   },
   neck: {
     backgroundColor: Colors.surfacePressed,
   },
   base: {
     borderRadius: Radius.pill,
+    borderCurve: 'continuous',
     backgroundColor: Colors.surfaceRaised,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Colors.borderStrong,

@@ -21,3 +21,37 @@ jest.mock('expo-keep-awake', () => ({
   deactivateKeepAwake: jest.fn(async () => undefined),
   useKeepAwake: jest.fn(),
 }));
+
+/*
+ * Reanimated 4, react-native-worklets and gesture-handler 3, set up as their packages document:
+ * - gesture-handler: its `jestSetup` file (mocks the native module and the native detector). Gesture
+ *   callbacks then run on the JS thread, and tests drive them with `react-native-gesture-handler/jest-utils`.
+ * - worklets: its JS mock (`react-native-worklets/src/mock`); `scheduleOnRN` runs on a microtask.
+ * - Reanimated: the JS implementation plus `setUpTests()` (adds `toHaveAnimatedStyle`). Reanimated's
+ *   jest resolver (`react-native-reanimated/jest/resolver`) makes these of its `.native` modules resolve
+ *   to their web versions; that resolver belongs in the jest config, so the same swap is done here.
+ */
+require('react-native-gesture-handler/jestSetup');
+jest.mock('react-native-worklets', () => require('react-native-worklets/src/mock'));
+{
+  const path = require('path');
+  const reanimated = path.dirname(require.resolve('react-native-reanimated'));
+  const webInJest = [
+    'initializers',
+    'mutables',
+    'mappers',
+    'ConfigHelper',
+    'UpdateLayoutAnimations',
+    'hook/useAnimatedRef',
+    'hook/useAnimatedStyle',
+    'WorkletEventHandler',
+    'createAnimatedComponent/JSPropsUpdater',
+    'updateProps/updateProps',
+    'animation/util',
+    'css/component/AnimatedComponent',
+  ];
+  for (const file of webInJest) {
+    jest.doMock(path.join(reanimated, `${file}.native.js`), () => jest.requireActual(path.join(reanimated, `${file}.js`)));
+  }
+}
+require('react-native-reanimated').setUpTests();

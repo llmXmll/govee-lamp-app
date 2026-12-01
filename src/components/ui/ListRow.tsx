@@ -1,10 +1,12 @@
+import { SymbolView } from 'expo-symbols';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Colors, Radius, Spacing } from '@/constants/theme';
+import { haptic } from '@/lib/haptics';
 
 import { AppText } from './AppText';
-import { tapHaptic } from './Button';
+import { PressableScale } from './PressableScale';
 
 export type ListRowProps = {
   title: string;
@@ -20,17 +22,18 @@ export type ListRowProps = {
   testID?: string;
 };
 
-/** Wraps a handler so it gives haptic feedback first. */
-const withHaptic = (handler?: () => void) =>
-  handler &&
-  (() => {
-    tapHaptic();
-    handler();
-  });
+const ICON_BOX = 40;
+const CHEVRON = 14;
+const MIN_HEIGHT = 56;
+const LONG_PRESS = [{ name: 'longpress' }];
 
-/** One row of a list or settings group; a button when it has a press handler. */
+/**
+ * One row of a list or settings group; a button when it has a press handler. The row's button is
+ * its icon and text: the right slot stays outside it, so a switch or button there is its own
+ * element for VoiceOver (and never swallowed by the row).
+ */
 export function ListRow({ title, subtitle, icon, right, onPress, onLongPress, destructive, testID }: ListRowProps) {
-  const content = (
+  const main = (
     <>
       {icon ? (
         <View style={styles.icon}>
@@ -47,28 +50,63 @@ export function ListRow({ title, subtitle, icon, right, onPress, onLongPress, de
           </AppText>
         ) : null}
       </View>
-      {right ?? (onPress ? <AppText variant="h3" color="textFaint">›</AppText> : null)}
     </>
   );
 
   if (!onPress && !onLongPress) {
     return (
       <View testID={testID} style={styles.row}>
-        {content}
+        <View style={styles.main}>{main}</View>
+        {right}
       </View>
     );
   }
   return (
-    <Pressable
+    // The whole row takes touches (press spring, light haptic); screen readers get the main part
+    // as the button and the right slot as separate elements.
+    <PressableScale
       testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      accessibilityValue={subtitle ? { text: subtitle } : undefined}
-      onPress={withHaptic(onPress)}
-      onLongPress={withHaptic(onLongPress)}
-      style={({ pressed }) => [styles.row, pressed ? styles.pressed : null]}>
-      {content}
-    </Pressable>
+      accessible={false}
+      scaleTo={0.98}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      style={styles.row}>
+      <View
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityValue={subtitle ? { text: subtitle } : undefined}
+        accessibilityActions={onLongPress ? LONG_PRESS : undefined}
+        onAccessibilityAction={(e) => {
+          if (e.nativeEvent.actionName !== 'longpress' || !onLongPress) return;
+          haptic('light');
+          onLongPress();
+        }}
+        onAccessibilityTap={
+          onPress
+            ? () => {
+                haptic('light');
+                onPress();
+              }
+            : undefined
+        }
+        style={styles.main}>
+        {main}
+      </View>
+      {right ?? (onPress ? (
+        <SymbolView
+          name="chevron.right"
+          size={CHEVRON}
+          weight="semibold"
+          tintColor={Colors.textFaint}
+          fallback={
+            <AppText variant="h3" color="textFaint" aria-hidden>
+              ›
+            </AppText>
+          }
+        />
+      ) : null)}
+    </PressableScale>
   );
 }
 
@@ -77,25 +115,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
-    minHeight: 56,
+    minHeight: MIN_HEIGHT,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
     borderRadius: Radius.md,
+    borderCurve: 'continuous',
   },
-  pressed: {
-    backgroundColor: Colors.surfacePressed,
+  main: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
   },
   icon: {
-    width: 40,
-    height: 40,
+    width: ICON_BOX,
+    height: ICON_BOX,
     borderRadius: Radius.sm,
+    borderCurve: 'continuous',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.surfaceRaised,
   },
   text: {
     flex: 1,
-    gap: Spacing.xxs,
   },
   title: {
     fontWeight: '600',

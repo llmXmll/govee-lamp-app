@@ -1,7 +1,9 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
-import { tapHaptic } from '@/components/ui/Button';
-import { Colors, Spacing } from '@/constants/theme';
+import { PressableScale } from '@/components/ui/PressableScale';
+import { Colors, gridItemWidth, Motion, Radius, Spacing } from '@/constants/theme';
 
 export type SwatchesProps = {
   /** "#rrggbb" colors, one round swatch each. */
@@ -9,64 +11,98 @@ export type SwatchesProps = {
   /** The swatch to ring (compared case-insensitively). */
   selected?: string | null;
   onSelect: (hex: string) => void;
-  /** Swatch diameter in points (default 44, the minimum comfortable touch target). */
+  /** Swatch diameter in points until the grid has measured its width (default 44, the minimum touch target). */
   size?: number;
+  /** Swatches per row (default 6); each one fills an equal-width cell of the measured width. */
+  columns?: number;
   testID?: string;
 };
 
-/** Wrapping grid of round color swatches; the selected one gets a bright ring and a glow. */
-export function Swatches({ colors, selected, onSelect, size = 44, testID }: SwatchesProps) {
+const GAP = Spacing.sm;
+const RING = 3;
+/** The ring starts this much smaller and springs out to the swatch's edge. */
+const RING_FROM = 0.8;
+
+/**
+ * Grid of round color swatches in equal-width cells (DESIGN.md §2): w = (W - (columns - 1) * gap) /
+ * columns from the measured width, so rows line up edge to edge; a short last row starts at the
+ * leading edge. The selected swatch gets a ring inside its cell (Motion.snappy) and a glow; a tap
+ * ticks. Screen readers get selected buttons on iOS and a radio group on web.
+ */
+export function Swatches({ colors, selected, onSelect, size = 44, columns = 6, testID }: SwatchesProps) {
   const prefix = testID ?? 'swatch';
+  const web = Platform.OS === 'web';
   const current = selected?.toLowerCase();
+  const [width, setWidth] = useState(0);
+  const cell = width > 0 ? gridItemWidth(width, columns, GAP) : size;
   return (
-    <View style={styles.grid}>
+    <View
+      testID={prefix}
+      role={web ? 'radiogroup' : undefined}
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      style={styles.grid}>
       {colors.map((hex, i) => {
         const isSelected = hex.toLowerCase() === current;
         return (
-          <Pressable
+          <PressableScale
             key={`${i}:${hex}`}
             testID={`${prefix}-${hex}`}
-            accessibilityRole="button"
+            accessibilityRole={web ? 'radio' : 'button'}
             accessibilityLabel={`Color ${hex}`}
-            // aria-selected also reaches react-native-web, which ignores accessibilityState.
-            aria-selected={isSelected}
-            onPress={() => {
-              tapHaptic();
-              onSelect(hex);
-            }}
-            style={({ pressed }) => [
+            // aria-* (not accessibilityState) so react-native-web gets them too.
+            aria-checked={web ? isSelected : undefined}
+            aria-selected={web ? undefined : isSelected}
+            haptic="selection"
+            onPress={() => onSelect(hex)}
+            style={[
               styles.swatch,
-              { width: size, height: size, borderRadius: size / 2, backgroundColor: hex },
-              isSelected ? [styles.selected, { shadowColor: hex }] : null,
-              pressed ? styles.pressed : null,
-            ]}
-          />
+              { width: cell, height: cell, backgroundColor: hex },
+              isSelected ? [styles.glow, { shadowColor: hex }] : null,
+            ]}>
+            <Ring on={isSelected} />
+          </PressableScale>
         );
       })}
     </View>
   );
 }
 
+/** The selection ring, drawn inside the swatch. */
+function Ring({ on }: { on: boolean }) {
+  const shown = useSharedValue(on ? 1 : 0);
+  useEffect(() => {
+    shown.set(withSpring(on ? 1 : 0, Motion.snappy));
+  }, [on, shown]);
+  const style = useAnimatedStyle(() => ({
+    opacity: shown.get(),
+    transform: [{ scale: RING_FROM + (1 - RING_FROM) * shown.get() }],
+  }));
+  return <Animated.View style={[styles.ring, style]} />;
+}
+
 const styles = StyleSheet.create({
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: Spacing.md,
+    gap: GAP,
   },
   swatch: {
+    borderRadius: Radius.pill,
+    borderCurve: 'continuous',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Colors.borderStrong,
     shadowOffset: { width: 0, height: 0 },
   },
-  selected: {
-    borderWidth: 3,
-    borderColor: Colors.text,
+  glow: {
     shadowOpacity: 0.8,
     shadowRadius: 10,
-    transform: [{ scale: 1.08 }],
   },
-  pressed: {
-    opacity: 0.8,
-    transform: [{ scale: 0.92 }],
+  ring: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: Radius.pill,
+    borderCurve: 'continuous',
+    borderWidth: RING,
+    borderColor: Colors.text,
+    pointerEvents: 'none',
   },
 });

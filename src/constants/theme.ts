@@ -1,6 +1,6 @@
 /**
- * Design tokens for Lamp Studio. Dark-first (it's a lamp app, used in dim rooms).
- * Import from '@/constants/theme'. Do not hardcode colors in screens; add a token instead.
+ * Design tokens for Lamp Studio (docs/DESIGN.md). Dark-first (it's a lamp app, used in dim rooms).
+ * Import from '@/constants/theme'. This is the only file with colour literals: add a token instead.
  */
 import { Platform } from 'react-native';
 
@@ -14,22 +14,51 @@ export const Colors = {
   text: '#F5F5F7',
   textDim: '#A1A1AA',
   textFaint: '#6B6B76',
-  /** Warm lamp glow: primary accent. */
-  accent: '#FFB547',
-  accentText: '#1A1206',
-  /** AI / magic accent. */
-  magic: '#8B6CFF',
-  magicText: '#FFFFFF',
+  /** The owner's red: primary accent (primary buttons, selection, sliders). */
+  accent: '#FF3040',
+  accentText: '#FFFFFF',
+  /** AI / magic accent: a warm coral in the accent's family. */
+  magic: '#FF7A5C',
+  magicText: '#1A0A06',
   success: '#34C759',
   warning: '#FFCC00',
+  /** iOS system red. It is close to the accent: always pair it with an icon and words. */
   danger: '#FF453A',
   overlay: 'rgba(0,0,0,0.55)',
+  /** Translucent fills and edges (explicit tokens: never append alpha to a colour string). */
+  accentTint: 'rgba(255,48,64,0.16)',
+  dangerTint: 'rgba(255,69,58,0.16)',
+  dangerEdge: 'rgba(255,69,58,0.5)',
+  /** Neutral info tone (demo lamp, hints): unlike the red accent, it never reads as an error. */
+  neutralTint: 'rgba(255,255,255,0.06)',
+  /** Shading across the lamp bar: dark edges and a bright middle, so it reads as a glowing tube. */
+  glossEdge: 'rgba(0,0,0,0.22)',
+  glossShine: 'rgba(255,255,255,0.24)',
 } as const;
 
 export type ColorToken = keyof typeof Colors;
 
+/**
+ * Colours sent to the lamp by the one-tap swatches (content, not UI colours): lowercase "#rrggbb",
+ * because swatch testIDs are built from them. Warm white and white first, then a rainbow.
+ */
+export const LampSwatchColors = {
+  warmWhite: '#ffb547',
+  white: '#ffffff',
+  red: '#ff0000',
+  orange: '#ff7a00',
+  yellow: '#ffe600',
+  green: '#00ff3c',
+  teal: '#00ffc8',
+  cyan: '#00e5ff',
+  blue: '#0047ff',
+  purple: '#8a00ff',
+  magenta: '#ff00d4',
+  pink: '#ff4fa3',
+} as const;
+
+/** The 4-pt grid: every margin, padding and gap comes from here (or is 0). */
 export const Spacing = {
-  xxs: 2,
   xs: 4,
   sm: 8,
   md: 12,
@@ -39,13 +68,51 @@ export const Spacing = {
   xxxl: 48,
 } as const;
 
+/** Corner radii; rounded views also set `borderCurve: 'continuous'`. Nested radius = outer - inset. */
 export const Radius = {
+  xs: 6,
   sm: 10,
   md: 14,
   lg: 20,
   xl: 28,
+  /** Capsules and circles. */
   pill: 999,
 } as const;
+
+/** Smallest comfortable touch target (points). */
+export const HitTarget = 44;
+
+/** The screen gutter, which is also the native large title's leading edge: 16 pt, 20 pt from 414 pt wide. */
+export function gutter(windowWidth: number): 16 | 20 {
+  return windowWidth >= 414 ? 20 : 16;
+}
+
+/**
+ * Width of one of `columns` equal items with `gap` between them in `containerWidth`
+ * (w = (W - (n - 1) * gap) / n), floored to the half point so the row never overflows.
+ */
+export function gridItemWidth(containerWidth: number, columns: number, gap: number): number {
+  if (columns < 1 || !(containerWidth > 0)) return 0;
+  return Math.max(0, Math.floor(((containerWidth - (columns - 1) * gap) / columns) * 2) / 2);
+}
+
+/**
+ * Springs (Reanimated duration-based configs). Reanimated's default `ReduceMotion.System` makes them
+ * jump to the end when iOS Reduce Motion is on.
+ */
+export const Motion = {
+  /** Scale to 0.96 on press-in, back to 1 on release. */
+  press: { duration: 250, dampingRatio: 0.7 },
+  /** Toggles, the segmented-control thumb, selection rings. */
+  snappy: { duration: 350, dampingRatio: 0.85 },
+  /** Things appearing (cards, chips, toasts), a slider thumb's release. */
+  bouncy: { duration: 500, dampingRatio: 0.6 },
+  /** Colour changes, layout changes, the preview glow. */
+  gentle: { duration: 450, dampingRatio: 1 },
+} as const;
+
+/** Reduce Motion replaces springs with fades this long (ms). */
+export const ReducedMotionFadeMs = 150;
 
 export const Fonts = Platform.select({
   ios: { sans: 'System', rounded: 'ui-rounded', mono: 'Menlo' },
@@ -57,16 +124,31 @@ export const Fonts = Platform.select({
   default: { sans: 'System', rounded: 'System', mono: 'monospace' },
 })!;
 
+/**
+ * Apple text styles: Large Title 34, Title 2 22, Headline 17 semibold, Body 17, Callout 16,
+ * Footnote 13, Caption 2 11 (labels only). SF Pro applies its own tracking on iOS.
+ */
 export const Type = {
-  title: { fontSize: 32, lineHeight: 38, fontWeight: '800' as const, letterSpacing: -0.5 },
-  h2: { fontSize: 22, lineHeight: 28, fontWeight: '700' as const, letterSpacing: -0.2 },
-  h3: { fontSize: 17, lineHeight: 22, fontWeight: '700' as const },
-  body: { fontSize: 16, lineHeight: 22, fontWeight: '500' as const },
-  caption: { fontSize: 13, lineHeight: 18, fontWeight: '500' as const },
-  tiny: { fontSize: 11, lineHeight: 14, fontWeight: '600' as const, letterSpacing: 0.4 },
+  title: { fontSize: 34, lineHeight: 41, fontWeight: '700' as const },
+  h2: { fontSize: 22, lineHeight: 28, fontWeight: '700' as const },
+  h3: { fontSize: 17, lineHeight: 22, fontWeight: '600' as const },
+  body: { fontSize: 17, lineHeight: 22, fontWeight: '400' as const },
+  callout: { fontSize: 16, lineHeight: 21, fontWeight: '400' as const },
+  caption: { fontSize: 13, lineHeight: 18, fontWeight: '400' as const },
+  tiny: { fontSize: 11, lineHeight: 13, fontWeight: '600' as const },
 } as const;
 
 export type TypeVariant = keyof typeof Type;
+
+/**
+ * The lamp drawing (LampPreview) per size: bar width, segment height, the gap between segments
+ * and the width of the drawing. Illustration geometry at the lamp's own scale, not layout spacing.
+ */
+export const LampArt = {
+  sm: { bar: 8, segment: 6, gap: 1, width: 72 },
+  md: { bar: 18, segment: 12, gap: 2, width: 150 },
+  lg: { bar: 26, segment: 20, gap: 2, width: 230 },
+} as const;
 
 /** Space to leave at the bottom of scroll views so content clears the tab bar. */
 export const TabBarInset = Platform.select({ ios: 96, web: 88, default: 88 })!;

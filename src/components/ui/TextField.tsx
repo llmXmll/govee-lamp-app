@@ -20,7 +20,7 @@ export type TextFieldProps = {
 };
 
 /**
- * Labelled text input; the border turns amber while it has focus. Secure fields and fields with
+ * Labelled text input; the border turns red (the accent) while it has focus. Secure fields and fields with
  * autoCapitalize "none" (IPs, keys, repo names) get no autocorrect.
  */
 export function TextField({
@@ -79,6 +79,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
     borderRadius: Radius.md,
+    borderCurve: 'continuous',
     borderWidth: 1,
     borderColor: Colors.borderStrong,
     backgroundColor: Colors.surfaceRaised,

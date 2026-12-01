@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { ScrollView, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Colors, MaxContentWidth, Spacing, TabBarInset } from '@/constants/theme';
+import { Colors, gutter, MaxContentWidth, Spacing, TabBarInset } from '@/constants/theme';
 
 import { AppText } from './AppText';
 
@@ -19,14 +19,19 @@ export type ScreenProps = {
   testID?: string;
 };
 
-/** Standard screen frame: dark background, safe areas, optional large title, centered max width. */
+/**
+ * Standard screen frame: dark background, safe areas, optional large title, centered max width.
+ * Content starts on the screen gutter (16 pt, 20 pt from 414 pt wide), the native large title's edge.
+ * The scroll view keeps iOS's rubber-band bounce.
+ */
 export function Screen({ children, title, subtitle, headerRight, scroll = true, tabBar = true, contentStyle, testID }: ScreenProps) {
+  const { width } = useWindowDimensions();
   const header = title ? (
     <View style={styles.header}>
-      <View style={{ flex: 1 }}>
+      <View style={styles.titles}>
         <AppText variant="title">{title}</AppText>
         {subtitle ? (
-          <AppText variant="caption" color="textDim" style={{ marginTop: 2 }}>
+          <AppText variant="caption" color="textDim">
             {subtitle}
           </AppText>
         ) : null}
@@ -35,7 +40,11 @@ export function Screen({ children, title, subtitle, headerRight, scroll = true, 
     </View>
   ) : null;
 
-  const inner = [styles.content, { paddingBottom: tabBar ? TabBarInset : Spacing.xl }, contentStyle];
+  const inner = [
+    styles.content,
+    { paddingHorizontal: gutter(width), paddingBottom: tabBar ? TabBarInset : Spacing.xl },
+    contentStyle,
+  ];
 
   return (
     <SafeAreaView testID={testID} style={styles.root} edges={['top', 'left', 'right']}>
@@ -63,7 +72,6 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
-    paddingHorizontal: Spacing.lg,
     gap: Spacing.lg,
   },
   header: {
@@ -71,5 +79,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     paddingTop: Spacing.sm,
     gap: Spacing.md,
+  },
+  titles: {
+    flex: 1,
   },
 });

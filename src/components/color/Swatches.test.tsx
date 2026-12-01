@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { Platform } from 'react-native';
 
 import { parseHex } from '@/lib/color';
 
@@ -39,6 +40,35 @@ describe('Swatches', () => {
     await render(<Swatches colors={colors} onSelect={jest.fn()} />);
     const swatch = screen.getByRole('button', { name: 'Color #ffb547' });
     expect(swatch).toHaveStyle({ width: 44, height: 44 });
+  });
+
+  it('puts the testID on the root view too', async () => {
+    await render(<Swatches testID="home-color" colors={colors} onSelect={jest.fn()} />);
+    expect(screen.getByTestId('home-color')).toContainElement(screen.getByTestId('home-color-#ff0000'));
+  });
+
+  it('lays the swatches out in equal-width cells measured from the container (6 columns by default)', async () => {
+    await render(<Swatches testID="grid" colors={colors} onSelect={jest.fn()} />);
+    await fireEvent.layout(screen.getByTestId('grid'), { width: 358, height: 60 });
+    // (358 - 5 gaps of 8) / 6 = 53
+    for (const hex of colors) expect(screen.getByTestId(`grid-${hex}`)).toHaveStyle({ width: 53, height: 53 });
+
+    await screen.rerender(<Swatches testID="grid" columns={4} colors={colors} onSelect={jest.fn()} />);
+    // (358 - 3 gaps of 8) / 4 = 83.5
+    expect(screen.getByTestId('grid-#ff0000')).toHaveStyle({ width: 83.5, height: 83.5 });
+  });
+
+  it('on web is a radio group, the selected swatch checked', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    try {
+      await render(<Swatches testID="grid" colors={colors} selected="#ff0000" onSelect={jest.fn()} />);
+      expect(screen.getByTestId('grid')).toHaveProp('role', 'radiogroup');
+      expect(screen.getAllByRole('radio')).toHaveLength(3);
+      expect(screen.getByRole('radio', { name: 'Color #ff0000' })).toBeChecked();
+      expect(screen.getByRole('radio', { name: 'Color #0047ff' })).not.toBeChecked();
+    } finally {
+      os.restore();
+    }
   });
 });
 

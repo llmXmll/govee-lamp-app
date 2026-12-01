@@ -1,17 +1,20 @@
-import { memo, useEffect, useId, useRef, useState } from 'react';
-import { PanResponder, StyleSheet, View, type AccessibilityActionEvent } from 'react-native';
+import { memo, useEffect, useId, useState } from 'react';
+import { StyleSheet, View, type AccessibilityActionEvent } from 'react-native';
+import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg';
 
-import { Colors } from '@/constants/theme';
+import { useThrottledDrag } from '@/components/ui/useThrottledDrag';
+import { Colors, Motion, Radius } from '@/constants/theme';
 import { equalRGB, hsvToRgb, rgbToHsv, toHex, WHITE, type RGB } from '@/lib/color';
 
 import { clampToWheel, colorToPoint, pointToColor } from './geometry';
 
 export type ColorWheelProps = {
   value: RGB;
-  /** Fires with each new color while dragging (and once per tap or accessibility action). */
+  /** Fires with new colors while dragging (at most every 50 ms), and once per tap or accessibility action. */
   onChange: (rgb: RGB) => void;
-  /** Fires once when the finger lifts (and after each accessibility action). */
+  /** Fires once when the finger lifts, with the exact final color (and after each accessibility action). */
   onChangeEnd?: (rgb: RGB) => void;
   /** Diameter in points (default 260). */
   size?: number;
@@ -23,6 +26,8 @@ const WEDGES = 36;
 /** Degrees each wedge reaches into the next one, hiding anti-aliasing seams. */
 const OVERLAP = 0.6;
 const MARKER = 30;
+/** The marker grows by this much while a finger holds it. */
+const LIFT_SCALE = 0.25;
 /** Hue change per VoiceOver swipe. */
 const HUE_STEP = 30;
 const ACTIONS = [{ name: 'increment' }, { name: 'decrement' }];
@@ -89,52 +94,109 @@ const WheelArt = memo(function WheelArt({ size, id }: { size: number; id: string
 
 /**
  * Hue/saturation wheel (react-native-svg): hue by angle, saturation by distance from the center,
- * value 1. Tap or drag anywhere on it; the marker follows the finger instantly.
+ * value 1. Touch down anywhere on the disc to pick, then drag (past the rim keeps the rim color); a
+ * touch that starts outside the disc is ignored. The marker follows the finger on the UI thread;
+ * `onChange` gets at most one color per 50 ms and `onChangeEnd` the exact final one. The drag wins
+ * over a scrolling parent from its first point of movement.
  */
 export function ColorWheel({ value, onChange, onChangeEnd, size = 260, testID }: ColorWheelProps) {
   // SVG ids are global on web: make them unique per wheel (useId may contain ':' or '«»').
   const id = `wheel${useId().replace(/[^A-Za-z0-9_-]/g, '')}`;
-  /** Finger position and color while dragging (null otherwise). */
-  const [drag, setDrag] = useState<{ x: number; y: number; color: RGB } | null>(null);
+  const [start] = useState(() => ({ point: colorToPoint(value, size), hex: toHex(value) }));
 
-  // The PanResponder is created once; its callbacks read the latest props from this ref.
-  const latest = useRef({ size, onChange, onChangeEnd });
+  /** Marker center and color, on the UI thread. */
+  const markerX = useSharedValue(start.point.x);
+  const markerY = useSharedValue(start.point.y);
+  const markerColor = useSharedValue(start.hex);
+  /** 0 at rest, 1 while a finger is on the wheel. */
+  const lift = useSharedValue(0);
+  /** A touch that began on the disc is in progress. */
+  const touching = useSharedValue(false);
+  /** The `value` prop, for the UI thread. */
+  const current = useSharedValue(value);
+  /** Last color of the touch in progress, and whether the touch reported any. */
+  const last = useSharedValue<RGB>(value);
+  const moved = useSharedValue(false);
+  /** Counts finished drags, so the marker goes back to `value` if the parent did not take the color. */
+  const [ends, setEnds] = useState(0);
+
+  const drag = useThrottledDrag<RGB>(
+    onChange,
+    (color) => {
+      onChangeEnd?.(color);
+      setEnds((n) => n + 1);
+    },
+    equalRGB,
+  );
+
+  // At rest the marker shows the `value` prop.
   useEffect(() => {
-    latest.current = { size, onChange, onChangeEnd };
-  });
-  const gesture = useRef<{ startX: number; startY: number; last: RGB | null }>({ startX: 0, startY: 0, last: null });
+    current.set(value);
+    if (touching.get()) return;
+    const p = colorToPoint(value, size);
+    markerX.set(withSpring(p.x, Motion.gentle));
+    markerY.set(withSpring(p.y, Motion.gentle));
+    markerColor.set(toHex(value));
+  }, [value, size, ends, current, touching, markerX, markerY, markerColor]);
 
-  const [pan] = useState(() => {
-    const pick = (x: number, y: number) => {
-      const { size: s, onChange: report } = latest.current;
-      const p = clampToWheel(x, y, s);
-      const color = pointToColor(p.x, p.y, s);
-      if (!color) return;
-      setDrag({ ...p, color });
-      const g = gesture.current;
-      if (g.last && equalRGB(g.last, color)) return;
-      g.last = color;
-      report(color);
-    };
-    const finish = () => {
-      const g = gesture.current;
-      if (g.last) latest.current.onChangeEnd?.(g.last);
-      g.last = null;
-      setDrag(null);
-    };
-    return PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: (e) => {
-        const { locationX, locationY } = e.nativeEvent;
-        gesture.current = { startX: locationX, startY: locationY, last: null };
-        pick(locationX, locationY);
-      },
-      onPanResponderMove: (_, g) => pick(gesture.current.startX + g.dx, gesture.current.startY + g.dy),
-      onPanResponderRelease: finish,
-      onPanResponderTerminate: finish,
-    });
+  /** Moves the marker under the finger (on the rim when outside) and returns the color there. */
+  const follow = (x: number, y: number) => {
+    'worklet';
+    const p = clampToWheel(x, y, size);
+    const color = pointToColor(p.x, p.y, size) ?? last.get();
+    markerX.set(p.x);
+    markerY.set(p.y);
+    markerColor.set(toHex(color));
+    return color;
+  };
+  const pick = (x: number, y: number) => {
+    'worklet';
+    const color = follow(x, y);
+    if (equalRGB(color, last.get())) return;
+    last.set(color);
+    moved.set(true);
+    drag.change(color);
+  };
+
+  const pan = usePanGesture({
+    testID: testID ? `${testID}-pan` : undefined,
+    minDistance: 0,
+    onBegin: (e) => {
+      'worklet';
+      if (!pointToColor(e.x, e.y, size)) return; // began outside the disc
+      touching.set(true);
+      moved.set(false);
+      last.set(current.get());
+      lift.set(withSpring(1, Motion.snappy));
+      pick(e.x, e.y);
+    },
+    onActivate: (e) => {
+      'worklet';
+      if (touching.get()) pick(e.x, e.y);
+    },
+    onUpdate: (e) => {
+      'worklet';
+      if (touching.get()) pick(e.x, e.y);
+    },
+    onFinalize: (e) => {
+      'worklet';
+      if (!touching.get()) return;
+      touching.set(false);
+      lift.set(withSpring(0, Motion.bouncy));
+      // Lifted: the color under the finger. Cancelled (or a tap): the last color picked.
+      const final = e.canceled ? last.get() : follow(e.x, e.y);
+      if (moved.get() || !equalRGB(final, last.get())) drag.end(final);
+    },
   });
+
+  const markerStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: markerX.get() - MARKER / 2 },
+      { translateY: markerY.get() - MARKER / 2 },
+      { scale: 1 + LIFT_SCALE * lift.get() },
+    ],
+    backgroundColor: markerColor.get(),
+  }));
 
   const onAccessibilityAction = (e: AccessibilityActionEvent) => {
     const { actionName } = e.nativeEvent;
@@ -147,50 +209,45 @@ export function ColorWheel({ value, onChange, onChangeEnd, size = 260, testID }:
     onChangeEnd?.(next);
   };
 
-  const shown = drag?.color ?? value;
-  const point = drag ?? colorToPoint(value, size);
-  const hex = toHex(shown);
+  const box = { width: size, height: size };
 
   return (
-    <View
-      testID={testID}
-      accessible
-      accessibilityRole="adjustable"
-      accessibilityLabel="Color wheel"
-      aria-valuetext={hex}
-      accessibilityActions={ACTIONS}
-      onAccessibilityAction={onAccessibilityAction}
-      // The wheel is the only touch target, so locations are measured from its corner on iOS too.
-      pointerEvents="box-only"
-      style={{ width: size, height: size }}
-      {...pan.panHandlers}>
-      <WheelArt size={size} id={id} />
-      <View
-        testID={testID ? `${testID}-marker` : undefined}
-        style={[
-          styles.marker,
-          { left: point.x - MARKER / 2, top: point.y - MARKER / 2, backgroundColor: hex },
-          drag ? styles.markerActive : null,
-        ]}
-      />
-    </View>
+    <GestureHandlerRootView style={box}>
+      {/* Web: a drag on the wheel never scrolls the page. */}
+      <GestureDetector gesture={pan} touchAction="none">
+        <View
+          testID={testID}
+          accessible
+          accessibilityRole="adjustable"
+          accessibilityLabel="Color wheel"
+          aria-valuetext={toHex(value)}
+          accessibilityActions={ACTIONS}
+          onAccessibilityAction={onAccessibilityAction}
+          // The wheel is the only touch target; the art and the marker inside only draw.
+          pointerEvents="box-only"
+          style={box}>
+          <WheelArt size={size} id={id} />
+          <Animated.View testID={testID ? `${testID}-marker` : undefined} style={[styles.marker, markerStyle]} />
+        </View>
+      </GestureDetector>
+    </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
   marker: {
     position: 'absolute',
+    left: 0,
+    top: 0,
     width: MARKER,
     height: MARKER,
-    borderRadius: MARKER / 2,
+    borderRadius: Radius.pill,
+    borderCurve: 'continuous',
     borderWidth: 3,
     borderColor: Colors.text,
     shadowColor: Colors.background,
     shadowOpacity: 0.6,
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 1 },
-  },
-  markerActive: {
-    transform: [{ scale: 1.25 }],
   },
 });
