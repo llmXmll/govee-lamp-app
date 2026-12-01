@@ -14,12 +14,14 @@
  *   replaces whatever is still waiting (a frame that changes the brightness also replaces a slider
  *   value still waiting). A call that hangs is given up on after a few seconds ("not responding")
  *   so its lane is not blocked for good.
- * - A sequence's output steps start at least SEQUENCE_MIN_STEP_MS apart (photosensitivity).
+ * - A sequence's output steps start at least SEQUENCE_MIN_STEP_MS apart, and each is judged by the
+ *   lamp's flash limiter before it runs (photosensitivity; see flashLimiter).
  *
  * The program player registers itself with `registerProgramRunner` so this module does not import
  * the engine (no import cycle).
  */
 import { clamp, equalRGB, kelvinToRgb, parseColorValue, rgb, type ParsedColor, type RGB } from '../color';
+import { createFlashLimiter, FLASH_RULE, monotonicNow, type FlashLimiter } from '../engine/flash';
 import type { ParamValues } from '../engine/program';
 import { H8076_PROFILE } from '../govee/profile';
 import {
@@ -53,6 +55,14 @@ export interface ProgramRunner {
 
 export interface LampService {
   readonly profile: LampProfile;
+  /**
+   * The lamp's one flash limiter (engine/flash.ts, FLASH_RULE), on the monotonicNow clock. The player
+   * asks it for every frame it hands to sendFrame; the service asks it for a sequence's output steps
+   * (color, white, segments, power, brightness: the level they would make; scene and music: an
+   * opaque full swing) before they run, delaying a step until it may go (at most windowMs + 50 ms).
+   * Manual controls (top-level, from the UI) are human-paced and are neither judged nor delayed.
+   */
+  readonly flashLimiter: FlashLimiter;
   getState(): LampState;
   subscribe(fn: (s: LampState) => void): () => void;
   getStatus(): ConnectionStatus;
@@ -129,6 +139,9 @@ export const INITIAL_STATUS: ConnectionStatus = {
  */
 export const SEQUENCE_MIN_STEP_MS = 250;
 
+/** How often a sequence step the flash limiter rejected is tried again. */
+const STEP_RETRY_MS = 50;
+
 let runner: ProgramRunner | null = null;
 
 /** The player registers itself here at import time (null unregisters). Shared by every service. */
@@ -201,6 +214,7 @@ interface Lane {
 }
 
 class LampServiceImpl implements LampService {
+  readonly flashLimiter: FlashLimiter = createFlashLimiter();
   private state: LampState = { ...INITIAL_LAMP_STATE };
   private status: ConnectionStatus = { ...INITIAL_STATUS };
   private transport: LampTransport | null = null;
@@ -617,9 +631,12 @@ class LampServiceImpl implements LampService {
             continue;
           }
           if (step.kind !== 'stopProgram') {
-            // Photosensitivity: output steps start at least SEQUENCE_MIN_STEP_MS apart.
+            // Photosensitivity: output steps start at least SEQUENCE_MIN_STEP_MS apart, and only
+            // when the flash limiter lets the change through.
             const gap = lastOutputAt === null ? 0 : SEQUENCE_MIN_STEP_MS - (Date.now() - lastOutputAt);
             if (gap > 0) await sequence.sleep(Math.min(gap, SEQUENCE_MIN_STEP_MS));
+            if (sequence.cancelled) return;
+            await this.admitStep(step, sequence);
             if (sequence.cancelled) return;
             lastOutputAt = Date.now();
           }
@@ -629,6 +646,73 @@ class LampServiceImpl implements LampService {
     } finally {
       if (this.sequence === sequence) this.sequence = null;
     }
+  }
+
+  /**
+   * Waits until the flash limiter admits the change a sequence step makes to the whole lamp (none
+   * for runProgram: the player judges its frames; wait, gradient and segmentBrightness change no
+   * level). A step that stops the program does so before waiting, so the program's frames cannot
+   * keep the window full. The wait is capped at windowMs + STEP_RETRY_MS: by then every earlier
+   * swing has left the window unless unlimited manual taps keep it full, and a sequence must not
+   * stall behind the user. Ends at once when the sequence is cancelled.
+   */
+  private async admitStep(step: PrimitiveAction, sequence: SequenceRun): Promise<void> {
+    let admit: (() => boolean) | null;
+    try {
+      admit = this.stepAdmission(step);
+    } catch {
+      return; // a malformed step: nothing to judge, runStepSafely reports it
+    }
+    if (!admit || admit()) return;
+    if (step.kind !== 'brightness') this.stopProgram();
+    const deadline = monotonicNow() + FLASH_RULE.windowMs + STEP_RETRY_MS;
+    while (!admit()) {
+      if (monotonicNow() >= deadline) return;
+      await sequence.sleep(STEP_RETRY_MS);
+      if (sequence.cancelled) return;
+    }
+  }
+
+  /** How the limiter judges `step` now (null: nothing to judge), from the frame the step would leave on the lamp. */
+  private stepAdmission(step: PrimitiveAction): (() => boolean) | null {
+    const { flashLimiter: limiter } = this;
+    switch (step.kind) {
+      case 'scene':
+      case 'music':
+        return () => limiter.admitOpaque(monotonicNow());
+      case 'power':
+        return this.frameAdmission({ on: step.on });
+      case 'brightness':
+        return this.frameAdmission({ brightness: clamp(Math.round(step.value), 1, 100), on: true });
+      case 'color': {
+        const parsed = parseColorValue(step.color);
+        if (!parsed) return null;
+        return this.frameAdmission({ segments: this.fill(parsed.rgb), on: true });
+      }
+      case 'white':
+        return this.frameAdmission({ segments: this.fill(kelvinToRgb(clamp(Math.round(step.kelvin), 2000, 9000))), on: true });
+      case 'segments': {
+        const current = this.state.segments ?? this.fill(this.state.color);
+        const segments = this.fill(null).map((_, i) => {
+          const c = step.colors[i];
+          return c === undefined || c.trim() === '' ? (current[i] ?? null) : (parseColorValue(c)?.rgb ?? current[i] ?? null);
+        });
+        return this.frameAdmission({ segments, on: true });
+      }
+      default:
+        return null;
+    }
+  }
+
+  /** Judges the whole-lamp level the state would show after `patch` (off = dark). */
+  private frameAdmission(patch: Partial<LampState>): () => boolean {
+    const next = { ...this.state, ...patch };
+    const frame: Frame = {
+      colors: (next.segments ?? this.fill(next.color ?? { r: 0, g: 0, b: 0 })).map((c) => c ?? { r: 0, g: 0, b: 0 }),
+      brightness: next.on ? next.brightness : 0,
+      kelvin: null,
+    };
+    return () => this.flashLimiter.admit(frame, monotonicNow());
   }
 
   private async runProgram(programId: string, params: ParamValue[] = []): Promise<void> {

@@ -1,4 +1,5 @@
 import { kelvinToRgb, type RGB } from '../color';
+import { FLASH_RULE, lampLevels, maxSwingsInWindow, monotonicNow } from '../engine/flash';
 import { createDemoTransport, DEMO_CAPABILITIES, type DemoTransport } from '../govee/demo';
 import { LampError, type LampState, type LampTransport } from '../govee/types';
 import type { Action, PrimitiveAction } from './actions';
@@ -1509,6 +1510,161 @@ describe('isolation and recovery', () => {
     expect(cmds(fresh.log)).toEqual([
       ['color', blue],
       ['brightness', 40],
+    ]);
+  });
+});
+
+describe('flash safety of sequence output steps (one shared limiter per lamp)', () => {
+  const frame = (rgb: RGB) => ({ colors: fill(rgb), brightness: 80, kelvin: null });
+  /** Uses the lamp's whole swing budget: six red/black swings within 60 ms, as a flashy program would. */
+  const useBudget = (svc: LampService) => {
+    for (let i = 0; i <= 6; i++) expect(svc.flashLimiter.admit(frame(i % 2 === 0 ? red : black), monotonicNow() + i * 10)).toBe(true);
+  };
+  const levelOf = (st: { segments: (RGB | null)[] | null; color: RGB | null; on: boolean; brightness: number }) =>
+    lampLevels({ colors: (st.segments ?? fill(st.color)).map((c) => c ?? black), brightness: st.on ? st.brightness : 0, kelvin: null }).r;
+
+  test('the lamp service owns the flash limiter the player shares', async () => {
+    const svc = createLampService();
+    expect(typeof svc.flashLimiter.admit).toBe('function');
+    expect(svc.flashLimiter).toBe(svc.flashLimiter);
+    expect(createLampService().flashLimiter).not.toBe(svc.flashLimiter);
+  });
+
+  test('a sequence step that would be a 7th swing waits (at most windowMs + 50 ms) and still runs; the sequence order and floor hold', async () => {
+    jest.useFakeTimers();
+    const { svc, log } = await lampWith();
+    log.length = 0;
+    useBudget(svc); // the lamp just flashed six times (e.g. a program's frames), ending on red
+    const t0 = Date.now();
+    const starts: number[] = [];
+    svc.subscribe(() => starts.push(Date.now() - t0));
+    const running = svc.run({
+      kind: 'sequence',
+      steps: [
+        { kind: 'color', color: '#ff0000' }, // the lamp's last level: no swing, at once
+        { kind: 'color', color: '#000000' }, // a 7th swing: waits for the window
+        { kind: 'color', color: '#ff0000' },
+      ],
+    });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(cmds(log)).toEqual([['color', red]]);
+    await jest.advanceTimersByTimeAsync(SEQUENCE_MIN_STEP_MS + 100);
+    expect(cmds(log)).toEqual([['color', red]]); // delayed, not dropped
+    await jest.advanceTimersByTimeAsync(750); // 1.1 s in: the oldest swing has left the window
+    expect(cmds(log).slice(1)).toEqual([['color', black]]);
+    await jest.advanceTimersByTimeAsync(2 * FLASH_RULE.windowMs);
+    await running;
+    expect(cmds(log)).toEqual([
+      ['color', red],
+      ['color', black],
+      ['color', red],
+    ]);
+    expect(starts[1]).toBeLessThanOrEqual(FLASH_RULE.windowMs + 50 + SEQUENCE_MIN_STEP_MS);
+    expect(starts[2] - starts[1]).toBeGreaterThanOrEqual(SEQUENCE_MIN_STEP_MS);
+  });
+
+  test('[color red, color black] x 20 as a sequence: no step dropped, the lamp ends on the last step, state within FLASH_RULE', async () => {
+    jest.useFakeTimers();
+    const { svc, log } = await lampWith();
+    log.length = 0;
+    const samples: { t: number; v: number }[] = [];
+    svc.subscribe((st) => samples.push({ t: monotonicNow(), v: levelOf(st) }));
+    const running = svc.run({
+      kind: 'sequence',
+      repeat: 20,
+      steps: [
+        { kind: 'color', color: '#ff0000' },
+        { kind: 'color', color: '#000000' },
+      ],
+    });
+    await jest.advanceTimersByTimeAsync(60_000);
+    await running;
+    expect(log.filter((e) => e.cmd === 'color')).toHaveLength(40);
+    expect(svc.getState().color).toEqual(black);
+    expect(maxSwingsInWindow(samples)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+  });
+
+  test('a calm sequence (red, then white 2 s later) is never delayed', async () => {
+    jest.useFakeTimers();
+    const { svc, log } = await lampWith();
+    log.length = 0;
+    const t0 = Date.now();
+    const at: number[] = [];
+    svc.subscribe(() => at.push(Date.now() - t0));
+    const running = svc.run({
+      kind: 'sequence',
+      steps: [
+        { kind: 'color', color: '#ff0000' },
+        { kind: 'wait', ms: 2000 },
+        { kind: 'white', kelvin: 4000 },
+      ],
+    });
+    await jest.advanceTimersByTimeAsync(3000);
+    await running;
+    expect(cmds(log)).toEqual([
+      ['color', red],
+      ['white', 4000],
+    ]);
+    expect(at).toEqual([0, 2000]);
+  });
+
+  test('a scene or music step counts as a full swing on every channel: the next output is judged after it', async () => {
+    jest.useFakeTimers();
+    const { svc, log } = await lampWith();
+    log.length = 0;
+    for (let i = 0; i <= 5; i++) expect(svc.flashLimiter.admit(frame(i % 2 === 0 ? red : black), monotonicNow() + i * 10)).toBe(true); // 5 swings
+    const running = svc.run({
+      kind: 'sequence',
+      steps: [
+        { kind: 'scene', code: 22 }, // the 6th swing
+        { kind: 'color', color: '#ff0000' }, // a 7th: waits
+      ],
+    });
+    await jest.advanceTimersByTimeAsync(SEQUENCE_MIN_STEP_MS + 100);
+    expect(cmds(log)).toEqual([['scene', { code: 22 }]]);
+    await jest.advanceTimersByTimeAsync(2 * FLASH_RULE.windowMs);
+    await running;
+    expect(cmds(log)).toEqual([
+      ['scene', { code: 22 }],
+      ['color', red],
+    ]);
+  });
+
+  test('power off / on, brightness and segments steps are judged like frames (sub-threshold changes pass at once)', async () => {
+    jest.useFakeTimers();
+    const { svc, log } = await lampWith();
+    await svc.setColor(red);
+    log.length = 0;
+    useBudget(svc);
+    const running = svc.run({
+      kind: 'sequence',
+      steps: [
+        { kind: 'brightness', value: 75 }, // 80 -> 75: under the threshold, at once
+        { kind: 'power', on: false }, // red -> dark: a 7th swing, waits
+      ],
+    });
+    await jest.advanceTimersByTimeAsync(SEQUENCE_MIN_STEP_MS + 100);
+    expect(cmds(log)).toEqual([['brightness', 75]]);
+    await jest.advanceTimersByTimeAsync(2 * FLASH_RULE.windowMs);
+    await running;
+    expect(cmds(log)).toEqual([
+      ['brightness', 75],
+      ['power', false],
+    ]);
+  });
+
+  test('manual controls are never delayed by the limiter', async () => {
+    jest.useFakeTimers();
+    const { svc, log } = await lampWith();
+    log.length = 0;
+    useBudget(svc);
+    await svc.setColor(red);
+    await svc.setWhite(3000);
+    await svc.run({ kind: 'color', color: '#000000' });
+    expect(cmds(log)).toEqual([
+      ['color', red],
+      ['white', 3000],
+      ['color', black],
     ]);
   });
 });

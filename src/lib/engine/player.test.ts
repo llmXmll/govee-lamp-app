@@ -8,7 +8,7 @@ import type { Frame, LampState, LampTransport, MusicOptions, SceneRef } from '..
 import { createLampService, INITIAL_LAMP_STATE, registerProgramRunner } from '../lamp/service';
 import { useAppStore } from '../store/store';
 import { BUILTIN_PROGRAMS } from './builtins';
-import { FLASH_RULE, lampLevels, maxSwingsInWindow } from './flash';
+import { createFlashLimiter, FLASH_RULE, lampLevels, maxSwingsInWindow } from './flash';
 import {
   createPlayer,
   createProgramRunner,
@@ -139,6 +139,7 @@ function setup(opts: SetupOptions = {}) {
 
   const lamp: PlayerDeps['lamp'] = {
     profile: { ...H8076_PROFILE, segments: opts.segments ?? H8076_PROFILE.segments },
+    flashLimiter: createFlashLimiter(),
     getState: () => lampState,
     getTransport: () => transport,
     cancelSequence: () => {
@@ -1032,6 +1033,7 @@ describe('flash limiter', () => {
       const p = createPlayer({
         lamp: {
           profile: H8076_PROFILE,
+          flashLimiter: createFlashLimiter(),
           getState: () => INITIAL_LAMP_STATE,
           getTransport: () => null,
           cancelSequence: () => {},
@@ -1063,54 +1065,72 @@ describe('flash limiter', () => {
     });
   });
 
-  test('end to end: an AI sequence alternating the odd-mask composition and a static black (real service, player and runner, 15 segments, brightness 80)', async () => {
-    jest.useFakeTimers();
-    try {
+  describe('end to end (real service, demo transport, player and runner; 15 segments, brightness 80)', () => {
+    const alternating = Array.from({ length: 15 }, (_, i) => (i % 2 === 0 ? '#ffffff' : '#000000'));
+    const oddMask: LightProgram = {
+      id: 'p-odd',
+      name: 'Odd mask',
+      kind: 'animated',
+      layers: [
+        { effect: 'gradient', colors: alternating, speed: 100 },
+        { effect: 'solid', colors: ['#000000'], segments: [1, 3, 5, 7, 9, 11, 13] },
+      ],
+    };
+    type Levels = { r: number; g: number; b: number };
+    /** The whole-lamp level the lamp state shows; a scene or music (look unknown) counts as fully lit. */
+    const stateLevels = (st: LampState): Levels =>
+      st.scene || st.music
+        ? { r: 1, g: 1, b: 1 }
+        : lampLevels({
+            colors: (st.segments ?? Array.from({ length: 15 }, () => st.color)).map((c) => c ?? BLACK),
+            brightness: st.on ? st.brightness : 0,
+            kelvin: null,
+          });
+    const worst = (samples: { t: number; v: Levels }[]) =>
+      Math.max(...(['r', 'g', 'b'] as const).map((ch) => maxSwingsInWindow(samples.map((s) => ({ t: s.t, v: s.v[ch] })))));
+
+    async function e2e() {
+      jest.useFakeTimers();
       const svc = createLampService();
       const demo = createDemoTransport({ latencyMs: 0 });
       await demo.connect();
       await svc.setTransport(demo);
       expect(svc.getState().brightness).toBe(80);
-      const sent: Frame[] = [];
-      const sentAt: number[] = [];
-      const shown: Frame[] = [];
-      const shownAt: number[] = [];
+      const sent: { t: number; v: Levels }[] = [];
+      const shown: { t: number; v: Levels }[] = [];
+      const states: { t: number; v: Levels }[] = [{ t: monotonicNow(), v: stateLevels(svc.getState()) }];
+      svc.subscribe((st) => states.push({ t: monotonicNow(), v: stateLevels(st) }));
       const p = createPlayer({
         lamp: {
           ...svc,
           sendFrame: (f) => {
-            sent.push(f);
-            sentAt.push(Date.now());
+            sent.push({ t: monotonicNow(), v: lampLevels(f) });
             return svc.sendFrame(f);
           },
         },
         getMaxFps: () => 30,
         render: renderFrame,
         defaults: (program) => Object.fromEntries((program.params ?? []).map((d) => [d.key, d.default])),
-        now: () => Date.now(),
+        now: monotonicNow,
         setInterval: (fn, ms) => setInterval(fn, ms),
         clearInterval: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
         keepAwake: () => {},
         onBackground: () => () => {},
       });
-      p.onFrame((f) => {
-        shown.push(f);
-        shownAt.push(Date.now());
-      });
-      const alternating = Array.from({ length: 15 }, (_, i) => (i % 2 === 0 ? '#ffffff' : '#000000'));
-      const oddMask: LightProgram = {
-        id: 'p-odd',
-        name: 'Odd mask',
-        kind: 'animated',
-        layers: [
-          { effect: 'gradient', colors: alternating, speed: 100 },
-          { effect: 'solid', colors: ['#000000'], segments: [1, 3, 5, 7, 9, 11, 13] },
-        ],
-      };
+      p.onFrame((f) => shown.push({ t: monotonicNow(), v: lampLevels(f) }));
       const programs = [oddMask, BLACK_STATIC];
       registerProgramRunner(createProgramRunner(p, (id) => programs.find((x) => x.id === id), svc));
+      return { svc, demo, p, sent, shown, states };
+    }
 
-      const run = svc.run({
+    afterEach(() => {
+      registerProgramRunner(null);
+      jest.useRealTimers();
+    });
+
+    test('an AI sequence alternating the odd-mask composition and a static black: sent, shown and the lamp state stay within FLASH_RULE', async () => {
+      const h = await e2e();
+      const run = h.svc.run({
         kind: 'sequence',
         repeat: 10,
         steps: [
@@ -1120,20 +1140,62 @@ describe('flash limiter', () => {
       });
       await jest.advanceTimersByTimeAsync(8000);
       await run;
-      p.stop();
+      h.p.stop();
+      expect(h.sent.length).toBeGreaterThan(10);
+      expect(worst(h.sent)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+      expect(worst(h.shown)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+      expect(worst(h.states)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+      expect(h.shown.map((s) => s.v)).toEqual(h.sent.map((s) => s.v));
+    });
 
-      expect(sent.length).toBeGreaterThan(10);
-      for (const ch of ['r', 'g', 'b'] as const) {
-        const level = (frames: Frame[], times: number[]) => frames.map((f, i) => ({ t: times[i], v: lampLevels(f)[ch] }));
-        expect([ch, maxSwingsInWindow(level(sent, sentAt))]).toEqual([ch, expect.any(Number)]);
-        expect(maxSwingsInWindow(level(sent, sentAt))).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
-        expect(maxSwingsInWindow(level(shown, shownAt))).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
-      }
-      expect(shown).toEqual(sent);
-    } finally {
-      registerProgramRunner(null);
-      jest.useRealTimers();
-    }
+    test('an AI sequence alternating the odd-mask composition and a color step: the lamp state stays within FLASH_RULE', async () => {
+      const h = await e2e();
+      const run = h.svc.run({
+        kind: 'sequence',
+        repeat: 10,
+        steps: [
+          { kind: 'runProgram', programId: oddMask.id },
+          { kind: 'color', color: '#000000' },
+        ],
+      });
+      await jest.advanceTimersByTimeAsync(8000);
+      await run;
+      h.p.stop();
+      expect(h.demo.log.filter((e) => e.cmd === 'color')).toHaveLength(10); // no color step dropped
+      expect(worst(h.states)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+      expect(worst(h.sent)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+    });
+
+    test('an AI sequence alternating the odd-mask composition and a scene step (counted as a full swing): the lamp state stays within FLASH_RULE', async () => {
+      const h = await e2e();
+      const run = h.svc.run({
+        kind: 'sequence',
+        repeat: 10,
+        steps: [
+          { kind: 'runProgram', programId: oddMask.id },
+          { kind: 'scene', code: 22 },
+        ],
+      });
+      await jest.advanceTimersByTimeAsync(8000);
+      await run;
+      h.p.stop();
+      expect(h.demo.log.filter((e) => e.cmd === 'scene')).toHaveLength(10);
+      expect(worst(h.states)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+    });
+
+    test('a manual setColor during a flashy program is not delayed', async () => {
+      const h = await e2e();
+      void h.svc.run({ kind: 'runProgram', programId: oddMask.id });
+      await jest.advanceTimersByTimeAsync(650); // the program has used the whole swing budget
+      expect(h.sent.length).toBeGreaterThan(5);
+      const before = h.demo.log.length;
+      const tap = h.svc.setColor(RED);
+      expect(h.svc.getState().color).toEqual(RED);
+      await jest.advanceTimersByTimeAsync(0);
+      expect(h.demo.log.slice(before).map((e) => e.cmd)).toContain('color');
+      await tap;
+      expect(h.p.getState().programId).toBeNull(); // the tap stopped the program
+    });
   });
 
   describe('sends in flight (the lamp is slower than the animation)', () => {

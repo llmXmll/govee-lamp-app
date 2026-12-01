@@ -98,6 +98,8 @@ interface Run {
 }
 
 const NO_RUN: Run = { started: false, direction: 0, low: 0, high: 0, extreme: 0 };
+/** After a look of unknown level: whatever comes next is a change, i.e. completes a swing. */
+const UNKNOWN_RUN: Run = { started: true, direction: 0, low: -Infinity, high: Infinity, extreme: 0 };
 
 /**
  * Feeds one value to the swing detector: the run after it, and whether it completed a swing (the
@@ -120,10 +122,16 @@ function stepRun(run: Run, v: number, threshold: number): { run: Run; swing: boo
 
 export interface FlashLimiter {
   /**
-   * Whether the lamp may show `frame` at `tMs` (ms since the program started). True also records
-   * the frame as shown; false leaves no trace: the frame is to be dropped, not delayed.
+   * Whether the lamp may show `frame` at `tMs` (one clock for the limiter's whole life). True also
+   * records the frame as shown; false leaves no trace: the caller drops or delays the frame.
    */
   admit(frame: Frame, tMs: number): boolean;
+  /**
+   * Whether the lamp may switch to a look of unknown level at `tMs` (a scene, a music mode). True
+   * records one full swing on every channel and makes the next output a swing too (anything is a
+   * change from an unknown look); false leaves no trace.
+   */
+  admitOpaque(tMs: number): boolean;
   /** Forgets the shown frames. */
   reset(): void;
 }
@@ -158,19 +166,35 @@ export function createFlashLimiter(rule: Readonly<FlashRule> = FLASH_RULE): Flas
     ends = { r: [], g: [], b: [] };
   };
   reset();
+  const recent = (ch: Channel, tMs: number) => ends[ch].filter((end) => tMs - end < rule.windowMs);
   return {
     admit(frame, tMs) {
       const levels = lampLevels(frame);
-      const inWindow = (end: number) => tMs - end < rule.windowMs;
       const next = CHANNELS.map((ch) => stepRun(runs[ch], levels[ch], rule.threshold));
-      const blocked = CHANNELS.some((ch, i) => next[i].swing && ends[ch].filter(inWindow).length >= rule.maxSwings);
+      const blocked = CHANNELS.some((ch, i) => next[i].swing && recent(ch, tMs).length >= rule.maxSwings);
       if (blocked) return false;
       CHANNELS.forEach((ch, i) => {
         runs[ch] = next[i].run;
-        if (next[i].swing) ends[ch] = [...ends[ch].filter(inWindow), tMs];
+        if (next[i].swing) ends[ch] = [...recent(ch, tMs), tMs];
       });
+      return true;
+    },
+    admitOpaque(tMs) {
+      if (CHANNELS.some((ch) => recent(ch, tMs).length >= rule.maxSwings)) return false;
+      for (const ch of CHANNELS) {
+        ends[ch] = [...recent(ch, tMs), tMs];
+        runs[ch] = UNKNOWN_RUN;
+      }
       return true;
     },
     reset,
   };
+}
+
+/**
+ * The clock the limiter's callers share: monotonic where the platform has one, so a wall-clock leap
+ * can neither age the window nor jump an animation. Only differences matter, never the offset.
+ */
+export function monotonicNow(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
 }

@@ -81,6 +81,8 @@ export interface LampService {
   sendFrame(frame: Frame): Promise<void>;     // used by the player: transport.frame() if available,
                                               // else uniform -> color/white, else diff + segmentColors
   run(action: Action): Promise<void>;         // executes any Action incl. sequence/runProgram/stopProgram
+  readonly flashLimiter: FlashLimiter;        // the lamp's one flash limiter (engine/flash.ts), shared with
+                                              // the player; judges a sequence's output steps too (Task 18)
   cancelSequence(): void;                     // stops a running sequence; ignored when called synchronously
                                               // from inside that sequence's own step (Task 4 fix)
   subscribeTakeover(fn: () => void): () => void;  // fired synchronously when the user takes the lamp over:
@@ -98,7 +100,13 @@ program and cancel a running sequence first, synchronously before the first awai
 `subscribeTakeover` listeners; so do a top-level `run` of a sequence or runProgram (a favorite) and
 `cancelSequence()` itself (the player calls it when the user starts a program). Brightness and the gradient
 toggle do none of that. A sequence's own steps never cancel it (nor count as a takeover), and its output
-steps start at least 250 ms apart (flash safety).
+steps start at least 250 ms apart (flash safety). Flash safety of sequences: before a sequence's output step
+runs, the service asks `flashLimiter` whether the whole-lamp level the step would leave (from the optimistic
+state: color, white, segments, power, brightness) may be shown now; a scene or music step is an opaque full
+swing on every channel. A rejected step is delayed, never dropped (at most 1 s + 50 ms; a step that stops
+the program does so before waiting), keeping the step order and the 250 ms floor. Manual controls from the UI
+(top-level, not sequences) are human-paced: they are neither judged nor delayed and already cancel
+sequences.
 
 ### `src/lib/lamp/connection.ts`
 ```ts
@@ -143,9 +151,11 @@ at the moment it is handed to `sendFrame`, and `onFrame` listeners see exactly t
 flight, or that the limiter rejects, is dropped, never delayed. A static frame (static program, static
 setParam) is never dropped: it waits (latest only) while a send is in flight or the limiter rejects it and
 goes out as soon as it may, at most 1 s later; stop() and a program switch drop it. The limiter runs on the
-player's clock (monotonic: `performance.now()` where available) for its whole life and is never reset on
-play or stop: restarting or alternating programs (even every 250 ms, from a sequence) is judged like any
-other change, against what the lamp last got; old swings leave the 1 s window by time alone. `play()`
+lamp service's one limiter (`lamp.flashLimiter`, shared with the service's sequence-step judging) on one
+monotonic clock (`monotonicNow` in `engine/flash.ts`: `performance.now()` where available), never reset on
+play or stop: restarting or alternating programs (even every 250 ms, from a sequence), or a program's first
+frame after a sequence's color/scene step, is judged like any other change, against what the lamp last got;
+old swings leave the 1 s window by time alone. `play()`
 calls `lamp.cancelSequence()` synchronously before its first lamp call (a program started by the user ends
 an AI sequence and counts as a takeover; from inside a sequence's own runProgram step the service ignores
 it).

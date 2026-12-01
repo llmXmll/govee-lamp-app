@@ -11,9 +11,10 @@
  *   that the limiter rejects, is dropped, never delayed, so the animation stays on time. A static
  *   frame (a static program's frame, a static setParam re-render) is never dropped: while a send is
  *   in flight or the limiter rejects it, it waits (the latest one only) and goes out as soon as it
- *   may, at most windowMs later; stop() and a program switch drop it. The limiter runs on the
- *   player's clock (monotonic in the app) for its whole life, never reset: restarting or alternating
- *   programs is judged like any other change, against what the lamp last got.
+ *   may, at most windowMs later; stop() and a program switch drop it. The limiter is the lamp
+ *   service's (one per lamp, shared with its sequence steps), asked on the player's clock (the same
+ *   monotonic clock as the service's), never reset: restarting or alternating programs, or a program
+ *   after a sequence step, is judged like any other change, against what the lamp last got.
  * - play() cancels a running sequence (lamp.cancelSequence) before its first lamp call; from inside
  *   a sequence's own runProgram step the lamp service ignores that.
  * onFrame listeners (the UI preview) get every shown frame, even with no lamp connected.
@@ -30,7 +31,7 @@ import type { Frame } from '../govee/types';
 import { lamp, registerProgramRunner, type LampService, type ProgramRunner } from '../lamp/service';
 import { useAppStore } from '../store/store';
 import { BUILTIN_PROGRAMS } from './builtins';
-import { createFlashLimiter } from './flash';
+import { monotonicNow } from './flash';
 import { defaultParamValues } from './normalize';
 import type { LightProgram, NativeProgram, NumValue, ParamValues, ProgramSpec } from './program';
 import { renderFrame } from './render';
@@ -74,6 +75,7 @@ export interface PlayerDeps {
     | 'getState'
     | 'setBrightness'
     | 'cancelSequence'
+    | 'flashLimiter'
   >;
   getMaxFps(): number;
   render(program: ProgramSpec, tMs: number, params: ParamValues, segmentCount: number): Frame;
@@ -95,13 +97,8 @@ const KEEP_AWAKE_TAG = 'lamp-player';
 /** How often a static frame the flash limiter rejected is tried again (it waits at most FLASH_RULE.windowMs). */
 const STATIC_RETRY_MS = 50;
 
-/**
- * The player's clock: monotonic where the platform has one, so a wall-clock leap can neither age the
- * flash limiter's window nor jump an animation. Only differences matter, never the offset.
- */
-export function monotonicNow(): number {
-  return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
-}
+/** The player's clock, shared with the lamp service's flash limiter (flash.ts). */
+export { monotonicNow };
 
 /**
  * State `playing` is true only while an animation ticks; a static or native program stays the
@@ -124,8 +121,8 @@ export function createPlayer(deps: PlayerDeps): Player {
   let waiting: Frame | null = null;
   /** Ticks while a static frame waits for the flash limiter. */
   let retry: unknown = null;
-  /** Judges every frame handed to the lamp, on deps.now(); its history outlives plays and stops. */
-  const limiter = createFlashLimiter();
+  /** The lamp's flash limiter (shared with the service's sequence steps), asked at deps.now(). */
+  const limiter = deps.lamp.flashLimiter;
 
   function setState(next: PlayerState) {
     state = next;
