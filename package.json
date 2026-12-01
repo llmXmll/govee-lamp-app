@@ -54,7 +54,9 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "test": "jest",
-    "check": "tsc --noEmit && jest"
+    "check": "tsc --noEmit && jest",
+    "web:build": "expo export -p web --output-dir dist-web",
+    "e2e": "node scripts/e2e.mjs"
   },
   "private": true,
   "jest": {

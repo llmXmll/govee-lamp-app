@@ -1,0 +1,52 @@
+name: iOS build
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  ios:
+    # If macos-26 is not available for your account, use macos-15 instead.
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Generate the native iOS project
+        run: npx expo prebuild -p ios --clean
+      - name: Install pods
+        run: pod install
+        working-directory: ios
+      - name: Archive (unsigned)
+        run: |
+          xcodebuild \
+            -workspace ios/LampStudio.xcworkspace \
+            -scheme LampStudio \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/LampStudio.xcarchive" \
+            archive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+      - name: Package the .ipa
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/LampStudio.xcarchive/Products/Applications/LampStudio.app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/LampStudio.ipa" Payload)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LampStudio-ipa
+          path: LampStudio.ipa
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: LampStudio.ipa
