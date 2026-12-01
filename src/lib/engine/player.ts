@@ -131,6 +131,21 @@ export function createPlayer(deps: PlayerDeps): Player {
     return program.brightness !== undefined ? frame : { ...frame, brightness: deps.lamp.getState().brightness };
   }
 
+  /**
+   * Renders a frame of the running program (a tick or a setParam). A render error, e.g. from an
+   * imported program that was never normalized, stops the program instead of escaping: thrown from a
+   * timer or a UI handler, it would crash a React Native release build. play() renders its first
+   * frame with render(), so there a bad program rejects and the previous one keeps playing.
+   */
+  function renderOrStop(program: LightProgram, tMs: number, params: ParamValues): Frame | null {
+    try {
+      return render(program, tMs, params);
+    } catch {
+      switchTo(IDLE_PLAYER_STATE);
+      return null;
+    }
+  }
+
   function fpsFor(program: LightProgram): number {
     const transportMax = deps.lamp.getTransport()?.capabilities.maxFps ?? Infinity;
     const fps = Math.min(program.fps ?? DEFAULT_FPS, deps.getMaxFps(), transportMax);
@@ -196,9 +211,11 @@ export function createPlayer(deps: PlayerDeps): Player {
         switchTo({ ...active, playing: false, fps: 0 });
         const thisRun = run;
         await applyNative(native, merged);
-        // After the scene/music command, unless the program was stopped or replaced meanwhile.
-        const brightness = ownBrightness(program.brightness, merged);
-        if (brightness !== null && run === thisRun) await applyBrightness(brightness);
+        // Then the program's own brightness, unless it was stopped or replaced meanwhile. The params
+        // are read now (this run's state): a setParam during the command must win over play-time values.
+        if (run !== thisRun) return;
+        const brightness = ownBrightness(program.brightness, state.params);
+        if (brightness !== null) await applyBrightness(brightness);
         return;
       }
       const first = render(program, 0, merged);
@@ -212,7 +229,10 @@ export function createPlayer(deps: PlayerDeps): Player {
       show(first, false);
       stopWatchingBackground = deps.onBackground(stop);
       // Each tick renders the current time: late or missed ticks are never replayed.
-      const tick = () => show(render(program, deps.now() - startedAt, state.params), false);
+      const tick = () => {
+        const frame = renderOrStop(program, deps.now() - startedAt, state.params);
+        if (frame) show(frame, false);
+      };
       interval = deps.setInterval(tick, Math.round(1000 / fps));
     },
 
@@ -233,7 +253,8 @@ export function createPlayer(deps: PlayerDeps): Player {
         if (brightness !== null) void applyBrightness(brightness);
         return;
       }
-      show(render(program, 0, params), true);
+      const frame = renderOrStop(program, 0, params);
+      if (frame) show(frame, true);
     },
 
     getState: () => state,

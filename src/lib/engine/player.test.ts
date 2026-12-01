@@ -118,6 +118,7 @@ function setup(opts: SetupOptions = {}) {
   let now = 1_000;
   const keepAwake: boolean[] = [];
   const backgroundListeners = new Set<() => void>();
+  let rendersFail = false;
   let player: Player | null = null;
   // Like the lamp service: a manual control (scene, music) stops the running program, synchronously.
   const stopRunningProgram = () => {
@@ -154,6 +155,7 @@ function setup(opts: SetupOptions = {}) {
     lamp,
     getMaxFps: () => opts.maxFps ?? 30,
     render: (program, tMs, params, segmentCount) => {
+      if (rendersFail) throw new Error('render failed');
       renders.push({ name: program.name, tMs, params: { ...params }, segmentCount });
       return fakeFrame(program, tMs, params, segmentCount);
     },
@@ -212,6 +214,10 @@ function setup(opts: SetupOptions = {}) {
       for (const fn of [...backgroundListeners]) fn();
     },
     backgroundListenerCount: () => backgroundListeners.size,
+    /** From now on the renderer throws, e.g. on an imported program that was never normalized. */
+    failRenders() {
+      rendersFail = true;
+    },
   };
 }
 
@@ -456,6 +462,18 @@ test('a native program stopped or replaced while its scene command is in flight 
   expect(h.player.getState().programId).toBe('p-static');
 });
 
+test('a brightness param changed while the scene command is in flight wins over the value from play time', async () => {
+  const h = setup({ holdLampCommands: true });
+
+  const playing = h.player.play({ ...SCENE, brightness: '$b', params: [B_PARAM] }); // b defaults to 55
+  h.player.setParam('b', 40); // the user moves the brightness knob while the lamp is busy
+  await h.releaseLampCommands();
+  await playing;
+
+  expect(h.player.getState().params).toEqual({ b: 40 });
+  expect(h.brightness.slice(-1)).toEqual([40]); // the lamp ends on the latest value
+});
+
 test("a native program is not stopped by the lamp service reacting to the player's own scene/music command", async () => {
   const h = setup(); // the fake lamp stops the running program on scene/music, like the lamp service
 
@@ -574,6 +592,47 @@ test('a late tick after a long pause renders the current time once (no burst of 
 
   expect(h.renders.map((r) => r.tMs)).toEqual([0, 5_000]);
   expect(h.sent).toHaveLength(2);
+});
+
+test('a render error on a later tick stops the animation instead of escaping the timer', async () => {
+  const h = setup();
+
+  await h.player.play(ANIMATED);
+  h.failRenders();
+  expect(() => h.tick(100)).not.toThrow();
+
+  expect(h.player.getState()).toEqual(IDLE_PLAYER_STATE);
+  expect(h.keepAwake).toEqual([true, false]);
+  expect(h.intervalPeriods()).toEqual([]);
+  expect(h.backgroundListenerCount()).toBe(0);
+  expect(h.sent).toHaveLength(1); // only the first frame
+});
+
+test('a render error in setParam on a static program stops the program instead of throwing', async () => {
+  const h = setup();
+
+  await h.player.play({ ...STATIC, params: [LEVEL_PARAM] });
+  h.failRenders();
+  expect(() => h.player.setParam('level', 3)).not.toThrow();
+
+  expect(h.player.getState()).toEqual(IDLE_PLAYER_STATE);
+  expect(h.sent).toHaveLength(1); // only the first frame
+});
+
+test('play() rejects on a first-frame render error and the previous program keeps playing', async () => {
+  const h = setup();
+
+  await h.player.play(ANIMATED);
+  const before = h.player.getState();
+  h.failRenders();
+  await expect(h.player.play(STATIC)).rejects.toThrow('render failed');
+  await expect(h.player.play({ ...ANIMATED, id: 'p-anim-2' })).rejects.toThrow('render failed');
+
+  expect(h.player.getState()).toBe(before);
+  expect(h.intervalPeriods()).toEqual([100]);
+  expect(h.keepAwake).toEqual([true]);
+  expect(h.backgroundListenerCount()).toBe(1);
+  expect(h.sent).toHaveLength(1);
 });
 
 test('background leaves a static or native program active (the lamp keeps showing it)', async () => {
