@@ -8,6 +8,7 @@ import type { Frame, LampState, LampTransport, MusicOptions, SceneRef } from '..
 import { INITIAL_LAMP_STATE } from '../lamp/service';
 import { useAppStore } from '../store/store';
 import { BUILTIN_PROGRAMS } from './builtins';
+import { FLASH_RULE, lampLevels, maxSwingsInWindow } from './flash';
 import {
   createPlayer,
   createProgramRunner,
@@ -18,6 +19,7 @@ import {
   type PlayerState,
 } from './player';
 import type { LightProgram, ParamDef, ParamValues, ProgramSpec } from './program';
+import { renderFrame } from './render';
 
 const LEVEL_PARAM: ParamDef = { key: 'level', label: 'Level', type: 'number', default: 2 };
 
@@ -97,16 +99,22 @@ interface SetupOptions {
   holdSends?: boolean;
   /** playScene / setMusic promises stay pending until releaseLampCommands() */
   holdLampCommands?: boolean;
+  /** The lamp's segment count (default the H8076's 15). */
+  segments?: number;
+  /** Replaces the fake renderer (e.g. the real renderFrame). */
+  render?: PlayerDeps['render'];
 }
 
 function setup(opts: SetupOptions = {}) {
   let lampState: LampState = { ...INITIAL_LAMP_STATE, brightness: opts.lampBrightness ?? 80 };
   const transport = opts.transportMaxFps === null ? null : fakeTransport(opts.transportMaxFps ?? 30);
   const sent: Frame[] = [];
+  /** Fake clock reading at each send, parallel to `sent`. */
+  const sentAt: number[] = [];
   const scenes: SceneRef[] = [];
   const music: MusicOptions[] = [];
   const brightness: number[] = [];
-  /** Scene, music and brightness commands in call order. */
+  /** Lamp calls in order: cancelSequence, frame, scene, music and brightness. */
   const commands: string[] = [];
   const heldSends: (() => void)[] = [];
   const heldCommands: (() => void)[] = [];
@@ -126,11 +134,16 @@ function setup(opts: SetupOptions = {}) {
   };
 
   const lamp: PlayerDeps['lamp'] = {
-    profile: H8076_PROFILE,
+    profile: { ...H8076_PROFILE, segments: opts.segments ?? H8076_PROFILE.segments },
     getState: () => lampState,
     getTransport: () => transport,
+    cancelSequence: () => {
+      commands.push('cancelSequence');
+    },
     sendFrame: (frame) => {
+      commands.push('frame');
       sent.push(frame);
+      sentAt.push(now);
       return opts.holdSends ? new Promise<void>((resolve) => heldSends.push(resolve)) : Promise.resolve();
     },
     playScene: async (scene) => {
@@ -157,7 +170,7 @@ function setup(opts: SetupOptions = {}) {
     render: (program, tMs, params, segmentCount) => {
       if (rendersFail) throw new Error('render failed');
       renders.push({ name: program.name, tMs, params: { ...params }, segmentCount });
-      return fakeFrame(program, tMs, params, segmentCount);
+      return (opts.render ?? fakeFrame)(program, tMs, params, segmentCount);
     },
     defaults: (program) => Object.fromEntries((program.params ?? []).map((d) => [d.key, d.default])),
     now: () => now,
@@ -185,6 +198,8 @@ function setup(opts: SetupOptions = {}) {
   return {
     player: created,
     sent,
+    sentAt,
+    now: () => now,
     scenes,
     music,
     brightness,
@@ -429,7 +444,16 @@ test('a native program sets its own brightness after the scene/music command ("$
   await h.player.play(MUSIC);
   expect(h.brightness).toEqual([30, 55, 100]);
 
-  expect(h.commands).toEqual(['scene', 'brightness', 'music', 'brightness', 'scene', 'brightness', 'scene', 'music']);
+  expect(h.commands.filter((c) => c !== 'cancelSequence')).toEqual([
+    'scene',
+    'brightness',
+    'music',
+    'brightness',
+    'scene',
+    'brightness',
+    'scene',
+    'music',
+  ]);
 });
 
 test('setParam on a native program sets the brightness when its brightness param changes, and nothing else', async () => {
@@ -678,6 +702,180 @@ test('runner.play passes params; an unknown id sets status "Program not found." 
   await runner.play('nope');
   expect(statuses).toEqual([{ error: 'Program not found.' }]);
   expect(h.player.getState().programId).toBe(ANIMATED.id);
+});
+
+describe('flash limiter', () => {
+  const RED = { r: 255, g: 0, b: 0 };
+  const BLACK = { r: 0, g: 0, b: 0 };
+  /** A renderer flashing the whole lamp red/black at 5 Hz (red for 100 ms, black for 100 ms). */
+  const flashing: PlayerDeps['render'] = (_program, tMs, _params, segmentCount) => ({
+    colors: Array.from({ length: segmentCount }, () => (Math.floor(tMs / 100) % 2 === 0 ? RED : BLACK)),
+    brightness: 100,
+    kelvin: null,
+  });
+  const redLevels = (frames: Frame[], times: number[]) => frames.map((f, i) => ({ t: times[i], v: lampLevels(f).r }));
+
+  test('a fake render flashing red/black at 5 Hz reaches the lamp and the onFrame listeners at most 3 times a second', async () => {
+    const h = setup({ render: flashing });
+    const shown: Frame[] = [];
+    const shownAt: number[] = [];
+    h.player.onFrame((f) => {
+      shown.push(f);
+      shownAt.push(h.now());
+    });
+
+    await h.player.play(ANIMATED); // 10 fps
+    for (let i = 0; i < 40; i++) {
+      h.tick(100);
+      await flush();
+    }
+
+    expect(h.renders).toHaveLength(41); // the animation itself stays on time
+    // unlimited this would be 10 swings in any second
+    const rendered = h.renders.map((r, i) => ({ t: i * 100, v: Math.floor(r.tMs / 100) % 2 === 0 ? 0.8 : 0 }));
+    expect(maxSwingsInWindow(rendered)).toBe(10);
+    expect(maxSwingsInWindow(redLevels(h.sent, h.sentAt))).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+    expect(maxSwingsInWindow(redLevels(shown, shownAt))).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+    expect(maxSwingsInWindow(redLevels(shown, shownAt))).toBeGreaterThanOrEqual(FLASH_RULE.maxSwings - 1); // still lively
+    expect(shown.length).toBeLessThan(41);
+  });
+
+  test('frames the limiter drops are neither sent nor shown; stop() and play() reset it', async () => {
+    const h = setup({ render: flashing });
+    const shown: Frame[] = [];
+    h.player.onFrame((f) => shown.push(f));
+    const ticks = async (n: number) => {
+      for (let i = 0; i < n; i++) {
+        h.tick(100);
+        await flush(); // every send settles before the next tick: only the limiter can drop a frame
+      }
+    };
+
+    await h.player.play(ANIMATED);
+    await ticks(6); // t = 100..600: 6 swings, all admitted
+    expect(h.sent).toHaveLength(7);
+    expect(shown).toEqual(h.sent);
+
+    await ticks(1); // t = 700: the 7th swing within a second
+    expect(h.sent).toHaveLength(7);
+    expect(shown).toHaveLength(7);
+
+    // stop() forgets the history: a new play starts with a clean window (the clock has not moved a second)
+    h.player.stop();
+    await h.player.play(ANIMATED);
+    await ticks(6);
+    expect(h.sent).toHaveLength(14);
+    expect(shown).toHaveLength(14);
+    await ticks(1);
+    expect(h.sent).toHaveLength(14);
+
+    // play() alone resets it too
+    await h.player.play({ ...ANIMATED, id: 'p-anim-2' });
+    await ticks(6);
+    expect(h.sent).toHaveLength(21);
+    expect(shown).toHaveLength(21);
+  });
+
+  test('play() calls lamp.cancelSequence() before its first lamp call; static frames and setParam are not limited', async () => {
+    const h = setup({ render: flashing });
+    const shown: Frame[] = [];
+    h.player.onFrame((f) => shown.push(f));
+
+    await h.player.play(ANIMATED);
+    expect(h.commands).toEqual(['cancelSequence', 'frame']);
+    await h.player.play(SCENE);
+    expect(h.commands.slice(2)).toEqual(['cancelSequence', 'scene']);
+    await h.player.play(MUSIC);
+    expect(h.commands.slice(4)).toEqual(['cancelSequence', 'music']);
+    await h.player.play(STATIC);
+    expect(h.commands.slice(6)).toEqual(['cancelSequence', 'frame']);
+
+    // a static program re-rendered by setParam: a flashing renderer shows every value at once
+    const before = h.sent.length;
+    let n = 0;
+    const toggling: PlayerDeps['render'] = (program, tMs, params, segmentCount) =>
+      flashing(program, 100 * n++, params, segmentCount);
+    const g = setup({ render: toggling });
+    const shownStatic: Frame[] = [];
+    g.player.onFrame((f) => shownStatic.push(f));
+    await g.player.play({ ...STATIC, params: [LEVEL_PARAM] });
+    for (let level = 1; level <= 20; level++) {
+      g.player.setParam('level', level);
+      await flush();
+    }
+    expect(g.sent).toHaveLength(21);
+    expect(shownStatic).toHaveLength(21);
+    expect(maxSwingsInWindow(redLevels(g.sent, g.sentAt))).toBe(20);
+    expect(h.sent.length).toBe(before);
+  });
+
+  test('a bad first frame does not cancel a sequence either (no lamp call is made)', async () => {
+    const h = setup();
+    h.failRenders();
+    await expect(h.player.play(STATIC)).rejects.toThrow('render failed');
+    expect(h.commands).toEqual([]);
+  });
+
+  describe('the composition from the Task 5 re-review, rendered for real at 7, 14 and 15 segments', () => {
+    const alternating = (n: number) => Array.from({ length: n }, (_, i) => (i % 2 === 0 ? '#ffffff' : '#000000'));
+    const everyOther = (n: number, from: 0 | 1) => Array.from({ length: n }, (_, i) => i).filter((i) => i % 2 === from);
+    const compositions = (n: number): LightProgram[] => [
+      {
+        id: 'p-mask',
+        name: 'Mask',
+        kind: 'animated',
+        layers: [
+          { effect: 'gradient', colors: alternating(n), speed: 100 },
+          { effect: 'solid', colors: ['#000000'], segments: everyOther(n, 1) },
+        ],
+      },
+      {
+        id: 'p-mask-multiply',
+        name: 'Mask multiply',
+        kind: 'animated',
+        layers: [
+          { effect: 'gradient', colors: alternating(n), speed: 100 },
+          { effect: 'solid', colors: ['#000000'], segments: everyOther(n, 1), blend: 'multiply' },
+        ],
+      },
+      {
+        id: 'p-mask-bounce',
+        name: 'Mask bounce',
+        kind: 'animated',
+        layers: [
+          { effect: 'gradient', colors: alternating(n), speed: 100, direction: 'bounce' },
+          { effect: 'solid', colors: ['#000000'], segments: everyOther(n, 0) },
+        ],
+      },
+    ];
+
+    test.each([7, 14, 15])('at %i segments what is sent and shown stays within FLASH_RULE on every channel', async (segments) => {
+      for (const program of compositions(segments)) {
+        const h = setup({ render: renderFrame, segments });
+        const shown: Frame[] = [];
+        const shownAt: number[] = [];
+        h.player.onFrame((f) => {
+          shown.push(f);
+          shownAt.push(h.now());
+        });
+        await h.player.play(program);
+        for (let i = 0; i < 40; i++) {
+          h.tick(100);
+          await flush();
+        }
+        expect(h.sent[0].colors).toHaveLength(segments);
+        for (const ch of ['r', 'g', 'b'] as const) {
+          const level = (frames: Frame[], times: number[]) =>
+            frames.map((f, i) => ({ t: times[i], v: lampLevels(f)[ch] }));
+          const sentSwings = maxSwingsInWindow(level(h.sent, h.sentAt));
+          expect([program.id, ch, sentSwings]).toEqual([program.id, ch, expect.any(Number)]);
+          expect(sentSwings).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+          expect(maxSwingsInWindow(level(shown, shownAt))).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+        }
+        expect(shown.length).toBeGreaterThan(8); // it still animates
+      }
+    });
+  });
 });
 
 describe('findProgram', () => {

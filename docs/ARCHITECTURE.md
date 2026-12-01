@@ -83,6 +83,9 @@ export interface LampService {
   run(action: Action): Promise<void>;         // executes any Action incl. sequence/runProgram/stopProgram
   cancelSequence(): void;                     // stops a running sequence; ignored when called synchronously
                                               // from inside that sequence's own step (Task 4 fix)
+  subscribeTakeover(fn: () => void): () => void;  // fired synchronously when the user takes the lamp over:
+                                              // manual controls except brightness/gradient, never a
+                                              // sequence's own step (Task 18)
   refresh(): Promise<void>;                   // transport.queryState() -> merge into state
 }
 export const lamp: LampService;               // singleton
@@ -90,9 +93,9 @@ export const lamp: LampService;               // singleton
 Rules: every control updates `LampState` optimistically first (UI must feel instant), then calls the
 transport; errors set `ConnectionStatus.error` and never throw into UI handlers (log + status).
 Manual controls (power/color/white/segments/scene/music from the UI or a top-level `run`) stop a running
-program and cancel a running sequence first, synchronously before the first await; brightness and the
-gradient toggle do neither. A sequence's own steps never cancel it, and its output steps start at least
-250 ms apart (flash safety).
+program and cancel a running sequence first, synchronously before the first await, and tell the
+`subscribeTakeover` listeners; brightness and the gradient toggle do none of that. A sequence's own steps
+never cancel it (nor count as a takeover), and its output steps start at least 250 ms apart (flash safety).
 
 ### `src/lib/lamp/connection.ts`
 ```ts
@@ -130,7 +133,12 @@ export const BUILTIN_PROGRAMS: LightProgram[];           // ids prefixed "builti
 Player rules: `static` -> render once at t=0 and send; `native` -> `lamp.playScene` / `lamp.setMusic`;
 `animated` -> tick at `min(program.fps ?? 10, settings.maxFps, transport.capabilities.maxFps)`, drop
 a frame if the previous send has not finished (no queue build-up), keep the screen awake while playing
-(expo-keep-awake), stop when the app goes to background.
+(expo-keep-awake), stop when the app goes to background. Flash safety (Task 18): animated frames pass the
+frame limiter (`createFlashLimiter` in `engine/flash.ts`, FLASH_RULE on the whole-lamp level per channel)
+before they are sent or shown to `onFrame` listeners; a rejected frame is dropped, never delayed. Static
+frames and setParam re-renders are not limited. `play()` calls `lamp.cancelSequence()` synchronously before
+its first lamp call (a program started by the user ends an AI sequence; from inside a sequence's own
+runProgram step the service ignores it).
 
 ### `src/lib/store/*`
 ```ts
@@ -160,6 +168,12 @@ export async function askAssistant(input: { history: ChatMessage[]; userText: st
 // executor.ts
 export async function executeAssistantTurn(turn: AssistantTurn): Promise<ChatActionResult[]>;
 ```
+Executor rules (Task 18): a turn's lamp and player calls (`applyNow`, `saveProgram` with `runNow`) run one
+after another, each waited for at most 2 s for the report, starting at least 250 ms apart (flash safety).
+User takeover: the executor listens with `lamp.subscribeTakeover` while the turn's calls run; a takeover
+that does not come from the synchronous part of the turn's own `lamp.run` / `player.play` call marks the
+turn taken over, and its remaining lamp/player calls are skipped and reported `{ ok: false, error:
+"Skipped: you changed the lamp." }` (a saved program keeps its `refId`). Store-only actions still run.
 API usage (from the claude-api skill): model `settings.aiModel` (default `claude-opus-5-5`),
 `client.beta.messages.parse` with `betaZodOutputFormat(AssistantTurnSchema)` in `output_config.format`,
 `output_config.effort = settings.aiEffort`, server-side refusal fallback on

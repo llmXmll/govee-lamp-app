@@ -3,7 +3,9 @@
  */
 import type { RGB } from '../color';
 import type { Frame } from '../govee/types';
-import { FLASH_RULE, countSwings, lampLevels, maxSwingsInWindow } from './flash';
+import { FLASH_RULE, countSwings, createFlashLimiter, lampLevels, maxSwingsInWindow } from './flash';
+import type { ProgramSpec } from './program';
+import { renderFrame } from './render';
 
 const RED: RGB = { r: 255, g: 0, b: 0 };
 const BLACK: RGB = { r: 0, g: 0, b: 0 };
@@ -93,5 +95,170 @@ describe('non-finite numbers never switch the count off', () => {
     expect(lampLevels(frame([RED], Infinity)).r).toBeCloseTo(1, 10);
     expect(lampLevels(frame([RED], 250)).r).toBeCloseTo(1, 10);
     expect(lampLevels(frame([RED], -5)).r).toBeCloseTo(0, 10);
+  });
+});
+
+describe('createFlashLimiter', () => {
+  const RED_FRAME = frame(Array(15).fill(RED));
+  const BLACK_FRAME = frame(Array(15).fill(BLACK));
+  /** A red/black square wave at `hz`, sampled every `stepMs` from 0 to `untilMs`. */
+  const square = (hz: number, stepMs: number, untilMs: number) =>
+    Array.from({ length: Math.floor(untilMs / stepMs) + 1 }, (_, i) => {
+      const t = i * stepMs;
+      return { t, frame: Math.floor((t * hz * 2) / 1000) % 2 === 0 ? RED_FRAME : BLACK_FRAME };
+    });
+  const redLevels = (samples: { t: number; frame: Frame }[]) =>
+    samples.map((s) => ({ t: s.t, v: lampLevels(s.frame).r }));
+
+  test('admits a 2 Hz red/black square wave and rejects the frame that would make a 4th flash within 1 s', () => {
+    const limiter = createFlashLimiter();
+    for (const { t, frame: f } of square(2, 50, 3000)) {
+      expect([t, limiter.admit(f, t)]).toEqual([t, true]);
+    }
+
+    const fast = createFlashLimiter();
+    // 5 Hz: the frames at 100..600 ms each complete a swing (3 flashes); 700 ms would be the 4th flash.
+    const admitted = square(5, 100, 700).map(({ t, frame: f }) => fast.admit(f, t));
+    expect(admitted).toEqual([true, true, true, true, true, true, true, false]);
+  });
+
+  test('a rejected frame does not count; frames are admitted again once the window slides', () => {
+    const limiter = createFlashLimiter();
+    for (const { t, frame: f } of square(5, 100, 600)) limiter.admit(f, t); // red at 600, 6 swings so far
+    expect(limiter.admit(BLACK_FRAME, 700)).toBe(false);
+    // 700 left no trace: black at 800 is still the same 7th swing, not "no change since 700".
+    expect(limiter.admit(BLACK_FRAME, 800)).toBe(false);
+    // A frame that completes no swing always goes through.
+    expect(limiter.admit(RED_FRAME, 1000)).toBe(true);
+    // The swing at 100 ms has left the 1 s window: a change is allowed again.
+    expect(limiter.admit(BLACK_FRAME, 1100)).toBe(true);
+    expect(limiter.admit(RED_FRAME, 1200)).toBe(true);
+  });
+
+  test('what it admits never exceeds FLASH_RULE, and a long rejected run cannot freeze the lamp', () => {
+    const limiter = createFlashLimiter();
+    const shown = square(10, 50, 5000).filter(({ t, frame: f }) => limiter.admit(f, t));
+    const levels = redLevels(shown);
+    expect(maxSwingsInWindow(redLevels(square(10, 50, 5000)))).toBe(20);
+    expect(maxSwingsInWindow(levels)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+    // Steady state: the lamp keeps flashing at the allowed rate instead of sticking on one frame.
+    expect(countSwings(levels.map((s) => s.v))).toBeGreaterThanOrEqual(5 * FLASH_RULE.maxSwings - 2);
+    expect(shown.filter((s) => s.t > 4000).map((s) => s.frame)).toContain(BLACK_FRAME);
+  });
+
+  test('a custom rule and reset(): a new play starts with a clean window', () => {
+    const limiter = createFlashLimiter({ windowMs: 1000, maxSwings: 2, threshold: 0.25 });
+    const admitted = square(5, 100, 300).map(({ t, frame: f }) => limiter.admit(f, t));
+    expect(admitted).toEqual([true, true, true, false]);
+    limiter.reset();
+    expect(square(5, 100, 300).map(({ t, frame: f }) => limiter.admit(f, t))).toEqual([true, true, true, false]);
+  });
+
+  test('judges every channel: a green/black wave on top of a red/black one is limited on its own', () => {
+    const limiter = createFlashLimiter();
+    const GREEN: RGB = { r: 0, g: 255, b: 0 };
+    // red/black at 2 Hz (fine on its own) while green flashes at 5 Hz
+    const samples = Array.from({ length: 31 }, (_, i) => {
+      const t = i * 100;
+      const red = Math.floor(t / 250) % 2 === 0;
+      const green = i % 2 === 0;
+      return { t, frame: frame(Array(15).fill({ r: red ? 255 : 0, g: green ? 255 : 0, b: 0 })) };
+    });
+    const shown = samples.filter(({ t, frame: f }) => limiter.admit(f, t));
+    const g = shown.map((s) => ({ t: s.t, v: lampLevels(s.frame).g }));
+    expect(maxSwingsInWindow(samples.map((s) => ({ t: s.t, v: lampLevels(s.frame).g })))).toBe(10);
+    expect(maxSwingsInWindow(g)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+    expect(maxSwingsInWindow(redLevels(shown))).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+  });
+
+  test('small wiggles under the threshold are never limited', () => {
+    const limiter = createFlashLimiter();
+    for (let i = 0; i < 200; i++) {
+      const v = i % 2 === 0 ? 200 : 255 - 60; // 0.78 vs 0.76 of the lamp
+      expect(limiter.admit(frame(Array(15).fill({ r: v, g: v, b: v })), i * 10)).toBe(true);
+    }
+  });
+});
+
+describe('composition from the Task 5 re-review (a still mask over a fast gradient)', () => {
+  const alternating = (n: number) => Array.from({ length: n }, (_, i) => (i % 2 === 0 ? '#ffffff' : '#000000'));
+  const everyOther = (n: number, from: 0 | 1) => Array.from({ length: n }, (_, i) => i).filter((i) => i % 2 === from);
+  /** The three compositions, with as many gradient colors as the lamp has segments. */
+  const variants = (n: number): [string, ProgramSpec][] => [
+    [
+      'odd-segment black mask over a spread gradient at speed 100',
+      {
+        name: 'Mask',
+        kind: 'animated',
+        layers: [
+          { effect: 'gradient', colors: alternating(n), speed: 100 },
+          { effect: 'solid', colors: ['#000000'], segments: everyOther(n, 1) },
+        ],
+      },
+    ],
+    [
+      'the same with blend multiply',
+      {
+        name: 'Mask multiply',
+        kind: 'animated',
+        layers: [
+          { effect: 'gradient', colors: alternating(n), speed: 100 },
+          { effect: 'solid', colors: ['#000000'], segments: everyOther(n, 1), blend: 'multiply' },
+        ],
+      },
+    ],
+    [
+      'an even-segment mask over a bouncing gradient',
+      {
+        name: 'Mask bounce',
+        kind: 'animated',
+        layers: [
+          { effect: 'gradient', colors: alternating(n), speed: 100, direction: 'bounce' },
+          { effect: 'solid', colors: ['#000000'], segments: everyOther(n, 0) },
+        ],
+      },
+    ],
+  ];
+  const FPS = 10;
+  const SECONDS = 4;
+  const sample = (spec: ProgramSpec, segments: number) =>
+    Array.from({ length: FPS * SECONDS + 1 }, (_, i) => {
+      const t = Math.round((i * 1000) / FPS);
+      return { t, frame: renderFrame(spec, t, {}, segments) };
+    });
+  const channel = (samples: { t: number; frame: Frame }[], ch: 'r' | 'g' | 'b') =>
+    samples.map((s) => ({ t: s.t, v: lampLevels(s.frame)[ch] }));
+  const worstChannel = (samples: { t: number; frame: Frame }[]) =>
+    Math.max(...(['r', 'g', 'b'] as const).map((ch) => maxSwingsInWindow(channel(samples, ch))));
+
+  test('the exact program from the re-review flashes 10 times a second on the 15-segment lamp', () => {
+    for (const [, spec] of variants(15)) expect(worstChannel(sample(spec, 15))).toBe(10);
+  });
+
+  describe.each([7, 14, 15])('at %i segments', (segments) => {
+    test.each(variants(segments))('%s: at or over FLASH_RULE unlimited; what the limiter admits keeps it', (_name, spec) => {
+      const samples = sample(spec, segments);
+      expect(worstChannel(samples)).toBeGreaterThanOrEqual(FLASH_RULE.maxSwings);
+
+      const limiter = createFlashLimiter();
+      const shown = samples.filter(({ t, frame: f }) => limiter.admit(f, t));
+      for (const ch of ['r', 'g', 'b'] as const) {
+        expect([ch, maxSwingsInWindow(channel(shown, ch))]).toEqual([ch, expect.any(Number)]);
+        expect(maxSwingsInWindow(channel(shown, ch))).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+      }
+      // the lamp still moves: at least a flash a second is let through
+      expect(countSwings(channel(shown, 'r').map((s) => s.v))).toBeGreaterThanOrEqual(2 * SECONDS);
+    });
+  });
+
+  test('a calm program is never touched: the 15-color mask on 7 or 14 segments goes through in full', () => {
+    for (const segments of [7, 14]) {
+      for (const [, spec] of variants(15)) {
+        const limiter = createFlashLimiter();
+        const samples = sample(spec, segments);
+        expect(worstChannel(samples)).toBe(0);
+        expect(samples.every(({ t, frame: f }) => limiter.admit(f, t))).toBe(true);
+      }
+    }
   });
 });

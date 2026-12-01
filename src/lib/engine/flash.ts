@@ -1,5 +1,5 @@
 /**
- * Flash-rate measurement (pure), shared by the renderer tests and the player's frame limiter.
+ * Flash-rate measurement and the player's frame limiter (pure), shared with the renderer tests.
  *
  * A "swing" is one big change of the whole lamp's light on one channel: a run in one direction,
  * between two reversals, whose total change is at least `threshold` (0..1 scale). Small wiggles
@@ -10,8 +10,11 @@
  */
 import type { Frame } from '../govee/types';
 
+/** A flash rule: at most `maxSwings` swings of at least `threshold` (0..1) per channel in any `windowMs`. */
+export type FlashRule = { windowMs: number; maxSwings: number; threshold: number };
+
 /** WCAG 2.3.1: at most 3 flashes in any second; one flash is two swings. */
-export const FLASH_RULE = { windowMs: 1000, maxSwings: 6, threshold: 0.25 } as const;
+export const FLASH_RULE: Readonly<FlashRule> = { windowMs: 1000, maxSwings: 6, threshold: 0.25 };
 
 /** Tolerance for floating-point error, so a change of exactly `threshold` counts. */
 const EPSILON = 1e-9;
@@ -73,35 +76,96 @@ export function maxSwingsInWindow(
  */
 function swingEnds(values: number[], threshold: number): number[] {
   const ends: number[] = [];
-  const size = threshold - EPSILON;
-  let started = false; // a finite value seen
-  let direction = 0; // +1 rising, -1 falling, 0 not known yet
-  let low = 0;
-  let high = 0;
-  let extreme = 0; // furthest point of the current run
+  let run = NO_RUN;
   for (let i = 0; i < values.length; i++) {
-    const v = values[i];
-    if (!Number.isFinite(v)) continue;
-    if (!started) {
-      started = true;
-      low = v;
-      high = v;
-      extreme = v;
-    } else if (direction === 0) {
-      low = Math.min(low, v);
-      high = Math.max(high, v);
-      if (v - low >= size) direction = 1;
-      else if (high - v >= size) direction = -1;
-      else continue;
-      extreme = v;
-      ends.push(i);
-    } else if (direction > 0 ? v >= extreme : v <= extreme) {
-      extreme = v;
-    } else if (Math.abs(extreme - v) >= size) {
-      direction = -direction;
-      extreme = v;
-      ends.push(i);
-    }
+    const next = stepRun(run, values[i], threshold);
+    run = next.run;
+    if (next.swing) ends.push(i);
   }
   return ends;
+}
+
+/** The swing detector's state on one channel: the run the level is on, between two reversals. */
+interface Run {
+  /** A finite value seen. */
+  started: boolean;
+  /** +1 rising, -1 falling, 0 not known yet (no threshold-sized change from the first value). */
+  direction: number;
+  low: number;
+  high: number;
+  /** Furthest point of the current run. */
+  extreme: number;
+}
+
+const NO_RUN: Run = { started: false, direction: 0, low: 0, high: 0, extreme: 0 };
+
+/**
+ * Feeds one value to the swing detector: the run after it, and whether it completed a swing (the
+ * run first reached `threshold` away from its start). A value that is not finite leaves the run as is.
+ */
+function stepRun(run: Run, v: number, threshold: number): { run: Run; swing: boolean } {
+  const size = threshold - EPSILON;
+  if (!Number.isFinite(v)) return { run, swing: false };
+  if (!run.started) return { run: { started: true, direction: 0, low: v, high: v, extreme: v }, swing: false };
+  if (run.direction === 0) {
+    const low = Math.min(run.low, v);
+    const high = Math.max(run.high, v);
+    const direction = v - low >= size ? 1 : high - v >= size ? -1 : 0;
+    return { run: { ...run, low, high, direction, extreme: v }, swing: direction !== 0 };
+  }
+  if (run.direction > 0 ? v >= run.extreme : v <= run.extreme) return { run: { ...run, extreme: v }, swing: false };
+  if (Math.abs(run.extreme - v) >= size) return { run: { ...run, direction: -run.direction, extreme: v }, swing: true };
+  return { run, swing: false };
+}
+
+export interface FlashLimiter {
+  /**
+   * Whether the lamp may show `frame` at `tMs` (ms since the program started). True also records
+   * the frame as shown; false leaves no trace: the frame is to be dropped, not delayed.
+   */
+  admit(frame: Frame, tMs: number): boolean;
+  /** Forgets the shown frames (a new play or a stop). */
+  reset(): void;
+}
+
+type Channel = 'r' | 'g' | 'b';
+const CHANNELS: Channel[] = ['r', 'g', 'b'];
+
+/**
+ * The player's frame limiter for animated programs, per channel of the whole-lamp level
+ * (lampLevels; single segments may twinkle freely).
+ *
+ * Rule: a frame is admitted unless, on some channel, it would complete a swing (see countSwings)
+ * when `rule.maxSwings` swings already completed within the trailing `rule.windowMs` of the frames
+ * admitted so far, counted as maxSwingsInWindow does. Rejected frames are neither shown nor
+ * remembered, so the judged history is exactly what the lamp and the preview showed. A frame that
+ * completes no swing (within `rule.threshold` of the current run, or further along it) is always
+ * admitted, so a run of rejections can never hold the lamp on one frame for good: once the oldest
+ * swing leaves the window the next big change goes through, and a program flashing faster than the
+ * rule is shown at exactly the rule's rate.
+ */
+export function createFlashLimiter(rule: Readonly<FlashRule> = FLASH_RULE): FlashLimiter {
+  let runs: Record<Channel, Run>;
+  /** Times at which the admitted frames completed a swing, per channel, inside the window. */
+  let ends: Record<Channel, number[]>;
+  const reset = () => {
+    runs = { r: NO_RUN, g: NO_RUN, b: NO_RUN };
+    ends = { r: [], g: [], b: [] };
+  };
+  reset();
+  return {
+    admit(frame, tMs) {
+      const levels = lampLevels(frame);
+      const inWindow = (end: number) => tMs - end < rule.windowMs;
+      const next = CHANNELS.map((ch) => stepRun(runs[ch], levels[ch], rule.threshold));
+      const blocked = CHANNELS.some((ch, i) => next[i].swing && ends[ch].filter(inWindow).length >= rule.maxSwings);
+      if (blocked) return false;
+      CHANNELS.forEach((ch, i) => {
+        runs[ch] = next[i].run;
+        if (next[i].swing) ends[ch] = [...ends[ch].filter(inWindow), tMs];
+      });
+      return true;
+    },
+    reset,
+  };
 }

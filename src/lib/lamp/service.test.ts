@@ -959,6 +959,71 @@ describe('sequences and manual controls', () => {
     ]);
   });
 
+  test('subscribeTakeover: fired synchronously by manual controls except brightness and gradient, never by a sequence\'s own steps', async () => {
+    jest.useFakeTimers();
+    const { svc } = await lampWith();
+    const takeovers: string[] = [];
+    let phase = 'idle';
+    const unsubscribe = svc.subscribeTakeover(() => takeovers.push(phase));
+
+    const manual: [string, () => Promise<void>][] = [
+      ['power', () => svc.power(true)],
+      ['setColor', () => svc.setColor(red)],
+      ['setWhite', () => svc.setWhite(3000)],
+      ['setSegments', () => svc.setSegments([blue])],
+      ['setSegmentBrightness', () => svc.setSegmentBrightness([0], 50)],
+      ['playScene', () => svc.playScene({ code: 22 })],
+      ['setMusic', () => svc.setMusic({ mode: 1, sensitivity: 50 })],
+      ['run color', () => svc.run({ kind: 'color', color: '#00ff00' })],
+    ];
+    for (const [name, control] of manual) {
+      phase = name;
+      const done = control();
+      phase = `${name} (late)`;
+      await done;
+    }
+    expect(takeovers).toEqual(manual.map(([name]) => name));
+
+    takeovers.length = 0;
+    phase = 'brightness';
+    await svc.setBrightness(30);
+    phase = 'gradient';
+    await svc.setGradient(true);
+    expect(takeovers).toEqual([]);
+
+    phase = 'sequence';
+    const steps: PrimitiveAction[] = [
+      { kind: 'color', color: '#ff0000' },
+      { kind: 'power', on: true },
+      { kind: 'scene', code: 22 },
+      { kind: 'segments', colors: ['#0000ff'] },
+    ];
+    const own = svc.run({ kind: 'sequence', steps });
+    await jest.advanceTimersByTimeAsync(steps.length * SEQUENCE_MIN_STEP_MS);
+    await own;
+    expect(takeovers).toEqual([]);
+
+    unsubscribe();
+    await svc.setColor(blue);
+    expect(takeovers).toEqual([]);
+  });
+
+  test('a takeover listener that throws is logged and does not break the control or the other listeners', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const { svc, log } = await lampWith();
+    const seen: number[] = [];
+    svc.subscribeTakeover(() => {
+      throw new Error('listener bug');
+    });
+    svc.subscribeTakeover(() => seen.push(1));
+    log.length = 0;
+
+    await svc.setColor(red);
+    expect(seen).toEqual([1]);
+    expect(cmds(log)).toEqual([['color', red]]);
+    expect(warn).toHaveBeenCalledWith('Lamp listener failed: listener bug');
+  });
+
   test("the sequence's own steps do not cancel it; a top-level run() does", async () => {
     jest.useFakeTimers();
     const { svc, log } = await lampWith();

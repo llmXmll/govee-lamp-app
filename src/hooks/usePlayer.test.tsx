@@ -42,6 +42,7 @@ function fakeLamp(initial: Partial<LampState>) {
       };
     },
     getTransport: () => null,
+    cancelSequence: () => {},
     sendFrame: async () => {},
     playScene: async () => {},
     setMusic: async () => {},

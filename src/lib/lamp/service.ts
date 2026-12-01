@@ -91,6 +91,12 @@ export interface LampService {
    * sequence, disconnectLamp() and a transport change cancel it too.
    */
   cancelSequence(): void;
+  /**
+   * Called, synchronously, whenever the user takes the lamp over: a manual control other than
+   * brightness and gradient (from the UI or a top-level run), never a sequence's own step. The AI
+   * executor listens during a turn and skips the turn's remaining lamp calls.
+   */
+  subscribeTakeover(fn: () => void): () => void;
 }
 
 export const INITIAL_LAMP_STATE: LampState = {
@@ -198,6 +204,7 @@ class LampServiceImpl implements LampService {
   private transport: LampTransport | null = null;
   private readonly stateListeners = new Set<(s: LampState) => void>();
   private readonly statusListeners = new Set<(s: ConnectionStatus) => void>();
+  private readonly takeoverListeners = new Set<() => void>();
   private lanes = new Map<LaneKind, Lane>();
   /** The latest color / white / scene / music not sent yet: the look lane sends it before any paint. */
   private pendingLook: PendingLook | null = null;
@@ -258,6 +265,13 @@ class LampServiceImpl implements LampService {
 
   cancelSequence = (): void => {
     if (this.ownStep === 0) this.sequence?.cancel();
+  };
+
+  subscribeTakeover = (fn: () => void): (() => void) => {
+    this.takeoverListeners.add(fn);
+    return () => {
+      this.takeoverListeners.delete(fn);
+    };
   };
 
   setTransport = this.guard(async (t: LampTransport | null, detail?: string) => {
@@ -442,10 +456,15 @@ class LampServiceImpl implements LampService {
     this.showError(message);
   }
 
-  /** A manual control takes over: it stops a playing program and cancels a running sequence. */
+  /**
+   * A manual control takes over: it stops a playing program, cancels a running sequence and tells the
+   * takeover listeners. A sequence's own step only stops the program (it is not the user).
+   */
   private takeOver(): void {
     this.stopProgram();
-    this.cancelSequence();
+    if (this.ownStep > 0) return;
+    this.sequence?.cancel();
+    notify(this.takeoverListeners, undefined);
   }
 
   /**

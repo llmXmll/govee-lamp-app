@@ -1,7 +1,8 @@
 /**
  * Executes the actions of an AssistantTurn in order and reports one result per action.
  * Never throws: a failing action becomes { ok: false, error } and the next actions still run.
- * The turn's lamp and player calls run one after another, never overlapping (see lampQueue).
+ * The turn's lamp and player calls run one after another, never overlapping, starting at least
+ * LAMP_CALL_GAP_MS apart (flash safety), and stop once the user takes the lamp over (see lampQueue).
  */
 import { normalizeProgram } from '../engine/normalize';
 import { player, type Player } from '../engine/player';
@@ -15,7 +16,7 @@ import type { ChatActionResult } from '../store/types';
 import type { AssistantAction, AssistantTurn } from './schema';
 
 export interface ExecutorDeps {
-  lamp: Pick<LampService, 'run'>;
+  lamp: Pick<LampService, 'run' | 'subscribeTakeover'>;
   getStore(): AppStore;
   player: Pick<Player, 'play'>;
   normalize: typeof normalizeProgram;
@@ -33,24 +34,41 @@ const BUILTIN_PREFIX = 'builtin-';
  */
 const LAMP_WAIT_MS = 2000;
 
+/** Photosensitivity floor: consecutive lamp / player calls of one turn start at least this far apart. */
+const LAMP_CALL_GAP_MS = 250;
+
+/** Reported for the lamp / player calls a turn skips after the user took the lamp over. */
+const SKIPPED = 'Skipped: you changed the lamp.';
+
 type ActionOf<T extends AssistantAction['type']> = Extract<AssistantAction, { type: T }>;
 
-/** Queues a lamp or player call; resolves when it settled, or after LAMP_WAIT_MS at the latest. */
-type LampQueue = (call: () => Promise<void>) => Promise<void>;
+interface LampQueue {
+  /**
+   * Queues a lamp or player call; resolves when it settled, or after LAMP_WAIT_MS at the latest.
+   * Rejects with SKIPPED (without calling) once the user took the lamp over during the turn.
+   */
+  run(call: () => Promise<void>): Promise<void>;
+  /** No more calls will be queued: stops listening for takeovers once the queued ones settled. */
+  close(): void;
+}
 
 /** deps defaults to the app singletons. */
 export async function executeAssistantTurn(
   turn: AssistantTurn,
   deps: ExecutorDeps = appDeps(),
 ): Promise<ChatActionResult[]> {
-  const queue = lampQueue();
+  const queue = lampQueue(deps.lamp);
   const results: ChatActionResult[] = [];
-  for (const action of turn.actions) {
-    try {
-      results.push(await execute(action, deps, queue));
-    } catch (e) {
-      results.push(failed(action, e instanceof Error ? e.message : String(e)));
+  try {
+    for (const action of turn.actions) {
+      try {
+        results.push(await execute(action, deps, queue));
+      } catch (e) {
+        results.push(failed(action, e instanceof Error ? e.message : String(e)));
+      }
     }
+  } finally {
+    queue.close();
   }
   return results;
 }
@@ -70,7 +88,7 @@ function appDeps(): ExecutorDeps {
 async function execute(a: AssistantAction, deps: ExecutorDeps, queue: LampQueue): Promise<ChatActionResult> {
   switch (a.type) {
     case 'applyNow':
-      await queue(() => deps.lamp.run(a.action));
+      await queue.run(() => deps.lamp.run(a.action));
       return { type: a.type, label: applyLabel(a), ok: true };
     case 'saveProgram':
       return saveProgram(a, deps, queue);
@@ -104,8 +122,26 @@ async function saveProgram(
     : deps.getStore().programs.find((p) => p.id === a.replacesProgramId);
   const program: LightProgram = { ...spec, ...stamp(replaced, 'prog', deps) };
   deps.getStore().addProgram(program);
-  if (a.runNow) await queue(() => deps.player.play(program));
-  return { type: a.type, label: `Saved program ${program.name}`, ok: true, refId: program.id };
+  const result: ChatActionResult = {
+    type: a.type,
+    label: `Saved program ${program.name}`,
+    ok: true,
+    refId: program.id,
+  };
+  if (a.runNow) {
+    try {
+      await queue.run(() => deps.player.play(program));
+    } catch (e) {
+      // Saved all the same: the result keeps its id and says why it did not start.
+      if (!isSkipped(e)) throw e;
+      return { ...result, ok: false, error: SKIPPED };
+    }
+  }
+  return result;
+}
+
+function isSkipped(e: unknown): boolean {
+  return e instanceof Error && e.message === SKIPPED;
 }
 
 function savePanel(a: ActionOf<'savePanel'>, deps: ExecutorDeps): ChatActionResult {
@@ -183,18 +219,54 @@ function failedLabel(a: AssistantAction): string {
 }
 
 /**
- * One queue per turn: call k+1 starts only after call k settled (resolved or rejected), so a long
- * sequence is never overlapped by the next action's lamp change or program start. Each caller still
- * waits for its own call at most LAMP_WAIT_MS, so a hung lamp never holds up the turn.
+ * One queue per turn: call k+1 starts only after call k settled (resolved or rejected) and at least
+ * LAMP_CALL_GAP_MS after call k started, so a long sequence is never overlapped by the next action's
+ * lamp change or program start and the lamp never changes faster than the flash rule allows. Each
+ * caller still waits for its own call at most LAMP_WAIT_MS, so a hung lamp never holds up the turn.
+ *
+ * Takeover: while the turn's calls run, a manual control by the user (lamp.subscribeTakeover) marks
+ * the turn taken over and every call not yet started is skipped, so the AI never overrides the tap.
+ * A takeover fired from the synchronous part of the turn's own call (the lamp service takes over for
+ * a color or scene the AI itself asked for) is not the user's.
  */
-function lampQueue(): LampQueue {
+function lampQueue(lamp: Pick<LampService, 'subscribeTakeover'>): LampQueue {
   let previous: Promise<void> = Promise.resolve();
-  return (call) => {
-    const work = previous.then(call);
-    previous = work.catch(() => {}); // later calls run even when this one fails
-    return waitBriefly(work);
+  let lastStartedAt: number | null = null;
+  let takenOver = false;
+  let inOwnCall = false;
+  const unsubscribe = lamp.subscribeTakeover(() => {
+    if (!inOwnCall) takenOver = true;
+  });
+  const start = async (call: () => Promise<void>): Promise<void> => {
+    if (takenOver) throw new Error(SKIPPED);
+    if (lastStartedAt !== null) {
+      const gap = LAMP_CALL_GAP_MS - (Date.now() - lastStartedAt);
+      if (gap > 0) await sleep(gap);
+      if (takenOver) throw new Error(SKIPPED);
+    }
+    lastStartedAt = Date.now();
+    inOwnCall = true; // only for the synchronous part: a takeover later in the call is the user's
+    let work: Promise<void>;
+    try {
+      work = call();
+    } finally {
+      inOwnCall = false;
+    }
+    return work;
+  };
+  return {
+    run(call) {
+      const work = previous.then(() => start(call));
+      previous = work.catch(() => {}); // later calls run even when this one fails
+      return waitBriefly(work);
+    },
+    close() {
+      void previous.then(unsubscribe);
+    },
   };
 }
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
  * Waits for lamp/player work for at most LAMP_WAIT_MS; rejects only if it fails within that time.

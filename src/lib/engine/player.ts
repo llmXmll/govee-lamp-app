@@ -5,7 +5,12 @@
  * - animated: tick at min(program.fps ?? 10, settings.maxFps, transport.capabilities.maxFps),
  *   drop a frame if the previous send has not finished, keep the screen awake while playing,
  *   stop when the app goes to the background.
- * onFrame listeners (the UI preview) get every rendered frame, even with no lamp connected.
+ * - flash safety: animated frames pass the flash limiter (flash.ts, FLASH_RULE) before they are sent
+ *   or shown; a rejected frame is dropped, never delayed, so the animation stays on time. Static
+ *   frames and setParam re-renders are the user's own pace and are not limited.
+ * - play() cancels a running sequence (lamp.cancelSequence) before its first lamp call; from inside
+ *   a sequence's own runProgram step the lamp service ignores that.
+ * onFrame listeners (the UI preview) get every shown frame, even with no lamp connected.
  *
  * `createPlayer(deps)` is the testable core; `player` is the app singleton wired to the real lamp
  * service, store, renderer, expo-keep-awake and AppState. Importing this module registers
@@ -19,6 +24,7 @@ import type { Frame } from '../govee/types';
 import { lamp, registerProgramRunner, type LampService, type ProgramRunner } from '../lamp/service';
 import { useAppStore } from '../store/store';
 import { BUILTIN_PROGRAMS } from './builtins';
+import { createFlashLimiter } from './flash';
 import { defaultParamValues } from './normalize';
 import type { LightProgram, NativeProgram, NumValue, ParamValues, ProgramSpec } from './program';
 import { renderFrame } from './render';
@@ -47,14 +53,21 @@ export interface Player {
   setParam(key: string, value: string | number | boolean): void;
   getState(): PlayerState;
   subscribe(fn: (s: PlayerState) => void): () => void;
-  /** Every rendered frame (UI preview), even with no lamp connected. */
+  /** Every shown frame (UI preview), even with no lamp connected; never one the flash limiter dropped. */
   onFrame(fn: (frame: Frame) => void): () => void;
 }
 
 export interface PlayerDeps {
   lamp: Pick<
     LampService,
-    'profile' | 'sendFrame' | 'playScene' | 'setMusic' | 'getTransport' | 'getState' | 'setBrightness'
+    | 'profile'
+    | 'sendFrame'
+    | 'playScene'
+    | 'setMusic'
+    | 'getTransport'
+    | 'getState'
+    | 'setBrightness'
+    | 'cancelSequence'
   >;
   getMaxFps(): number;
   render(program: ProgramSpec, tMs: number, params: ParamValues, segmentCount: number): Frame;
@@ -92,6 +105,8 @@ export function createPlayer(deps: PlayerDeps): Player {
   // waits instead (only the latest one), so the lamp ends on the last value without a backlog.
   let sending = false;
   let waiting: Frame | null = null;
+  /** Judges animated frames; forgets its history on every play / stop (switchTo). */
+  const limiter = createFlashLimiter();
 
   function setState(next: PlayerState) {
     state = next;
@@ -123,6 +138,11 @@ export function createPlayer(deps: PlayerDeps): Player {
   function show(frame: Frame, mustArrive: boolean) {
     send(frame, mustArrive);
     for (const fn of [...frameListeners]) fn(frame);
+  }
+
+  /** An animated frame at `tMs` since the start: shown only if the flash limiter admits it. */
+  function showAnimated(frame: Frame, tMs: number) {
+    if (limiter.admit(frame, tMs)) show(frame, false);
   }
 
   /** Renders with the lamp's current brightness unless the program sets its own. */
@@ -190,6 +210,7 @@ export function createPlayer(deps: PlayerDeps): Player {
     stopWatchingBackground?.();
     stopWatchingBackground = null;
     waiting = null;
+    limiter.reset();
     run++;
     setAwake(next.playing);
     setState(next);
@@ -207,6 +228,8 @@ export function createPlayer(deps: PlayerDeps): Player {
       const active = { programId: program.id, program, params: merged, startedAt };
       const native = program.kind === 'native' ? program.native : undefined;
       if (native) {
+        // A program takes over from a running AI sequence (ignored from inside the sequence's own step).
+        deps.lamp.cancelSequence();
         // Stops the previous program here: the lamp service's stop during the command is ignored.
         switchTo({ ...active, playing: false, fps: 0 });
         const thisRun = run;
@@ -218,7 +241,8 @@ export function createPlayer(deps: PlayerDeps): Player {
         if (brightness !== null) await applyBrightness(brightness);
         return;
       }
-      const first = render(program, 0, merged);
+      const first = render(program, 0, merged); // a bad program rejects here, before any lamp call
+      deps.lamp.cancelSequence(); // see the native branch
       if (program.kind !== 'animated') {
         switchTo({ ...active, playing: false, fps: 0 });
         show(first, true);
@@ -226,12 +250,13 @@ export function createPlayer(deps: PlayerDeps): Player {
       }
       const fps = fpsFor(program);
       switchTo({ ...active, playing: true, fps });
-      show(first, false);
+      showAnimated(first, 0);
       stopWatchingBackground = deps.onBackground(stop);
       // Each tick renders the current time: late or missed ticks are never replayed.
       const tick = () => {
-        const frame = renderOrStop(program, deps.now() - startedAt, state.params);
-        if (frame) show(frame, false);
+        const tMs = deps.now() - startedAt;
+        const frame = renderOrStop(program, tMs, state.params);
+        if (frame) showAnimated(frame, tMs);
       };
       interval = deps.setInterval(tick, Math.round(1000 / fps));
     },
