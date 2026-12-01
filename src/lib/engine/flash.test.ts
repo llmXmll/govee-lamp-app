@@ -58,3 +58,40 @@ test('maxSwingsInWindow: the most swings completing inside any windowMs', () => 
   expect(maxSwingsInWindow(samples, 1201)).toBe(5);
   expect(maxSwingsInWindow([])).toBe(0);
 });
+
+describe('non-finite numbers never switch the count off', () => {
+  const series = [0, 1, 0, 1, 0, 1];
+  // a 10 Hz square wave sampled every 10 ms for 2 s: 20 swings in any second
+  const wave = Array.from({ length: 201 }, (_, i) => ({ t: i * 10, v: Math.floor(i / 5) % 2 }));
+
+  test.each([NaN, Infinity, -Infinity])('countSwings skips %p values, first or anywhere else', (bad) => {
+    expect(countSwings(series)).toBe(5);
+    expect(countSwings([bad, ...series])).toBe(countSwings(series));
+    expect(countSwings([0, bad, 1, 0, bad, 1, 0, 1, bad])).toBe(countSwings(series));
+  });
+
+  test.each([NaN, Infinity, -Infinity])('maxSwingsInWindow skips samples with a %p level or time', (bad) => {
+    expect(maxSwingsInWindow(wave)).toBe(20);
+    expect(maxSwingsInWindow([{ t: -10, v: bad }, ...wave])).toBe(maxSwingsInWindow(wave));
+    expect(maxSwingsInWindow([...wave.slice(0, 100), { t: 995, v: bad }, ...wave.slice(100)])).toBe(20);
+    expect(maxSwingsInWindow([...wave.slice(0, 100), { t: bad, v: 0.5 }, ...wave.slice(100)])).toBe(20);
+  });
+
+  test('lampLevels reads each number as the lamp shows it: channels 0-255 and brightness 0-100, NaN as 0', () => {
+    const odd = lampLevels(frame([{ r: NaN, g: Infinity, b: -Infinity }, RED]));
+    expect(odd.r).toBeCloseTo(0.5, 10); // NaN -> 0, next to 255
+    expect(odd.g).toBeCloseTo(0.5, 10); // Infinity -> 255
+    expect(odd.b).toBeCloseTo(0, 10); // -Infinity -> 0
+    const outOfRange = lampLevels(frame([{ r: 510, g: -255, b: 0 }]));
+    expect(outOfRange.r).toBeCloseTo(1, 10);
+    expect(outOfRange.g).toBeCloseTo(0, 10);
+    for (const brightness of [NaN, Infinity, -Infinity, 250, -5]) {
+      const levels = lampLevels(frame([RED, { r: NaN, g: NaN, b: NaN }], brightness));
+      expect([levels.r, levels.g, levels.b].every(Number.isFinite)).toBe(true);
+    }
+    expect(lampLevels(frame([RED], NaN)).r).toBeCloseTo(0, 10);
+    expect(lampLevels(frame([RED], Infinity)).r).toBeCloseTo(1, 10);
+    expect(lampLevels(frame([RED], 250)).r).toBeCloseTo(1, 10);
+    expect(lampLevels(frame([RED], -5)).r).toBeCloseTo(0, 10);
+  });
+});

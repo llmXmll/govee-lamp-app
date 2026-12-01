@@ -460,7 +460,10 @@ describe('flash safety: every single effect, and any number of strobes, stays wi
   const W = '#ffffff';
   const K = '#000000';
   const R = '#ff0000';
-  const alternate = (count: number): string[] => Array.from({ length: count }, (_, i) => (i % 2 ? K : W));
+  const alternate = (count: number, on = W, off = K): string[] =>
+    Array.from({ length: count }, (_, i) => (i % 2 ? off : on));
+  /** Segments 0 .. count - 1 (from the bottom). */
+  const lowest = (count: number): number[] => Array.from({ length: count }, (_, i) => i);
   const speedParam: Partial<ProgramSpec> = { params: [{ key: 's', label: 'Speed', type: 'number', default: 50 }] };
   const fast: ParamValues = { s: 1000 };
   const easings: Easing[] = ['step', 'easeOut', 'easeIn', 'linear'];
@@ -538,15 +541,29 @@ describe('flash safety: every single effect, and any number of strobes, stays wi
     ['aurora at speed 100', program([{ effect: 'aurora', colors: [], speed: 100 }]), {}],
   ];
 
+  interface Sampling {
+    /** Sampling intervals, ms. */
+    steps: number[];
+    /** Start offsets per interval, spread evenly over one interval. */
+    phases: number;
+    durationMs: number;
+  }
+  const usual: Sampling = { steps: [33, 100], phases: 2, durationMs: 6000 };
+  const quick: Sampling = { steps: [33, 100], phases: 1, durationMs: 6000 };
+  const thorough: Sampling = { steps: [16.7, 33, 100], phases: 5, durationMs: 12_000 };
+
   /**
-   * "ok", or where a channel made more than 4 swings (2 flashes) in one second: sampled every 33
-   * and 100 ms, at two phases, for 6 s.
+   * "ok", or where a channel made more than 4 swings (2 flashes) in one second: sampled at each
+   * interval from each phase for the whole duration (by default every 33 and 100 ms, two phases, 6 s).
    */
-  function flashCheck(p: ProgramSpec, params: ParamValues): string {
-    for (const step of [33, 100]) {
-      for (const offset of [0, step / 2]) {
+  function flashCheck(p: ProgramSpec, params: ParamValues, sampling: Sampling = usual): string {
+    for (const step of sampling.steps) {
+      for (let phase = 0; phase < sampling.phases; phase++) {
+        const offset = (phase * step) / sampling.phases;
         const samples: { t: number; r: number; g: number; b: number }[] = [];
-        for (let t = offset; t <= offset + 6000; t += step) samples.push({ t, ...lampLevels(render(p, t, params)) });
+        for (let t = offset; t <= offset + sampling.durationMs; t += step) {
+          samples.push({ t, ...lampLevels(render(p, t, params)) });
+        }
         for (const channel of ['r', 'g', 'b'] as const) {
           const swings = maxSwingsInWindow(
             samples.map((s) => ({ t: s.t, v: s[channel] })),
@@ -562,6 +579,103 @@ describe('flash safety: every single effect, and any number of strobes, stays wi
 
   test.each(corpus)('%s', (_, p, params) => {
     expect(flashCheck(p, params)).toBe('ok');
+  });
+
+  // Many colors on few segments: neighbouring segments land on stops of the same color and switch
+  // together, so the whole covered part flashes each time a stop passes.
+  const gradients: [string, Layer][] = [
+    ...[30, 50, 100].map((speed): [string, Layer] => [
+      `15 alternating white/black colors on segments 0-7, speed ${speed}`,
+      { effect: 'gradient', colors: alternate(15), speed, segments: lowest(8) },
+    ]),
+    [
+      '15 alternating red/black colors on segments 0-7, bouncing at speed 100',
+      { effect: 'gradient', colors: alternate(15, R), speed: 100, direction: 'bounce', segments: lowest(8) },
+    ],
+    [
+      'candy cane: red/white x 15 on segments 0-7, default speed',
+      { effect: 'gradient', colors: alternate(15, 'red', 'white'), segments: lowest(8) },
+    ],
+    ...[
+      [4, 13],
+      [5, 9],
+      [6, 11],
+      [7, 13],
+    ].map(([m, count]): [string, Layer] => [
+      `${count} alternating colors on ${m} segments, speed 50`,
+      { effect: 'gradient', colors: alternate(count), speed: 50, segments: lowest(m) },
+    ]),
+    ['15 alternating colors on the whole lamp, speed 100', { effect: 'gradient', colors: alternate(15), speed: 100 }],
+    [
+      '11 alternating colors on 6 segments, bouncing at speed 100',
+      { effect: 'gradient', colors: alternate(11), speed: 100, direction: 'bounce', segments: lowest(6) },
+    ],
+    [
+      '15 alternating colors on 8 segments, down at speed 100',
+      { effect: 'gradient', colors: alternate(15), speed: 100, direction: 'down', segments: lowest(8) },
+    ],
+  ];
+
+  // Every 16.7, 33 and 100 ms from 5 phases, for 12 s; bouncing ones for 24 s, through both turnarounds.
+  test.each(gradients)('gradient: %s', (_, layer) => {
+    const sampling = layer.direction === 'bounce' ? { ...thorough, durationMs: 24_000 } : thorough;
+    expect(flashCheck(program([layer]), {}, sampling)).toBe('ok');
+  });
+
+  // From 4 segments up: 3 of the 15 segments are 0.2 of the lamp, too little for one swing.
+  test('gradient: 2-15 alternating colors on 4-15 segments, up, down and bouncing at speed 100', () => {
+    const failures: string[] = [];
+    for (let count = 2; count <= 15; count++) {
+      for (let m = 4; m <= 15; m++) {
+        for (const direction of ['up', 'down', 'bounce'] as const) {
+          const layer: Layer = { effect: 'gradient', colors: alternate(count), speed: 100, direction, segments: lowest(m) };
+          const result = flashCheck(program([layer]), {}, quick);
+          if (result !== 'ok') failures.push(`${count} colors on ${m} segments ${direction}: ${result}`);
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
+  test('gradient: colors packed on few segments pass each one no faster than the limit (speed 30 = speed 100)', () => {
+    const packed = (speed: number): ProgramSpec =>
+      program([{ effect: 'gradient', colors: alternate(15), speed, segments: lowest(8) }]);
+    for (const t of [0, 450, 1300, 2900, 7777]) expect(render(packed(100), t)).toEqual(render(packed(30), t));
+  });
+
+  test('gradient: up to 6 colors over the whole lamp keep their speed (one cycle every 2 s at speed 100)', () => {
+    for (const count of [2, 3, 4, 6]) {
+      for (const direction of ['up', 'bounce'] as const) {
+        const p = program([{ effect: 'gradient', colors: alternate(count, R), speed: 100, direction }]);
+        expect(render(p, 300)).not.toEqual(render(p, 0));
+        for (const t of [0, 300, 1100, 1750]) expect(render(p, t + 2000)).toEqual(render(p, t));
+      }
+    }
+  });
+
+  // Seeds 0-299 that made more than 4 swings in a second within 60 s before the twinkle limit.
+  const sparkleSeeds = [
+    0, 7, 14, 15, 16, 21, 24, 26, 27, 29, 43, 51, 59, 61, 72, 73, 76, 77, 81, 82, 83, 104, 124, 132, 133, 138, 139, 143,
+    154, 155, 156, 159, 161, 164, 165, 170, 179, 181, 193, 198, 200, 209, 211, 219, 220, 221, 224, 225, 226, 229, 237,
+    242, 246, 255, 261, 264, 265, 275, 279, 286, 296,
+  ];
+  const sparkleSweep = Array.from({ length: 40 }, (_, i) => 300 + i);
+
+  test('sparkle at speed 100 / intensity 100 on the whole lamp, for many seeds, over 60 s', () => {
+    const failures: string[] = [];
+    for (const seed of [...sparkleSeeds, ...sparkleSweep]) {
+      const p = program([{ effect: 'sparkle', colors: [K, W], speed: 100, intensity: 100, seed }]);
+      const result = flashCheck(p, {}, { ...quick, durationMs: 60_000 });
+      if (result !== 'ok') failures.push(`seed ${seed}: ${result}`);
+    }
+    expect(failures).toEqual([]);
+  }, 120_000);
+
+  test('sparkle: a twinkle never gets shorter than at speed 71 (speed 80 = speed 100)', () => {
+    const twinkle = (speed: number): ProgramSpec =>
+      program([{ effect: 'sparkle', colors: [K, W], speed, intensity: 100, seed: 7 }]);
+    for (const t of [0, 450, 1300, 2900, 7777]) expect(render(twinkle(100), t)).toEqual(render(twinkle(80), t));
+    expect(render(twinkle(60), 2900)).not.toEqual(render(twinkle(100), 2900));
   });
 
   test('fire at full speed, for many seeds, palettes and flame heights', () => {

@@ -12,8 +12,10 @@
  *   written. `loop: false` holds the last state of keyframes and colorCycle after one pass.
  * - Flash limit (WCAG 2.3.1, see flash.ts): one effect alone never changes the whole lamp more than
  *   2 times a second, at any speed (also "$param" speeds far above 100) and any durationMs: a
- *   colorCycle or keyframe step lasts at least MIN_STEP_MS, and all strobe layers share one clock
- *   of at least STROBE_MIN_PERIOD_MS. Mixed layers are the player's frame limiter's job.
+ *   colorCycle or keyframe step lasts at least MIN_STEP_MS, all strobe layers share one clock of
+ *   at least STROBE_MIN_PERIOD_MS, a gradient's colors pass each segment no faster than
+ *   gradientMinCycleMs allows, and a sparkle twinkle lasts at least SPARKLE_MIN_MS. Mixed layers
+ *   are the player's frame limiter's job.
  * - Randomness (sparkle, fire, aurora) hashes seed + time bucket + segment: no Math.random/Date.
  * - Where an effect has nothing to draw (around a meteor or flame, a strobe when off, wave and chase
  *   without colors[1], segments past the end of colors) the layer below stays visible.
@@ -82,6 +84,25 @@ const SPARKLE_MS = 1000;
 const MIN_STEP_MS = 400;
 /** Flash limit for strobes: the shortest on + off period (half on, half off): under 2 flashes a second. */
 const STROBE_MIN_PERIOD_MS = 600;
+/**
+ * Flash limit for gradients (see gradientMinCycleMs). Neighbouring segments sit
+ * (colors - 1) / (segments - 1) palette stops apart. From GRADIENT_ALIGNED_STOPS apart, colors can
+ * line up so that the segments switch together (the covered part flashes as each stop passes), so
+ * a stop takes MIN_STEP_MS to pass a segment. Closer stops move light along the lamp instead and
+ * take GRADIENT_SPREAD_STEP_MS (few colors also rely on speed 100's 2 s cycle). Found by searching
+ * every two-level palette of 2-15 colors on 2-15 of the lamp's 15 segments, up, down and bouncing:
+ * for 5 swings never to fit in 1.1 s (a second plus 100 ms of sampling jitter) a stop needs at
+ * most 314 ms (367 ms in samples of up to 31 colors) and 92 ms.
+ */
+const GRADIENT_ALIGNED_STOPS = 1.5;
+const GRADIENT_SPREAD_STEP_MS = MIN_STEP_MS / 4;
+/**
+ * Flash limit for sparkle: the shortest twinkle, ms (faster speeds twinkle like speed 71). A
+ * segment twinkling slot after slot swings up and down every twinkle, and segments with close
+ * offsets twinkle together. At 700 ms no seed tried (1300, at several intensities and palettes)
+ * fits 5 swings in 1.1 s (a second plus 100 ms of sampling jitter); at 500 ms (speed 100) many did.
+ */
+const SPARKLE_MIN_MS = 700;
 /**
  * Fire at speed 50: how long the flame pattern takes to change, in ms. Slow on purpose (flash
  * limit): the liveliness comes from tongues rising, which moves light along the lamp instead of
@@ -304,7 +325,7 @@ const RENDERERS: Record<EffectType, EffectRenderer> = {
 
   gradient(s, m, px, ctx) {
     const p = s.palette;
-    const phase = cyclePhase(ctx.t, s.speed);
+    const phase = cyclePhase(ctx.t, s.speed, gradientMinCycleMs(p.length, m, s.direction));
     if (m === 1) {
       ramp(px, 0, p, (p.length - 1) * triangle(phase));
       return;
@@ -406,7 +427,8 @@ const RENDERERS: Record<EffectType, EffectRenderer> = {
     const p = s.palette;
     const bg = p.length > 0 ? p[0] : BLACK;
     const chance = 0.03 + 0.7 * s.intensity;
-    const time = scaledTime(ctx.t, s.speed);
+    // Flash limit: a twinkle lasts at least SPARKLE_MIN_MS, however fast speed asks for.
+    const time = scaledTime(ctx.t, Math.min(s.speed, (SPARKLE_MS * DEFAULT_SPEED) / SPARKLE_MIN_MS));
     for (let j = 0; j < m; j++) {
       const x = (time + hash01(s.seed, -1, j) * SPARKLE_MS) / SPARKLE_MS;
       const slot = Math.floor(x);
@@ -658,10 +680,25 @@ function cycleMs(speed: number): number {
   return speed > 0 ? CYCLE_MS_TIMES_SPEED / speed : Infinity;
 }
 
-/** Position 0..1 in the current cycle; 0 when frozen. */
-function cyclePhase(t: number, speed: number): number {
-  const cycle = cycleMs(speed);
+/** Position 0..1 in the current cycle (at least minCycleMs long); 0 when frozen. */
+function cyclePhase(t: number, speed: number, minCycleMs = 0): number {
+  const cycle = Math.max(cycleMs(speed), minCycleMs);
   return Number.isFinite(cycle) ? (t % cycle) / cycle : 0;
+}
+
+/**
+ * Flash limit for gradients: the shortest cycle for `colors` palette stops over `m` segments.
+ * Each segment passes 2 (colors - 1) stops a cycle, 4 (colors - 1) when bouncing (a single
+ * segment ignores direction). A stop takes at least MIN_STEP_MS to pass when neighbouring segments
+ * sit GRADIENT_ALIGNED_STOPS stops apart or more, else GRADIENT_SPREAD_STEP_MS. Over the whole
+ * lamp this never slows speed 100 for up to 6 colors (up to 11 when not bouncing).
+ */
+function gradientMinCycleMs(colors: number, m: number, direction: Direction): number {
+  if (colors < 2) return 0;
+  const stops = colors - 1;
+  const passes = m > 1 && direction === 'bounce' ? 4 : 2;
+  const aligned = m === 1 || stops / (m - 1) >= GRADIENT_ALIGNED_STOPS;
+  return passes * stops * (aligned ? MIN_STEP_MS : GRADIENT_SPREAD_STEP_MS);
 }
 
 /** Elapsed ms as if running at speed 50 (0 when frozen). */
