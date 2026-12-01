@@ -20,6 +20,7 @@ import {
   DEFAULT_CONNECTION,
   DEFAULT_SETTINGS,
   type AppData,
+  type ChatActionResult,
   type ChatMessage,
   type Idea,
   type LampConnection,
@@ -91,53 +92,150 @@ const without = <T extends Item>(list: T[], id: string): T[] => list.filter((x) 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Keeps the items that pass `schema` (or `check`); anything else is dropped. */
-function validItems<T>(v: unknown, schema: ZodType<T>): T[] {
-  if (!Array.isArray(v)) return [];
+/** Keeps the items that pass `schema`, as the parsed value (unknown keys stripped). */
+function validItems<T>(v: unknown[], schema: ZodType<T>): T[] {
   return v.flatMap((x) => {
     const r = schema.safeParse(x);
-    return r.success ? [x as T] : [];
+    return r.success ? [r.data] : [];
   });
 }
 
-const isChat = (x: unknown): x is ChatMessage =>
-  isObject(x) &&
-  typeof x.id === 'string' &&
-  (x.role === 'user' || x.role === 'assistant') &&
-  typeof x.text === 'string' &&
-  typeof x.createdAt === 'number';
+const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+const num = (v: unknown): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+const bool = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : undefined);
+const strOrNull = (v: unknown): string | null | undefined => (v === null ? null : str(v));
+const numOrNull = (v: unknown): number | null | undefined => (v === null ? null : num(v));
+const oneOf = <T extends string>(v: unknown, allowed: readonly T[]): T | undefined =>
+  allowed.find((a) => a === v);
 
-const isIdea = (x: unknown): x is Idea =>
-  isObject(x) &&
-  typeof x.id === 'string' &&
-  typeof x.title === 'string' &&
-  typeof x.details === 'string' &&
-  typeof x.createdAt === 'number' &&
-  (x.status === 'new' || x.status === 'shared' || x.status === 'done') &&
-  (x.source === 'ai' || x.source === 'user');
+/** Drops keys whose value is undefined. */
+const defined = <T extends object>(o: T): T =>
+  Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 
-const itemsWhere = <T>(v: unknown, ok: (x: unknown) => x is T): T[] =>
-  Array.isArray(v) ? v.filter(ok) : [];
+/** The validated value, or `base` when it was invalid (null is a valid value). */
+const orBase = <T>(v: T | undefined, base: T): T => (v === undefined ? base : v);
 
-const strings = (v: unknown): string[] =>
-  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+const TRANSPORTS = ['auto', 'lan', 'cloud', 'ble', 'demo'] as const;
+const EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const;
 
-const mergeOver = <T extends object>(defaults: T, v: unknown): T =>
-  isObject(v) ? { ...defaults, ...v } : defaults;
+/** Known settings fields only; invalid values fall back to `base`. */
+function cleanSettings(v: Record<string, unknown>, base: Settings): Settings {
+  const fps = num(v.maxFps);
+  return {
+    aiModel: str(v.aiModel)?.trim() ? (v.aiModel as string) : base.aiModel,
+    aiEffort: oneOf(v.aiEffort, EFFORTS) ?? base.aiEffort,
+    transportPreference: oneOf(v.transportPreference, TRANSPORTS) ?? base.transportPreference,
+    maxFps: fps === undefined ? base.maxFps : Math.min(30, Math.max(1, fps)),
+    haptics: bool(v.haptics) ?? base.haptics,
+    githubRepo: orBase(strOrNull(v.githubRepo), base.githubRepo),
+    developerMode: bool(v.developerMode) ?? base.developerMode,
+  };
+}
 
-/** Turns untrusted data (from disk or an import file) into valid AppData fields; bad parts are dropped. */
-function sanitize(raw: unknown): Partial<AppData> {
+function cleanConnection(v: Record<string, unknown>, base: LampConnection): LampConnection {
+  return {
+    ip: orBase(strOrNull(v.ip), base.ip),
+    device: orBase(strOrNull(v.device), base.device),
+    sku: orBase(strOrNull(v.sku), base.sku),
+    lastSeenAt: orBase(numOrNull(v.lastSeenAt), base.lastSeenAt),
+  };
+}
+
+function cleanAction(x: unknown): ChatActionResult | undefined {
+  if (!isObject(x) || !str(x.type) || str(x.label) === undefined || bool(x.ok) === undefined) {
+    return undefined;
+  }
+  return defined({
+    type: x.type as ChatActionResult['type'],
+    label: x.label as string,
+    ok: x.ok as boolean,
+    error: str(x.error),
+    refId: str(x.refId),
+    autoOpen: bool(x.autoOpen),
+  });
+}
+
+function cleanChat(x: unknown): ChatMessage | undefined {
+  if (!isObject(x)) return undefined;
+  const role = oneOf(x.role, ['user', 'assistant'] as const);
+  const id = str(x.id);
+  const text = str(x.text);
+  const createdAt = num(x.createdAt);
+  if (!role || id === undefined || text === undefined || createdAt === undefined) return undefined;
+  return defined({
+    id,
+    role,
+    text,
+    createdAt,
+    actions: Array.isArray(x.actions)
+      ? x.actions.flatMap((a) => cleanAction(a) ?? [])
+      : undefined,
+    suggestions: Array.isArray(x.suggestions)
+      ? x.suggestions.filter((s): s is string => typeof s === 'string')
+      : undefined,
+    error: str(x.error),
+  });
+}
+
+function cleanIdea(x: unknown): Idea | undefined {
+  if (!isObject(x)) return undefined;
+  const status = oneOf(x.status, ['new', 'shared', 'done'] as const);
+  const source = oneOf(x.source, ['ai', 'user'] as const);
+  const id = str(x.id);
+  const title = str(x.title);
+  const details = str(x.details);
+  const createdAt = num(x.createdAt);
+  if (
+    !status || !source || id === undefined || title === undefined ||
+    details === undefined || createdAt === undefined
+  ) {
+    return undefined;
+  }
+  return defined({ id, title, details, createdAt, status, source, githubIssueUrl: str(x.githubIssueUrl) });
+}
+
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/**
+ * Turns untrusted data (from disk or an import file) into valid AppData fields. A key is included
+ * only when its value has the right outer type; bad items are dropped; a non-empty list with no
+ * valid items is left out so it can never wipe existing data. `base` supplies fallbacks for
+ * invalid settings/connection fields.
+ */
+function sanitize(
+  raw: unknown,
+  base: Pick<AppData, 'settings' | 'connection'> = {
+    settings: DEFAULT_SETTINGS,
+    connection: DEFAULT_CONNECTION,
+  },
+): Partial<AppData> {
   if (!isObject(raw)) return {};
   const out: Partial<AppData> = {};
-  if ('connection' in raw) out.connection = mergeOver(DEFAULT_CONNECTION, raw.connection);
-  if ('settings' in raw) out.settings = mergeOver(DEFAULT_SETTINGS, raw.settings);
-  if ('favorites' in raw) out.favorites = validItems(raw.favorites, FavoriteSchema);
-  if ('programs' in raw) out.programs = validItems(raw.programs, LightProgramSchema);
-  if ('panels' in raw) out.panels = validItems(raw.panels, PanelSchema);
-  if ('ideas' in raw) out.ideas = itemsWhere(raw.ideas, isIdea);
-  if ('chat' in raw) out.chat = itemsWhere(raw.chat, isChat).slice(-MAX_CHAT_MESSAGES);
-  if ('recentColors' in raw)
-    out.recentColors = strings(raw.recentColors).slice(0, MAX_RECENT_COLORS);
+  const list = <T>(key: keyof AppData, clean: (items: unknown[]) => T[]): T[] | undefined => {
+    const v = raw[key];
+    if (!Array.isArray(v)) return undefined;
+    const items = clean(v);
+    return v.length > 0 && items.length === 0 ? undefined : items;
+  };
+  if (isObject(raw.connection)) out.connection = cleanConnection(raw.connection, base.connection);
+  if (isObject(raw.settings)) out.settings = cleanSettings(raw.settings, base.settings);
+  const favorites = list('favorites', (v) => validItems(v, FavoriteSchema));
+  if (favorites) out.favorites = favorites;
+  const programs = list('programs', (v) => validItems(v, LightProgramSchema));
+  if (programs) out.programs = programs;
+  const panels = list('panels', (v) => validItems(v, PanelSchema));
+  if (panels) out.panels = panels;
+  const ideas = list('ideas', (v) => v.flatMap((x) => cleanIdea(x) ?? []));
+  if (ideas) out.ideas = ideas;
+  const chat = list('chat', (v) => v.flatMap((x) => cleanChat(x) ?? []));
+  if (chat) out.chat = chat.slice(-MAX_CHAT_MESSAGES);
+  const colors = list('recentColors', (v) => [
+    ...new Set(
+      v.filter((x): x is string => typeof x === 'string' && HEX.test(x)).map((x) => x.toLowerCase()),
+    ),
+  ]);
+  if (colors) out.recentColors = colors.slice(0, MAX_RECENT_COLORS);
   if (typeof raw.onboardingDone === 'boolean') out.onboardingDone = raw.onboardingDone;
   return out;
 }
@@ -196,7 +294,7 @@ export const useAppStore = create<AppStore>()(
           return { ok: false, error: 'That is not valid JSON.' };
         }
         const source = isObject(parsed) && isObject(parsed.data) ? parsed.data : parsed;
-        const clean = sanitize(source);
+        const clean = sanitize(source, get());
         const patch: Partial<AppData> = {};
         for (const k of IMPORT_KEYS) {
           if (k in clean) Object.assign(patch, { [k]: clean[k] });
@@ -213,18 +311,38 @@ export const useAppStore = create<AppStore>()(
       version: 1,
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => pickData(s) as AppStore,
+      // Other persist versions are read the same way: `merge` sanitizes whatever shape it finds.
+      migrate: (persisted) => persisted as AppStore,
       merge: (persisted, current) => ({ ...current, ...sanitize(persisted) }),
+      onRehydrateStorage: () => () => markHydrated(),
     },
   ),
 );
 
-/** True once persisted data has been loaded (the root layout waits for it). */
+// zustand's hasHydrated() stays false when loading fails, so keep our own ready flag: a failed
+// load marks the store ready with defaults instead of blocking the app forever.
+let ready = false;
+const hydratedListeners = new Set<() => void>();
+
+function markHydrated(): void {
+  ready = true;
+  [...hydratedListeners].forEach((fn) => fn());
+}
+
+useAppStore.persist.onHydrate(() => {
+  ready = false;
+});
+
+/** True once persisted data has been loaded, or loading failed and defaults are in use. */
 export function isStoreHydrated(): boolean {
-  return useAppStore.persist.hasHydrated();
+  return ready;
 }
 
 /** Calls fn once hydration finishes (immediately if it already has). Returns unsubscribe. */
 export function onStoreHydrated(fn: () => void): () => void {
-  if (isStoreHydrated()) fn();
-  return useAppStore.persist.onFinishHydration(fn);
+  if (ready) fn();
+  hydratedListeners.add(fn);
+  return () => {
+    hydratedListeners.delete(fn);
+  };
 }

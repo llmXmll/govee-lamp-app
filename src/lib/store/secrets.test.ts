@@ -41,10 +41,28 @@ describe('secrets', () => {
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
+  /** A fresh module instance (and mock SecureStore) with an empty cache, to exercise cold reads. */
+  function coldModule() {
+    let ss!: typeof SecureStore;
+    let mod!: typeof import('./secrets');
+    jest.isolateModules(() => {
+      ss = require('expo-secure-store');
+      mod = require('./secrets');
+    });
+    return { ss, mod };
+  }
+
+  it('cold read returns the stored value using key "lampstudio.goveeApiKey"', async () => {
+    const { ss, mod } = coldModule();
+    await ss.setItemAsync('lampstudio.goveeApiKey', 'cold');
+    expect(await mod.getSecret('goveeApiKey')).toBe('cold');
+    expect(ss.getItemAsync).toHaveBeenCalledWith('lampstudio.goveeApiKey');
+  });
+
   it('getSecret resolves null when SecureStore throws', async () => {
-    await setSecret('goveeApiKey', 'cached-not-used');
-    await setSecret('goveeApiKey', null);
-    (SecureStore.getItemAsync as jest.Mock).mockRejectedValueOnce(new Error('locked'));
-    expect(await getSecret('goveeApiKey')).toBeNull();
+    const { ss, mod } = coldModule();
+    (ss.getItemAsync as jest.Mock).mockRejectedValueOnce(new Error('locked'));
+    expect(await mod.getSecret('goveeApiKey')).toBeNull();
+    expect(ss.getItemAsync).toHaveBeenCalledWith('lampstudio.goveeApiKey');
   });
 });

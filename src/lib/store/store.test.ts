@@ -195,6 +195,41 @@ describe('export / import', () => {
     });
     expect(s().programs).toHaveLength(1);
   });
+  it('a wrong-typed list or settings leaves state unchanged', () => {
+    s().addProgram(prog('p1'));
+    s().setSettings({ maxFps: 7 });
+    expect(s().importData('{"programs":"x"}')).toEqual({
+      ok: false,
+      error: 'No Lamp Studio data found in that file.',
+    });
+    expect(s().importData('{"settings":null}').ok).toBe(false);
+    expect(s().importData('{"ideas":{"a":1}}').ok).toBe(false);
+    expect(s().programs.map((p) => p.id)).toEqual(['p1']);
+    expect(s().settings.maxFps).toBe(7);
+  });
+  it('a non-empty list with no valid items does not replace current data', () => {
+    s().addProgram(prog('p1'));
+    expect(s().importData(JSON.stringify({ programs: [{ id: 1 }] })).ok).toBe(false);
+    expect(s().programs.map((p) => p.id)).toEqual(['p1']);
+  });
+  it('an empty list in a backup replaces', () => {
+    s().addProgram(prog('p1'));
+    expect(s().importData('{"programs":[]}').ok).toBe(true);
+    expect(s().programs).toEqual([]);
+  });
+  it('invalid settings values keep the current ones; secrets never land in the store', async () => {
+    s().setSettings({ maxFps: 7 });
+    s().importData('{"settings":{"maxFps":"x","anthropicApiKey":"sk-x"}}');
+    s().addProgram(prog('p1'));
+    expect(s().settings.maxFps).toBe(7);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(await AsyncStorage.getItem('lamp-studio')).not.toContain('sk-x');
+    expect(s().exportData()).not.toContain('sk-x');
+  });
+  it('strips unknown keys from imported items', () => {
+    s().importData(JSON.stringify({ programs: [{ ...prog('p1'), apiKey: 'sk-x' }] }));
+    expect(s().exportData()).not.toContain('sk-x');
+  });
   it('skips invalid items and keeps valid ones', () => {
     const json = JSON.stringify({
       programs: [prog('good'), { id: 5 }, 'junk'],
@@ -238,19 +273,125 @@ describe('persistence', () => {
     expect(s().programs).toEqual([]);
     expect(s().chat).toEqual([]);
     expect(s().settings).toEqual(INITIAL_DATA.settings);
-    expect(s().recentColors).toEqual(['#abc']);
+    expect(s().recentColors).toEqual([]);
   });
-  it('isStoreHydrated true after rehydrate; onStoreHydrated fires', async () => {
+  it('rehydrate loads data from another persist version without console.error', async () => {
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    await AsyncStorage.setItem(
+      'lamp-studio',
+      JSON.stringify({ state: { programs: [prog('v2')] }, version: 2 }),
+    );
     await useAppStore.persist.rehydrate();
-    expect(isStoreHydrated()).toBe(true);
+    expect(s().programs.map((p) => p.id)).toEqual(['v2']);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+  it('rehydrate replaces invalid setting values with defaults', async () => {
+    await AsyncStorage.setItem(
+      'lamp-studio',
+      JSON.stringify({
+        state: {
+          settings: {
+            maxFps: 'x',
+            aiEffort: 5,
+            aiModel: '',
+            transportPreference: 'ble',
+            haptics: 'yes',
+            githubRepo: null,
+            anthropicApiKey: 'sk-x',
+          },
+        },
+        version: 1,
+      }),
+    );
+    await useAppStore.persist.rehydrate();
+    expect(s().settings).toEqual({
+      ...INITIAL_DATA.settings,
+      transportPreference: 'ble',
+      githubRepo: null,
+    });
+  });
+  it('rehydrate clamps maxFps and null maxFps falls back to 10', async () => {
+    await AsyncStorage.setItem(
+      'lamp-studio',
+      JSON.stringify({ state: { settings: { maxFps: 500 } }, version: 1 }),
+    );
+    await useAppStore.persist.rehydrate();
+    expect(s().settings.maxFps).toBe(30);
+    await AsyncStorage.setItem(
+      'lamp-studio',
+      JSON.stringify({ state: { settings: { maxFps: null } }, version: 1 }),
+    );
+    await useAppStore.persist.rehydrate();
+    expect(s().settings.maxFps).toBe(10);
+  });
+  it('rehydrate cleans chat and idea optional fields and drops unknown keys', async () => {
+    await AsyncStorage.setItem(
+      'lamp-studio',
+      JSON.stringify({
+        state: {
+          chat: [
+            { ...msg(1), actions: 'x', suggestions: 3, secret: 's' },
+            { ...msg(2), actions: [{ type: 'setColor', label: 'L', ok: true }, 'junk'], suggestions: ['a', 1] },
+          ],
+          ideas: [{ ...idea('i'), githubIssueUrl: 5, extra: 1 }],
+        },
+        version: 1,
+      }),
+    );
+    await useAppStore.persist.rehydrate();
+    expect(s().chat[0]).toEqual(msg(1));
+    expect(s().chat[1].actions).toEqual([{ type: 'setColor', label: 'L', ok: true }]);
+    expect(s().chat[1].suggestions).toEqual(['a']);
+    expect(s().ideas[0]).toEqual(idea('i'));
+  });
+  it('rehydrate keeps only unique lowercase #rrggbb recent colors', async () => {
+    await AsyncStorage.setItem(
+      'lamp-studio',
+      JSON.stringify({
+        state: { recentColors: ['red', '#ABC', '#FF0000', '#ff0000', '#00ff00'] },
+        version: 1,
+      }),
+    );
+    await useAppStore.persist.rehydrate();
+    expect(s().recentColors).toEqual(['#ff0000', '#00ff00']);
+  });
+  it('isStoreHydrated is true after rehydrate and onStoreHydrated fires exactly once', async () => {
+    const p = useAppStore.persist.rehydrate();
+    expect(isStoreHydrated()).toBe(false);
     const fn = jest.fn();
     const off = onStoreHydrated(fn);
+    expect(fn).not.toHaveBeenCalled();
+    await p;
+    expect(isStoreHydrated()).toBe(true);
     expect(fn).toHaveBeenCalledTimes(1);
     off();
-    const later = jest.fn();
-    const off2 = onStoreHydrated(later);
-    await useAppStore.persist.rehydrate();
-    expect(later.mock.calls.length).toBeGreaterThanOrEqual(1);
+    const again = jest.fn();
+    const off2 = onStoreHydrated(again);
+    expect(again).toHaveBeenCalledTimes(1);
     off2();
+  });
+  it.each([
+    ['unparsable stored JSON', async () => AsyncStorage.setItem('lamp-studio', '{oops')],
+    [
+      'a rejecting getItem',
+      async () => {
+        jest.spyOn(AsyncStorage, 'getItem').mockRejectedValueOnce(new Error('disk'));
+      },
+    ],
+  ])('hydration failure (%s) still marks the store ready with defaults', async (_n, arrange) => {
+    await arrange();
+    useAppStore.setState(INITIAL_DATA);
+    const p = useAppStore.persist.rehydrate();
+    expect(isStoreHydrated()).toBe(false);
+    const fn = jest.fn();
+    const off = onStoreHydrated(fn);
+    await p;
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(isStoreHydrated()).toBe(true);
+    expect(s().programs).toEqual(INITIAL_DATA.programs);
+    expect(s().settings).toEqual(INITIAL_DATA.settings);
+    off();
+    jest.restoreAllMocks();
   });
 });
