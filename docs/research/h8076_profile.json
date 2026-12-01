@@ -73,7 +73,8 @@
   "bleLinkMode",
   "bleName",
   "musicPacketCodes",
-  "libraryScenes"
+  "libraryScenes",
+  "lanPtReal"
  ],
  "musicModes": [
   {
@@ -215,7 +216,7 @@
     "lan:ptReal",
     "ble"
    ],
-   "confidence": "low"
+   "confidence": "medium"
   },
   "nightLight": {
    "supported": "confirmed",
@@ -373,14 +374,24 @@
   "lanControl": {
    "supported": "confirmed",
    "transport": [
-    "lan"
+    "lan:turn",
+    "lan:brightness",
+    "lan:colorwc",
+    "lan:devStatus"
    ],
    "confidence": "high"
+  },
+  "lanPtReal": {
+   "supported": "unknown",
+   "transport": [
+    "lan:ptReal"
+   ],
+   "confidence": "medium"
   },
   "lanUnicastDiscovery": {
    "supported": "likely",
    "transport": [
-    "lan:scan-unicast"
+    "lan:scan"
    ],
    "confidence": "medium"
   },
@@ -408,7 +419,8 @@
   "cloudControl": {
    "supported": "confirmed",
    "transport": [
-    "cloud"
+    "cloud:powerSwitch",
+    "cloud:state"
    ],
    "confidence": "high"
   },

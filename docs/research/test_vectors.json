@@ -186,6 +186,24 @@
   "base64": "MwUVAf///yMo2eH/fwAAAAAAAG4="
  },
  {
+  "name": "frame.white.k3049.all7",
+  "description": "Kelvin rounding check: 3049 K requested is sent as 3000 K (ties upward) with that value's companion ffb969, mask 7f 00.",
+  "hex": "33051501ffffff0bb8ffb9697f0000000000003e",
+  "base64": "MwUVAf///wu4/7lpfwAAAAAAAD4="
+ },
+ {
+  "name": "frame.white.k3050.all7",
+  "description": "Kelvin rounding check: 3050 K requested is sent as 3100 K (ties upward) with that value's companion ffbd6f, mask 7f 00.",
+  "hex": "33051501ffffff0c1cffbd6f7f0000000000009f",
+  "base64": "MwUVAf///wwc/71vfwAAAAAAAJ8="
+ },
+ {
+  "name": "frame.white.k3100.all7",
+  "description": "Kelvin rounding check: 3100 K requested is sent as 3100 K (ties upward) with that value's companion ffbd6f, mask 7f 00.",
+  "hex": "33051501ffffff0c1cffbd6f7f0000000000009f",
+  "base64": "MwUVAf///wwc/71vfwAAAAAAAJ8="
+ },
+ {
   "name": "frame.white.k4000.seg0-2",
   "description": "4000 K on segments 0-2 only (mask 07 00). Masked white is UNKNOWN on the H8076.",
   "hex": "33051501ffffff0fa0ffd5a107000000000000fe",
@@ -910,6 +928,60 @@
   "description": "Custom layered effect: Study recoloured to ff4000, played as scene 402. Frame 3 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
   "hex": "33050492010000000000000000000000000000a1",
   "base64": "MwUEkgEAAAAAAAAAAAAAAAAAAKE="
+ },
+ {
+  "name": "a3.ttr.meditation_h6076_402.1of6",
+  "description": "Captured Govee-app preset Tap-to-Run \"Meditation\" for two H6076 lamps (homebridge-plugins_homebridge-govee/lib/utils/ttr-rule.test.js:48-57): a 66-byte, 2-layer custom A3 type 02 body played as scene 402. Frame 1 of 6; send all 6 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3000105020223000208030201ff9600000000e7",
+  "base64": "owABBQICIwACCAMCAf+WAAAAAOc="
+ },
+ {
+  "name": "a3.ttr.meditation_h6076_402.2of6",
+  "description": "Captured Govee-app preset Tap-to-Run \"Meditation\" for two H6076 lamps (homebridge-plugins_homebridge-govee/lib/utils/ttr-rule.test.js:48-57): a 66-byte, 2-layer custom A3 type 02 body played as scene 402. Frame 2 of 6; send all 6 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a30100fa32040000780032780000ff007bff0324",
+  "base64": "owEA+jIEAAB4ADJ4AAD/AHv/AyQ="
+ },
+ {
+  "name": "a3.ttr.meditation_h6076_402.3of6",
+  "description": "Captured Govee-app preset Tap-to-Run \"Meditation\" for two H6076 lamps (homebridge-plugins_homebridge-govee/lib/utils/ttr-rule.test.js:48-57): a 66-byte, 2-layer custom A3 type 02 body played as scene 402. Frame 3 of 6; send all 6 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a30200800000000020000100320201ff320000fc",
+  "base64": "owIAgAAAAAAgAAEAMgIB/zIAAPw="
+ },
+ {
+  "name": "a3.ttr.meditation_h6076_402.4of6",
+  "description": "Captured Govee-app preset Tap-to-Run \"Meditation\" for two H6076 lamps (homebridge-plugins_homebridge-govee/lib/utils/ttr-rule.test.js:48-57): a 66-byte, 2-layer custom A3 type 02 body played as scene 402. Frame 4 of 6; send all 6 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a303320000fa32030000780000500707ff03008d",
+  "base64": "owMyAAD6MgMAAHgAAFAHB/8DAI0="
+ },
+ {
+  "name": "a3.ttr.meditation_h6076_402.5of6",
+  "description": "Captured Govee-app preset Tap-to-Run \"Meditation\" for two H6076 lamps (homebridge-plugins_homebridge-govee/lib/utils/ttr-rule.test.js:48-57): a 66-byte, 2-layer custom A3 type 02 body played as scene 402. Frame 5 of 6; send all 6 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3ff8000000000000000000000000000000000dc",
+  "base64": "o/+AAAAAAAAAAAAAAAAAAAAAANw="
+ },
+ {
+  "name": "a3.ttr.meditation_h6076_402.6of6",
+  "description": "Captured Govee-app preset Tap-to-Run \"Meditation\" for two H6076 lamps (homebridge-plugins_homebridge-govee/lib/utils/ttr-rule.test.js:48-57): a 66-byte, 2-layer custom A3 type 02 body played as scene 402. Frame 6 of 6; send all 6 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "33050492010000000000000000000000000000a1",
+  "base64": "MwUEkgEAAAAAAAAAAAAAAAAAAKE="
+ },
+ {
+  "name": "a3.ttr.work_2460_h6076.1of3",
+  "description": "Captured Govee-app user Tap-to-Run for Work (2460) on an H6076 (homebridge-plugins_homebridge-govee/lib/utils/ttr-rule.test.js:27-46), rebuilt from the library parameter. Frame 1 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a300010202011d000000010201ffff00000000bc",
+  "base64": "owABAgIBHQAAAAECAf//AAAAALw="
+ },
+ {
+  "name": "a3.ttr.work_2460_h6076.2of3",
+  "description": "Captured Govee-app user Tap-to-Run for Work (2460) on an H6076 (homebridge-plugins_homebridge-govee/lib/utils/ttr-rule.test.js:27-46), rebuilt from the library parameter. Frame 2 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3ff00f49602ffffff8fffff000000000000004c",
+  "base64": "o/8A9JYC////j///AAAAAAAAAEw="
+ },
+ {
+  "name": "a3.ttr.work_2460_h6076.3of3",
+  "description": "Captured Govee-app user Tap-to-Run for Work (2460) on an H6076 (homebridge-plugins_homebridge-govee/lib/utils/ttr-rule.test.js:27-46), rebuilt from the library parameter. Frame 3 of 3; send all 3 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "3305049c090000000000000000000000000000a7",
+  "base64": "MwUEnAkAAAAAAAAAAAAAAAAAAKc="
  },
  {
   "name": "a3.diy.breathe.1of3",

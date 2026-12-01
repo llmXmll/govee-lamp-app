@@ -13,7 +13,7 @@
     "source": "Galorhallen_govee-local-api/src/govee_local_api/data/model_scenes.json:67 (set c7c91e18), :352 (\"H8076\": \"c7c91e18\"); teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:15",
     "h8076": "confirmed",
     "confidence": "high",
-    "notes": "Firmware scene (library sceneType 0, empty scenceParam): one frame 33 05 04 <code u16le> 00, no upload. Galorhallen derived set c7c91e18 from the H8076 library itself; only H6076/H8076 use this set. Mavrrick plays it as one frame (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:40 (\"Night Light\"), Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:64 (\"Night Light\")).",
+    "notes": "Firmware scene (library sceneType 0, empty scenceParam): one frame 33 05 04 <code u16le> 00, no upload. Galorhallen derived set c7c91e18 from the H8076 library itself; only H6076/H8076 use this set. Mavrrick plays it as one frame, byte-identical at Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:64-65. A second Mavrrick entry (:40-41) is 33 05 04 02 00 00 47 00 ... 77, with 0x47 in byte 6, meaning unknown; keep the zero-padded frame, which egold's H6072 capture also uses (egold555_Govee-Reverse-Engineering/Products/H6072.md:38).",
     "frameBase64": "MwUEAgAAAAAAAAAAAAAAAAAAADA="
   },
   {
@@ -169,7 +169,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:13",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:52 (\"Movie\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:52 (\"Movie\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "none (in Beshelmek older dump without speedInfo)"
   },
   {
     "name": "Tunnel",
@@ -225,7 +226,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:14",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:56 (\"Tunnel\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:56 (\"Tunnel\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "The Piano",
@@ -277,7 +279,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:16",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (7 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:68 (\"The Piano\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (7 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:68 (\"The Piano\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Electro Dance",
@@ -331,7 +334,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:32",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (8 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:96 (\"Electro Dance\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (8 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:96 (\"Electro Dance\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Accumulation",
@@ -350,7 +354,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:33",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:100 (\"Accumulation\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:100 (\"Accumulation\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "none (in Beshelmek older dump without speedInfo)"
   },
   {
     "name": "Release",
@@ -390,7 +395,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:34",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (8 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:104 (\"Release\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (8 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:104 (\"Release\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Fight",
@@ -432,7 +438,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:35",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; Mavrrick frames differ from this parameter in a few speed bytes (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:108 (\"Fight\")); prefer the library parameter. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; Mavrrick frames differ from this parameter in a few speed bytes (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:108 (\"Fight\")); prefer the library parameter. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Swing",
@@ -494,7 +501,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:36",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (9 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:112 (\"Swing\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (9 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:112 (\"Swing\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Fire",
@@ -552,7 +560,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:45",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (7 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:20 (\"Fire\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (7 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:20 (\"Fire\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Sunrise",
@@ -583,7 +592,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:46",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (7 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:32 (\"Sunrise\"), Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:140 (\"Sunrise\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (7 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:32 (\"Sunrise\"), Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:140 (\"Sunrise\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Sunset",
@@ -602,7 +612,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:47",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (7 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:12 (\"Sunset\"), Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:36 (\"Sunset\"), Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:144 (\"Sunset\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (7 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:12 (\"Sunset\"), Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:36 (\"Sunset\"), Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:144 (\"Sunset\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "none (in Beshelmek older dump without speedInfo)"
   },
   {
     "name": "Wave",
@@ -651,7 +662,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:49",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (10 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 5 layered record(s). Identical in the older Beshelmek H6076 dump; Mavrrick frames differ from this parameter in a few speed bytes (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:152 (\"Wave\")); prefer the library parameter. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (10 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 5 layered record(s). Identical in the older Beshelmek H6076 dump; Mavrrick frames differ from this parameter in a few speed bytes (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:152 (\"Wave\")); prefer the library parameter. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Cherry blossoms",
@@ -683,7 +695,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:50",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:156 (\"Cherry blossoms\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:156 (\"Cherry blossoms\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Forest",
@@ -702,7 +715,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:51",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:4 (\"Ocean/Deep Sea\"), Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:24 (\"Forest\"), Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:160 (\"Forest\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:4 (\"Ocean/Deep Sea\"), Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:24 (\"Forest\"), Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:160 (\"Forest\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "none (in Beshelmek older dump without speedInfo)"
   },
   {
     "name": "Dreamland",
@@ -744,7 +758,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:82",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (8 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:196 (\"Dreamland\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (8 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:196 (\"Dreamland\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Cheerful",
@@ -786,7 +801,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:83",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:200 (\"Cheerful\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:200 (\"Cheerful\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Rush",
@@ -850,7 +866,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:84",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:204 (\"Rush\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:204 (\"Rush\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Heartbeat",
@@ -881,7 +898,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:85",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:208 (\"Heartbeat\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:208 (\"Heartbeat\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Romantic",
@@ -900,7 +918,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:86",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:8 (\"Romantic\"), Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:212 (\"Romantic\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:8 (\"Romantic\"), Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:212 (\"Romantic\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "none (in Beshelmek older dump without speedInfo)"
   },
   {
     "name": "Karst Cave A",
@@ -919,7 +938,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:52",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:180 (\"Karst Cave\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:180 (\"Karst Cave\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "none (in Beshelmek older dump without speedInfo)"
   },
   {
     "name": "Glacier",
@@ -959,7 +979,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:54",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:176 (\"Glacier\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:176 (\"Glacier\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Lake",
@@ -978,7 +999,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:55",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (10 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 5 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:172 (\"Lake\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (10 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 5 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:172 (\"Lake\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "none (in Beshelmek older dump without speedInfo)"
   },
   {
     "name": "Journey of Flowers",
@@ -1036,7 +1058,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:56",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (9 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 5 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:168 (\"Journey of Flowers\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (9 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 5 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:168 (\"Journey of Flowers\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Downpour",
@@ -1081,7 +1104,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:57",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:164 (\"Downpour\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:164 (\"Downpour\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Rustling leaves",
@@ -1122,7 +1146,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:58",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:192 (\"Rustling leaves\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:192 (\"Rustling leaves\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Morning",
@@ -1141,7 +1166,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:59",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:184 (\"Morning\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:184 (\"Morning\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "none (in Beshelmek older dump without speedInfo)"
   },
   {
     "name": "Night",
@@ -1160,7 +1186,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:60",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "none (in Beshelmek older dump without speedInfo)"
   },
   {
     "name": "Volcano",
@@ -1229,7 +1256,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:61",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (7 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:188 (\"Volcano\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (7 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:188 (\"Volcano\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Work",
@@ -1248,7 +1276,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:18",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (2 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:92 (\"Work\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (2 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:92 (\"Work\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076. Captured on an H6076: homebridge-plugins_homebridge-govee/lib/utils/ttr-rule.test.js:27-46 (Govee app Tap-to-Run, 3 frames byte-identical to this encoder).",
+    "speedMetadata": "none (in Beshelmek older dump without speedInfo)"
   },
   {
     "name": "Study",
@@ -1267,7 +1296,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:19",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (2 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:80 (\"Study\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (2 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:80 (\"Study\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "none (in Beshelmek older dump without speedInfo)"
   },
   {
     "name": "Technology",
@@ -1322,7 +1352,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:20",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:76 (\"Technology\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:76 (\"Technology\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Candy",
@@ -1364,7 +1395,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:21",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:84 (\"Candy\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:84 (\"Candy\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Game",
@@ -1418,7 +1450,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:22",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:88 (\"Game\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:88 (\"Game\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Sweet",
@@ -1458,7 +1491,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:87",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (9 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 5 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:216 (\"Sweet\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (9 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 5 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:216 (\"Sweet\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Dreamlike",
@@ -1477,7 +1511,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:88",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:220 (\"Dreamlike\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:220 (\"Dreamlike\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "none (in Beshelmek older dump without speedInfo)"
   },
   {
     "name": "Light",
@@ -1526,7 +1561,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:89",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Tenderness",
@@ -1568,7 +1604,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:90",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (7 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:224 (\"Tenderness\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (7 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:224 (\"Tenderness\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Warm",
@@ -1610,7 +1647,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:91",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:228 (\"Warm\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:228 (\"Warm\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Profound",
@@ -1629,7 +1667,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:92",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:232 (\"Profound\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:232 (\"Profound\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "none (in Beshelmek older dump without speedInfo)"
   },
   {
     "name": "Leisurely",
@@ -1648,7 +1687,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:93",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:236 (\"Leisurely\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:236 (\"Leisurely\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "none (in Beshelmek older dump without speedInfo)"
   },
   {
     "name": "Blossom",
@@ -1706,7 +1746,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:40",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (11 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:28 (\"Blossom\"), Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:128 (\"Blossom\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (11 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:28 (\"Blossom\"), Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:128 (\"Blossom\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Halloween",
@@ -1764,7 +1805,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:99",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:244 (\"Halloween\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:244 (\"Halloween\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Christmas",
@@ -1829,7 +1871,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:100",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:248 (\"Christmas\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:248 (\"Christmas\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Mother's Day",
@@ -1848,7 +1891,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:101",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:240 (\"Mother's Day\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:240 (\"Mother's Day\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "none (in Beshelmek older dump without speedInfo)"
   },
   {
     "name": "Father's Day",
@@ -1867,7 +1911,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:102",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:252 (\"Father's Day\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:252 (\"Father's Day\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "none (in Beshelmek older dump without speedInfo)"
   },
   {
     "name": "Carnival",
@@ -1959,7 +2004,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:103",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (9 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 5 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:256 (\"Carnival\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (9 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 5 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:256 (\"Carnival\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Party",
@@ -2013,7 +2059,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:104",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (9 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:260 (\"Party\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (9 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:260 (\"Party\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Birthday",
@@ -2032,7 +2079,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:105",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (8 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:264 (\"Birthday\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (8 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:264 (\"Birthday\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "none (in Beshelmek older dump without speedInfo)"
   },
   {
     "name": "Valentine's Day",
@@ -2074,7 +2122,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:106",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:268 (\"Valentine's Day\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Identical in the older Beshelmek H6076 dump; byte-identical to Mavrrick pre-built frames (Mavrrick_Hubitat-by-Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:268 (\"Valentine's Day\")). Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "known (Beshelmek older dump); upload the stored parameter unless the user picks a position"
   },
   {
     "name": "Rainbow B",
@@ -2093,7 +2142,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:43",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Desert B",
@@ -2112,7 +2162,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:62",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Sand Grains",
@@ -2131,7 +2182,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:63",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Aurora",
@@ -2150,7 +2202,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:64",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Mountain Forest",
@@ -2169,7 +2222,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:65",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (7 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (7 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "River",
@@ -2188,7 +2242,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:66",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Desert",
@@ -2207,7 +2262,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:67",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Deep sea",
@@ -2226,7 +2282,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:68",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Karst Cave B",
@@ -2245,7 +2302,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:53",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Flower Field",
@@ -2264,7 +2322,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:69",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (10 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (10 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Sky",
@@ -2283,7 +2342,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:70",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (7 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (7 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Twilight",
@@ -2302,7 +2362,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:71",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Thunderstorm",
@@ -2321,7 +2382,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:72",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Leisure",
@@ -2340,7 +2402,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:24",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Meditation",
@@ -2359,7 +2422,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:25",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Dance Party",
@@ -2378,7 +2442,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:26",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Quiet",
@@ -2397,7 +2462,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:94",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Happy",
@@ -2416,7 +2482,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:95",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (8 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (8 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Tension",
@@ -2435,7 +2502,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:96",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Unspoken Love",
@@ -2454,7 +2522,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:97",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Enthusiastic",
@@ -2473,7 +2542,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:98",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (9 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 5 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (9 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 5 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Easter",
@@ -2492,7 +2562,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:107",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (7 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (7 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "New Years",
@@ -2511,7 +2582,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:108",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (12 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 5 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (12 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 5 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Saint Patrick's Day",
@@ -2530,7 +2602,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:109",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (2 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (2 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Thanksgiving",
@@ -2549,7 +2622,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:110",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (7 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (7 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Christmas Tree",
@@ -2568,7 +2642,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:111",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (10 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 5 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (10 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 5 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Christmas Gift",
@@ -2587,7 +2662,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:112",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (8 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (8 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Warm Sun",
@@ -2606,7 +2682,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:73",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Star",
@@ -2625,7 +2702,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:74",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Lakeside",
@@ -2644,7 +2722,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:75",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (4 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Floating Mist",
@@ -2663,7 +2742,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:76",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Bouquet",
@@ -2682,7 +2762,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:77",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (8 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (8 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Lavender",
@@ -2701,7 +2782,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:78",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Sunflower",
@@ -2720,7 +2802,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:79",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Carnations",
@@ -2739,7 +2822,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:80",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Violets",
@@ -2758,7 +2842,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:81",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Afternoon Tea",
@@ -2777,7 +2862,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:27",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Sleep",
@@ -2796,7 +2882,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:28",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (2 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (2 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Naps",
@@ -2815,7 +2902,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:29",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Dine Together",
@@ -2834,7 +2922,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:30",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Yoga",
@@ -2853,7 +2942,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:31",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Pixie",
@@ -2872,7 +2962,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:41",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Halloween B",
@@ -2891,7 +2982,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:113",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (8 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (8 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Children's Day",
@@ -2910,7 +3002,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:114",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (8 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (8 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Family Day",
@@ -2929,7 +3022,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:115",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Baroque",
@@ -2948,7 +3042,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:116",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Rococo Style",
@@ -2967,7 +3062,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:117",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (8 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (8 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Impressionism",
@@ -2986,7 +3082,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:118",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (6 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 3 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Minimalism",
@@ -3005,7 +3102,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:119",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (3 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 1 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Pop Art",
@@ -3024,7 +3122,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:120",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (5 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 2 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Memphis Style",
@@ -3043,7 +3142,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:121",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (10 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 5 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (10 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 5 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Cyberpunk",
@@ -3062,7 +3162,8 @@
     "source": "teh-hippo_ha-govee-led-ble/custom_components/ha_govee_led_ble/scene_catalogues/H6076.json:122",
     "h8076": "likely",
     "confidence": "medium",
-    "notes": "H6076 library scene; upload A3 type 02 (10 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076."
+    "notes": "H6076 library scene; upload A3 type 02 (10 frames) then 33 05 04 <code u16le> 00. Parameter parses cleanly as 4 layered record(s). Newer than the Beshelmek H6076 dump; not in Mavrrick H6076 frames. Assumes the H8076 library equals the H6076 one: confirm against GET light-effect-libraries?sku=H8076.",
+    "speedMetadata": "unknown (not in Beshelmek older dump; read speedInfo from the live library, PROTOCOL.md section 4.3)"
   },
   {
     "name": "Leisure",

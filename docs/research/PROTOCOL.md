@@ -46,14 +46,14 @@ Everything else comes from the **H6076**, which is the same lamp family, or from
 - `[web]` marks a vendor page outside the repos (manual, product page, Matter listing), listed in `raw/device.md` Appendix C. Medium trust.
 - "Platform knowledge" marks an iOS / Android / Expo rule that is not in the reference repos. Each one is rated in `raw/rn.md` §1.
 
-**Test vectors.** Every complete frame, packet and datagram in this document, in hex and in base64, is produced by a script, not typed. The one exception is a quoted source string in §3.5.3, which the script reproduces byte for byte. Short byte fragments in prose and in layout diagrams, such as opcodes (`33 05 04`) and masks (`7f 00`), are typed. The script is `/home/user/scratch-scripts/synth/synth_vectors.py`, run with `python3 -I`. It imports nothing from the reference repositories.
+**Test vectors.** Every complete frame, packet and datagram in this document, in hex and in base64, is produced by a script, not typed. The one exception is a quoted source string in §3.5.3, which the script reproduces byte for byte. Short byte fragments in prose and in layout diagrams, such as opcodes (`33 05 04`) and masks (`7f 00`), are typed. The script is `/home/user/scratch-scripts/final/synth/synth_vectors.py`, run with `python3 -I`. It imports nothing from the reference repositories.
 
-- It builds 257 vectors. They are in `docs/research/test_vectors.json` as `[{name, description, hex, base64}]`. A vector's name is shown as `vec <name>`.
-- It runs 461 checks, and all 461 pass:
+- It builds 269 vectors. They are in `docs/research/test_vectors.json` as `[{name, description, hex, base64}]`. A vector's name is shown as `vec <name>`.
+- It runs 478 checks, and all 478 pass:
   - the XOR checksum of every 20-byte frame;
   - re-assembly of all 101 library scene parameters from their A3 frames;
   - byte-for-byte reproduction of published vectors: damient's goldens, wez's FOREST scene, Mavrrick's H6076 frames, teh-hippo's vectors, egold's captures, the H6008 V1 handshake capture, the H1270 and H3001 V2 vectors, and damient's Wi-Fi provisioning example.
-- `/home/user/scratch-scripts/synth/render_protocol.py` writes this file from a template. It fails if a vector name is unknown, if a checksum is wrong, or if the ten required section headings change.
+- `/home/user/scratch-scripts/final/synth/render_protocol.py` writes this file from a template. It fails if a vector name is unknown, if a checksum is wrong, or if the ten required section headings change.
 - **base64** is the standard alphabet with `=` padding, exactly as the frame appears inside a LAN `ptReal` command array. A 20-byte frame is always 28 characters.
 
 **The machine-readable profile** is `docs/research/h8076_profile.json` (§8.3).
@@ -67,7 +67,7 @@ Everything else comes from the **H6076**, which is the same lamp family, or from
 | Transport | What it is | Carries | Needs | H8076 | Section |
 |---|---|---|---|---|---|
 | **LAN, documented JSON** | UDP to `<ip>:4003`, replies to our port 4002: `turn`, `brightness`, `colorwc`, `devStatus` | power, master brightness, whole-lamp colour or white, basic state read | "LAN Control" switched on in Govee Home; phone and lamp on one subnet; iOS Local Network permission | **[confirmed]** listed by Govee (`damient/docs/lan-supported-devices.md:310`); **[likely]** works | §2 |
-| **LAN `ptReal`** | the same UDP socket; JSON carrying base64 20-byte command frames | everything in §3: segments, segment brightness, gradient, scenes, uploads, DIY, music | as above | **[likely]**: scenes over LAN `ptReal` are used on the H6076 (`Mavrrick/Govee/v2/Mavrrick.Govee_LAN_API.groovy:360-381,653`) and generated for the H8076 (`Galorhallen/pkg/data/model_scenes.json:352`) | §2.4.6, §3 |
+| **LAN `ptReal`** | the same UDP socket; JSON carrying base64 20-byte command frames | everything in §3: segments, segment brightness, gradient, scenes, uploads, DIY, music | as above | **[likely] supported, unconfirmed on any H6076/H8076 hardware.** Driver and library code send scenes over LAN `ptReal` for the H6076 (`Mavrrick/Govee/v2/Mavrrick.Govee_LAN_API.groovy:360-381,653`) and generate them for the H8076 (`Galorhallen/pkg/data/model_scenes.json:352`), but no test statement exists, and the H6008 bulb ignores every `ptReal` frame over LAN (`damient/devices/H6008.yaml:264-270`). Gated by `lanPtReal` (§1.4 rule 3, §10.2 L2a). UNVERIFIED - test on the real lamp | §2.4.6, §3 |
 | **LAN `razer`** | the same UDP socket; variable-length `BB` frames for per-zone streaming | fast animation and phone-microphone sync | as above, plus DreamView firmware | **[unknown]**: works on some lamps, renders nothing on others (`damient/devices/H6022.yaml:11`, `damient/devices/H6008.yaml:183-187`) | §5 |
 | **BLE** | GATT service `…1910`, the same 20-byte frames, very likely behind Govee's link encryption | everything `ptReal` carries, plus real state reads, acknowledgements and Wi-Fi provisioning | Bluetooth permission; the lamp in radio range; the Govee app disconnected (one central at a time) | **[likely]** with encryption; plaintext-only **[unlikely]** | §6 |
 | **Cloud** | Govee Platform API v2, HTTPS | power, brightness, colour, Kelvin, segments, gradient, scenes, DIY, snapshots, music, dreamView | the user's own API key; internet | **[confirmed]**: the capability list is the lamp's own (`disforw/h8076.json:7-267`) | §7 |
@@ -105,7 +105,7 @@ Each `features` entry in `h8076_profile.json` (§8.3) lists these routes in prio
 | Gradient (zone blending) | `ptReal` `33 a3` | BLE, cloud `gradientToggle` | [confirmed] (mapping likely) | §3.5.7 |
 | Firmware scenes (9), night light | `ptReal` `33 05 04 <code>` | BLE, cloud `lightScene` | [confirmed] | §4.1 |
 | Library scenes (101) | `ptReal` A3 upload + play | BLE, cloud `lightScene {id, paramId}` | [likely] | §4.2 |
-| Custom layered effects (AI programs) | `ptReal` A3 type 02 + scene 402 | BLE | [likely], low confidence | §4.4 |
+| Custom layered effects (AI programs) | `ptReal` A3 type 02 + scene 402 | BLE | [likely], medium-high (Govee app on the H6076) | §4.4 |
 | DIY from the Govee app | cloud `diyScene` | none (Tap-to-Run export needs the account login, §4.6.4) | [confirmed] | §4.6.2 |
 | DIY made by the app | `ptReal` A3 type 04 + `33 05 0a 18 00` | BLE | [likely] flat, [unknown] painted | §4.6.3 |
 | Snapshots | app-local state replay (§4.7) | cloud `snapshot` for Govee-app snapshots | cloud [confirmed] | §4.7 |
@@ -117,7 +117,7 @@ Each `features` entry in `h8076_profile.json` (§8.3) lists these routes in prio
 | State: segments, levels, mode, scene code | BLE `aa a5`, `aa 05` | none (LAN and cloud cannot) | [likely] | §3.5.11 |
 | Firmware versions | LAN scan reply | BLE `aa 06`, `aa 07 03` | [likely] | §2.3 |
 | `razer` armed flag | LAN `status` | none | [unknown] | §2.4.5 |
-| DreamView session off | cloud `dreamViewToggle` = 0 | none | [confirmed] exists; effect [unknown] | §5.1 |
+| DreamView session off | cloud: dismiss every `DreamViewScenic` virtual device (`powerSwitch` 1), then `dreamViewToggle` = 0 on the lamp | none | [confirmed] exists; effect [unknown] | §5.1 |
 | Wi-Fi (re)provisioning | BLE only | none | [likely] | §6.9 |
 | On-device timers, sleep, wake | none yet (Govee Home) | BLE read probes only | [likely] exist; protocol [unknown] | §3.5.11, §9.8 |
 | Power-on behaviour, low blue light | none | none | [unlikely] | §8.4 |
@@ -132,6 +132,7 @@ Each `features` entry in `h8076_profile.json` (§8.3) lists these routes in prio
    Show the reason in the status line; never show an error dialog for this.
 2. **When a feature is missing.** If the active transport cannot carry a feature, use the next route in §1.3 for that feature only. If no route is left, **fail explicitly** with `LampError('unsupported')`. Never approximate silently. damient's SDK takes the same rule: a command outside the carried set "fails explicitly; it is never approximated" (`damient/docs/protocol/cloud.md:144-147`).
 3. **`razer` gate.** A `lan:razer` route may be used only when the `razerStreaming` feature is `confirmed` or `likely` in the stored profile. Otherwise skip to `lan:ptReal`.
+   - **`ptReal` gate.** A `lan:ptReal` route may be used only when the `lanPtReal` feature is `confirmed` or `likely` in the stored profile. It ships as `unknown`, so until the acceptance check (§10.2 L2a) passes, segment, scene, gradient, music, DIY and animation features skip to BLE (once it ships) or the cloud route, and features with no other route fail with `LampError('unsupported')`. Reason: an ignored `ptReal` is silent and would show success in the UI (`homebridge/lib/utils/command-builder.js:205-209`; `damient/devices/H6008.yaml:264-270`). The app can run L2a itself as a one-tap "Did the lamp turn green?" check during setup and store the answer.
 4. **One stream owner.** Do not drive the lamp from two transports at once while streaming. A BLE or cloud command ends the `razer` channel (`damient/docs/protocol/state.md:67-75`).
 5. **What counts as success.** Nothing on LAN acknowledges a write (`damient/docs/protocol/lan.md:167-170`).
    - Documented writes are verified with `devStatus` (§2.5).
@@ -144,7 +145,7 @@ Each `features` entry in `h8076_profile.json` (§8.3) lists these routes in prio
 
 ## 2. LAN UDP API
 
-Govee lists the H8076 for LAN control as "Govee Floor Lamp (H8076A)" (`damient/docs/lan-supported-devices.md:310`; `damient/docs/lan-supported-devices.json:267`): **[confirmed]**. No LAN capture of an H8076 exists, so every behaviour below is **[likely]** unless a line says otherwise. It rests on measured siblings: the H6022 table lamp, the H61A0 and the H6008 (damient), the H619D (egold) and the H6076 twin (Mavrrick, lasswellt user reports). The long-form evidence is `raw/lan.md`.
+Govee lists the H8076 for LAN control as "Govee Floor Lamp (H8076A)" (`damient/docs/lan-supported-devices.md:310`; `damient/docs/lan-supported-devices.json:267`): **[confirmed]**. No LAN capture of an H8076 exists, so every behaviour below is **[likely]** unless a line says otherwise. It rests on measured siblings, the H6022 table lamp, the H61A0 and the H6008 (damient) and the H619D (egold), and on driver and library evidence for the H6076 twin (Mavrrick and Galorhallen code, a lasswellt user report that calls it "LAN-capable"); no H6076 LAN behaviour is recorded as measured. The long-form evidence is `raw/lan.md`.
 
 ### 2.1 Prerequisites, ports and encoding
 
@@ -179,8 +180,10 @@ Govee lists the H8076 for LAN control as "Govee Floor Lamp (H8076A)" (`damient/d
 - **Read buffer.** 4096 bytes is plenty (`damient/packages/rust/src/lan/socket.rs:20`; `dreamsync/src/dreamsync/output/discovery.py:100`).
 - **Matching replies.** Replies carry no request id. Match them by source IP and `cmd`, and keep at most one outstanding read per lamp (`homebridge/lib/connection/lan.js:174-188`; `Galorhallen/pkg/controller.py:891-902`; `JimmyJammed/src/govee_lan_api_plus/client.py:25-26`).
 - **Lifecycle.** Close the socket when the app goes to the background and reopen it when the app becomes active (platform knowledge, `raw/rn.md` §4.4-§4.5).
-- **Permission errors.** If a send fails with `EHOSTUNREACH` or `EPERM`, report `LOCAL_NETWORK_DENIED`, then close and rebind. A socket that sent before the permission was granted can keep the refusal (`damient/packages/rust/src/lan/transport/mod.rs:135-145`; `damient/packages/rust/crates/server/CHANGELOG.md:18-19`).
-- **If 4002 cannot be bound.** The lamp accepts commands from any source port (`wez/src/lan_api.rs:218-225,360-365`; `dreamsync/src/dreamsync/output/govee_lan.py:109-115`). Fall back to write-only LAN plus cloud state (`wez/src/lan_api.rs:457-465`). This is unlikely on a phone.
+- **Permission errors.** damient treats `HostUnreachable` and `NetworkUnreachable` as the system refusing local network access: "macOS answers 'No route to host' while the local network access is not given" (`damient/packages/rust/src/transport/error.rs:159-169`). So map `EHOSTUNREACH` and `ENETUNREACH`. (`EPERM` comes from Android notes, `raw/rn.md:378,383`, and does not apply to this iOS app.)
+  - Report `LOCAL_NETWORK_DENIED`, then close and rebind, **only** when the cached-IP probe send fails this way, or when every send of a sweep fails. A socket that sent before the permission was granted can keep the refusal (`damient/packages/rust/src/lan/transport/mod.rs:135-145`; `damient/packages/rust/crates/server/CHANGELOG.md:18-19`).
+  - Ignore errors on individual hosts during the /24 sweep: a send to an absent address can fail on its own after ARP gives up (platform knowledge, not from the repos), and must not raise the "Allow Local Network" message or rebind the socket mid-sweep.
+- **If 4002 cannot be bound.** The lamp accepts commands from any source port (`wez/src/lan_api.rs:218-225`; `dreamsync/src/dreamsync/output/govee_lan.py:109-115`). This document's own design: fall back to write-only LAN plus cloud state. No source implements that; wez aborts ("Cannot bind to UDP Port 4002, which is required for the Govee LAN API to function", `wez/src/lan_api.rs:457-465`) and lasswellt leaves its LAN client disabled (`lasswellt/custom_components/govee/api/lan_client.py:388-393`). This is unlikely on a phone.
 
 ### 2.3 Discovery
 
@@ -214,7 +217,7 @@ One reply per lamp arrives on 4002. This is a real capture from an H6008, with t
 
 **Parse rules.**
 
-- Require `device` and `sku` (`damient/packages/rust/src/lan/discovery.rs:76-96`).
+- Require `device` and `sku`. damient also requires a parseable `ip` ("A reply missing `device`, `sku` or a parseable `ip` is not a device", `damient/packages/rust/src/lan/discovery.rs:76-96`); this document deliberately does not, because some models omit `ip` (quirk 1).
 - Keep only SKUs that pass `isSupportedSku`.
 - Drop duplicate replies from the same `device`.
 - If `ip` differs from the source address, wez logs a warning and keeps `ip` (`wez/src/lan_api.rs:489-494`). For a phone on the same subnet, the source address is the safer route: this is our recommendation, the sources do not settle it.
@@ -229,10 +232,10 @@ The evidence:
 - **damient's documentation and code.** "Discovery (response) | unicast back to the client | 4002" (`damient/docs/protocol/lan.md:36`). The socket comment reads "Replies are unicast"; its multicast join is optional (`damient/packages/rust/src/lan/socket.rs:130-133`).
 - **egold, from hardware.** "The device always replies to port 4002 on the sender's host — not back to whatever ephemeral port you sent from" (`egold/Products/H619D.md:35,196`).
 - **wez's documentation.** The reply goes to the source IP, "but UDP port 4002 will be used instead of the originating port" (`wez/docs/LAN.md:33-36`).
-- **Designs that only work if this is true.**
-  - wez sends from ephemeral sockets and listens on 4002 without joining a group (`wez/src/lan_api.rs:218-225,457-465`).
-  - homebridge does the same (`homebridge/lib/connection/lan.js:93,174-190,222`).
-  - So does dreamsync (`dreamsync/src/dreamsync/output/discovery.py:79-89`).
+- **A design that only works if this is true.** dreamsync listens on 4002 and never joins a group (`dreamsync/src/dreamsync/output/discovery.py:79-89`).
+  - wez listens on 4002 without a join on that socket (`wez/src/lan_api.rs:457-465`), but its scan Broadcaster joins `239.255.255.250` on its sending socket (`wez/src/lan_api.rs:369-376`); on Linux, where `IP_MULTICAST_ALL` is on by default, that membership can also deliver group datagrams to the 4002 listener (platform knowledge). Weak evidence.
+  - homebridge is no evidence: its 4002 receiver joins `239.255.255.250` as soon as it binds (`homebridge/lib/connection/lan.js:218-220`).
+  - Caveat: `239.255.255.250` is also the SSDP group, so a host may already be a member through another service. "Works without a join" is supporting evidence, not proof (`raw/lan.md:177`). The verdict rests on the capture, egold's hardware note and damient's documentation.
 
 **The opposing claim is weaker.** lasswellt says scan replies are multicast and that the group must be joined (`GPR:1246-1254`; `lasswellt/custom_components/govee/api/lan.py:39-45`). It is the least reliable source here, for three reasons:
 
@@ -258,14 +261,15 @@ The order is cached IP, then sweep, then manual IP. On failure, fall back as in 
    - Read the phone's IPv4 address with expo-network `getIpAddressAsync()`. It gives no netmask, so assume a /24 and offer manual entry for other networks (`raw/lan.md` §0.1).
    - Send the scan to `.1`-`.254`, skipping the phone's own address. That is 253 datagrams, 3 ms apart: 759 ms of sending and 253 × 57 = 14,421 bytes.
    - Collect replies on 4002 until the budget ends, which leaves 3,241 ms after the last send. Call `onFound` for each lamp as it answers.
-3. **Manual IP.** Probe it as in step 1.
+3. **Manual IP.** Probe it as in step 1. If the probe gets no reply, still allow the IP **write-only**: commands are accepted from any source port (`wez/src/lan_api.rs:218-225`; `dreamsync/src/dreamsync/output/govee_lan.py:109-115`), and state can come from the cloud. lasswellt has the same escape, an `ip!` address that skips discovery (`lasswellt/custom_components/govee/api/lan.py:185-205`). This covers firmware that answers only some scan forms (quirk 17).
 4. **Keep it fresh.**
    - Rescan when the app comes to the foreground, and every 30-60 s while a control screen is open.
    - For comparison: Galorhallen rescans every 10 s (`Galorhallen/pkg/controller.py:48`); homebridge and damient every 60 s (`homebridge/lib/utils/constants.js:17,58`; `damient/packages/rust/src/lan/transport/options.rs:40`).
 5. **The address changes.** Track the lamp by `device` and update its IP when it answers from a new address. Galorhallen saw "H6159 moving .58→.74" (`Galorhallen/pkg/controller.py:933-946`).
 6. **Scan before control.** Send one unicast scan before the first command of a session.
-   - In one user report an H707B accepted `turn` only after a recent scan (`lasswellt/docs/_research/2026-06-30_30day-issue-sweep.md:1348`).
-   - **[unknown]** for the H8076. The scan costs one datagram, so always send it.
+   - In one user report an H707B accepted `turn` only after a recent scan (`lasswellt/docs/_research/2026-06-30_30day-issue-sweep.md:1348`). The scan that primed it was a subnet broadcast, and the same report says the H707B ignores the multicast scan and answers only a directed broadcast (`:1347`; `GPR:1256-1266`).
+   - Whether a **unicast** scan primes such firmware: UNVERIFIED - test on the real lamp (L4). The app cannot send broadcasts (§2.2).
+   - **[unknown]** for the H8076. The scan costs one datagram, so always send it. L1 and L4 record whether the lamp answers a unicast scan and whether a unicast scan primes it.
 
 The cloud API gives no LAN IP (`JimmyJammed/docs/GETTING_STARTED.md:7`), so the sweep cannot be skipped by asking the cloud.
 
@@ -283,10 +287,13 @@ Every command goes to `<lamp-ip>:4003`. The JSON below is exactly what to send.
 `value` is the integer 0 or 1 (`damient/docs/protocol/lan.md:78`; `Galorhallen/pkg/message.py:58-62`; captured on an H6008, `damient/tests/fixtures/lan-captures/H6008/turn.json:8-19`). Applies to the H8076: **[likely]**.
 
 - **Power-on restores the stored state.** A lamp turned off at brightness 1 comes back at the minimum (H6022 over the cloud, `damient/devices/H6022.yaml:459-461`).
-- **Wait at least 100 ms after `turn` on** before the next command.
-  - Fefedu waits 100 ms (`Fefedu/daemon/src/govee-lan.js:137-142`).
+- **After `turn` 1 from off, wait about 1 s** (or until `devStatus` reads `onOff` 1) before an optimistic `ptReal`, `brightness` or `colorwc` write. A write lost to a lamp still waking is silent.
+  - homebridge waits 1000-1050 ms after 'on' when the light was off before brightness, colour or colour temperature, so "the bulb is awake in time" (`homebridge/lib/device/light.js:974-980,1037-1043,1119-1126`).
   - dreamsync waits 0.8 s after power-on and 0.3 s after brightness (`dreamsync/src/dreamsync/output/govee_lan.py:576-580`).
-- **Whether other writes wake an off lamp: [unknown].** No source says. Test it in §10.2 step L3. Until then, send `turn` on before any write when the lamp is off.
+  - Only Fefedu uses 100 ms (`Fefedu/daemon/src/govee-lan.js:137-142`).
+  - lasswellt users report `devStatus` missing or echoing the old state just after power-on (`lasswellt/docs/_research/2026-06-30_30day-issue-sweep.md:1352-1353`).
+  - The 20 ms / 50 ms gaps of §2.5 apply only to a lamp that is already on. The minimum safe wait for the H8076 is UNVERIFIED - test on the real lamp (L3 wait sweep).
+- **Whether other writes wake an off lamp: both behaviours are reported.** homebridge: "a colour command can implicitly power a bulb back on", but "some models ignore these commands while switched off (#1277)" (`homebridge/lib/device/light.js:634-637`). **[unknown]** for the H8076; §10.2 step L3 tests it. Until then, send `turn` on first whenever the lamp is off.
 - `turn` while `razer` is armed: see §5.3.
 
 #### 2.4.2 `brightness`: master brightness
@@ -327,7 +334,9 @@ Sources: `damient/docs/protocol/lan.md:80`; `Galorhallen/pkg/message.py:72-100`;
   - The H8076's real bounds are **[unknown]**; §10.2 step L5 measures them.
 - **Interactions.**
   - A white `colorwc` ends `razer` streaming (§5.3).
-  - On the H619D, `colorwc` locks out later `ptReal` frames until a power cycle (`egold/Products/H619D.md:104,178,194`). The H6022 and H61A0 show no such lock-out (`damient/devices/H6022.yaml:491-497`; `damient/devices/H61A0.yaml:499-502`). **[unknown]** for the H8076; §10.2 step L10 tests it.
+  - On the H619D, `colorwc` locks out later `ptReal` frames. egold gives two recoveries that contradict each other: "the only recovery is a power cycle" (`turn` off then on; `egold/Products/H619D.md:104,194`), and, for a device last controlled by `colorwc`, "send one `ptReal` command per segment", 50 ms apart, which "you must also do ... after any turn off / turn on cycle" (`egold/Products/H619D.md:176-186`). So `turn` 0/1 alone may not be enough, and per-segment priming may be enough without it.
+  - No lock-out is reported for the H6022 and H61A0 (`damient/devices/H6022.yaml:491-497`; `damient/devices/H61A0.yaml:499-502`); those notes do not say whether the earlier colour came from `colorwc`.
+  - **[unknown]** for the H8076; UNVERIFIED - test on the real lamp: §10.2 step L10 tests it, early in the run. Until L10 clears it, send static colour as `ptReal` too when a `ptReal` program may follow (§5.4).
 
 #### 2.4.4 `devStatus`: read the basic state
 
@@ -403,7 +412,7 @@ Sources: `damient/docs/protocol/lan.md:355-367`; `Galorhallen/pkg/message.py:103
 **Encoding.**
 
 - Each array item is exactly one 20-byte frame (§3.1), in standard base64 with `=` padding: 28 characters.
-- Raw hex is not accepted (`egold/Products/H619D.md:134,197`).
+- Send base64. The H619D rejects raw hex (`egold/Products/H619D.md:134,197`); egold says other devices accept raw hex, but base64 works on every model tested.
 
 **Size.** A datagram with n frames is **45 + 31·n bytes** in compact JSON. One frame is 76 bytes. Up to 46 frames fit in a 1472-byte payload, the largest IPv4 UDP payload that is not fragmented on a 1500-byte link.
 
@@ -419,15 +428,18 @@ Sources: `damient/docs/protocol/lan.md:355-367`; `Galorhallen/pkg/message.py:103
 **Is it supported?**
 
 - `ptReal` is not in Govee's documented set. "Some firmwares also execute it from UDP 4003" (`damient/docs/protocol/lan.md:364-365`). homebridge: "The local api accepts `ptReal` even though it is not in the documented command set" (`homebridge/lib/utils/command-builder.js:497-503`).
-- Verified over LAN on the H6022 and H61A0 for segments, gradient, drawings, scenes and music (`damient/devices/H6022.yaml:491-523`; `damient/devices/H61A0.yaml:499-541`).
-- Used for scenes on the H6076 twin (`Mavrrick/Govee/v2/Mavrrick.Govee_LAN_API.groovy:360-381,653`). Galorhallen generates LAN scenes for the H8076 (`Galorhallen/pkg/data/model_scenes.json:352`).
-- One model, the H1250, ignores it (`homebridge/lib/utils/command-builder.js:205-209`).
-- **H8076: [likely]** for scenes. Each frame type still needs its own test (§10.2), because "some frames are executed and others dropped in silence" (`damient/docs/protocol/lan.md:373-374`).
+- Verified over LAN, per unit:
+  - H6022: segments, drawings, stored scenes (codes 42 and 40) and music; gradient was NOT established and library (`A3`) scenes were not exercised (`damient/devices/H6022.yaml:438-440,491-517`).
+  - H61A0: segments, gradient (`damient/devices/H61A0.yaml:361-365`), drawings, library and stored scenes, and music (`damient/devices/H61A0.yaml:499-541`).
+- Sent for scenes to the H6076 twin by driver code (`Mavrrick/Govee/v2/Mavrrick.Govee_LAN_API.groovy:360-381,653`), with no test statement. Galorhallen generates LAN scenes for the H8076 (`Galorhallen/pkg/data/model_scenes.json:352`) and maps the H8076A to none (`:353`).
+- **At least two models ignore it.** The H6008 bulb ignores every frame, measured: two scenes and a plain colour frame "changed nothing", with and without `write: true` (`damient/devices/H6008.yaml:264-270`); its `razer` channel renders nothing either (`:183-187`). The H1250 ignores it for zone frames (`homebridge/lib/utils/command-builder.js:205-209`). The H6008 is a bulb without segments; the RGBIC H6022 and H61A0 accept `ptReal`.
+- **An ignored `ptReal` fails silently.** There is no read-back, so the write "would resolve and count as done" (`homebridge/lib/utils/command-builder.js:205-209`) and the §1.4 fallback never fires. Hence the `ptReal` gate (§1.4 rule 3).
+- **H8076: [likely] supported, unconfirmed on any H6076/H8076 hardware.** UNVERIFIED - test on the real lamp (§10.2 L2a). Each frame type still needs its own test (§10.2), because "some frames are executed and others dropped in silence" (`damient/docs/protocol/lan.md:373-374`).
 
 **Several frames per datagram run in array order.**
 
 - An A3 upload and the frame that plays it go in one datagram (`damient/docs/protocol/lan.md:365-367`).
-- Verified up to **12 frames** in one datagram on the H61A0 (`damient/devices/H61A0.yaml:527-528`) and 11 on the H6022 (`damient/tests/fixtures/golden/lan/H6022.json:164-181`). Mavrrick's H6076 "Blossom" scene is 12 frames in one `ptReal` (`Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json`).
+- Verified up to **12 frames** in one datagram on the H61A0 (`damient/devices/H61A0.yaml:527-528`). The 11-frame H6022 drawing is a computed golden vector, "worked out from the documented layout" (`damient/tests/fixtures/golden/lan/H6022.json:162-182`); `damient/devices/H6022.yaml:507-511` ran a drawing over LAN without recording its frame count. Mavrrick's H6076 "Blossom" scene is 12 frames in one `ptReal` (`Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json`).
 - No source reports an upper limit.
 
 **Policy.**
@@ -461,7 +473,7 @@ The policy below is built from the evidence and uses the lamp-specific H6022 num
 1. **One send queue per lamp, with at least 20 ms between datagrams.** Use 50 ms between consecutive `ptReal` datagrams.
    - When three commands went back to back with no gap, the third was lost in 3 of 4 tries on both the H6022 lamp and the H61A0. Two lost nothing, and any gap of 1 ms or more lost nothing (`damient/devices/H6022.yaml:366-371`; `damient/devices/H61A0.yaml:348-352`; `damient/docs/protocol/lan.md:103-113`).
    - damient's own gap is 5 ms (`damient/packages/rust/src/lan/transport/mod.rs:38-43`). 20 ms leaves a wide margin.
-2. **After `turn` on, wait at least 100 ms** (§2.4.1).
+2. **After `turn` on from off, wait about 1 s, or until `devStatus` reads `onOff` 1** (§2.4.1). The 20 ms and 50 ms gaps are for a lamp that is already on.
 3. **Fire, then verify, for documented writes** (`turn`, `brightness`, `colorwc`):
    1. wait **400 ms**, the H6022 settle time;
    2. send `devStatus` and wait up to **500 ms** for the reply (damient's timeout, `damient/packages/rust/src/lan/transport/options.rs:44-45`);
@@ -492,21 +504,22 @@ Firmware updates can change any of this, so re-run the timing tests after one (`
 | # | Quirk | Seen on | Source | H8076 |
 |---|---|---|---|---|
 | 1 | Scan reply omits `ip`; use the source address | R16D0, "newer devices" | `homebridge/lib/connection/lan.js:114-118`; `wez/src/lan_api.rs:482-494` | [unknown] |
-| 2 | Needs a recent scan before it accepts control | H707B, one report | `lasswellt/docs/_research/2026-06-30_30day-issue-sweep.md:1348` | [unknown] |
+| 2 | Needs a recent scan before it accepts control (the priming scan was a broadcast) | H707B, one report | `lasswellt/docs/_research/2026-06-30_30day-issue-sweep.md:1348` | [unknown] |
 | 3 | Never answers `devStatus` | unnamed (issue #164) | `lasswellt/custom_components/govee/api/lan.py:193-198` | [unknown] |
 | 4 | Third back-to-back command dropped | H6022 lamp, H61A0 | `damient/devices/H6022.yaml:366-371` | [likely] |
 | 5 | `devStatus` stale for 150-400 ms after a write | H6022 (400 ms), H61A0 (150 ms) | `damient/devices/H6022.yaml:262` | [likely] |
 | 6 | Brightness 0 lights the minimum; `onOff` stays 1 | H6022 | `damient/devices/H6022.yaml:287-290` | [likely] |
 | 7 | Brightness not clamped; the byte wraps (200 reads -56) | H6008 | `damient/tests/fixtures/lan-captures/H6008/brightness.json:2,35-41` | [unknown]; clamp in the app |
 | 8 | Kelvin clamped silently to the model's range | H6022, H6008 (2700-6500) | `damient/devices/H6022.yaml:292-297` | [likely]; range to be measured |
-| 9 | `colorwc` locks out `ptReal` until a power cycle | H619D | `egold/Products/H619D.md:104,194` | [unknown] |
+| 9 | `colorwc` locks out `ptReal`; recovery is a power cycle (`:104,194`) or per-segment priming (`:176-186`), and egold contradicts itself | H619D | `egold/Products/H619D.md:104,176-186,194` | [unknown]; L10 |
 | 10 | `ptReal` faster than about 20 per second is dropped | H619D | `egold/Products/H619D.md:195` | [likely], as a safe bound |
-| 11 | `ptReal` ignored over LAN | H1250 | `homebridge/lib/utils/command-builder.js:205-209` | [unlikely]: scenes run over LAN on the H6076 twin |
+| 11 | `ptReal` ignored over LAN | H6008 (every frame, measured), H1250 (zone frames) | `damient/devices/H6008.yaml:264-270`; `homebridge/lib/utils/command-builder.js:205-209` | [unknown]: [likely] supported, unconfirmed on any H6076/H8076 hardware; gate L2a |
 | 12 | `devStatus` does not reflect `ptReal` writes | H61A0 | `damient/devices/H61A0.yaml:504-505` | [likely] |
 | 13 | LAN switch missing until a power cycle plus 30 min, or a firmware update | generic | `damient/docs/lan-supported-devices.md:35-38` | [likely] possible |
 | 14 | Sends refused before Local Network permission; the socket must be rebuilt | macOS (and iOS) | `damient/packages/rust/src/lan/transport/mod.rs:135-145` | n/a (phone) |
 | 15 | The IP changes after a DHCP renewal; track by `device` | H6159 | `Galorhallen/pkg/controller.py:933-946` | [likely] |
 | 16 | Stuck in a DreamView session; turn it off through the cloud | generic | `dreamsync/README.md:116-122` | [likely] (§5.1) |
+| 17 | Ignores the multicast scan and answers only a directed broadcast (`x.x.x.255:4001`) | H707B, user report | `lasswellt/docs/_research/2026-06-30_30day-issue-sweep.md:1347`; `GPR:1256-1262` | [unknown]; manual IP write-only covers it (§2.3.4) |
 
 `razer` quirks are in §5.3.
 
@@ -514,8 +527,8 @@ Firmware updates can change any of this, so re-run the timing tests after one (`
 
 | Topic | Positions | Decision | Why |
 |---|---|---|---|
-| Reply addressing | Unicast to port 4002 (damient capture, egold, wez docs; the wez, homebridge and dreamsync designs) against multicast, or unicast to the source port (lasswellt) | **Unicast to 4002** | Captures and hardware notes; lasswellt has no hardware and contradicts itself (§2.3.3) |
-| Discovery on iOS | Multicast and broadcast (most implementations) against unicast only | **Unicast only**: cached IP, /24 sweep, manual IP | No multicast entitlement (`app:docs/ARCHITECTURE.md:13-14`); unicast scans are proven (§2.3.3) |
+| Reply addressing | Unicast to port 4002 (damient capture, egold, wez docs; the dreamsync design, and weakly wez's) against multicast, or unicast to the source port (lasswellt) | **Unicast to 4002** | Captures and hardware notes; lasswellt has no hardware and contradicts itself (§2.3.3) |
+| Discovery on iOS | Multicast and broadcast (most implementations) against unicast only | **Unicast only**: cached IP, /24 sweep, manual IP (write-only if it never answers) | No multicast entitlement (`app:docs/ARCHITECTURE.md:13-14`); unicast scans are relied on by implementations (§2.3.3), not shown by a capture; one model answers only broadcast scans (quirk 17) |
 | RGB and Kelvin in one `colorwc` | Galorhallen picks one; homebridge sends both | **Send one mode only** | The device lets Kelvin win (damient, measured); sending one removes the ambiguity |
 | Scan `data` | `account_topic: reserve` (every implementation) against `account: IH` (one user) | **`account_topic: reserve`** | Documented and universal |
 | Brightness 0 | "off" (some older writeups) against "a level, not off" (damient, measured) | **Clamp to 1; switch off with `turn`** | Measured on the H6022 |
@@ -549,7 +562,7 @@ byte:  0         1          2 .............................. 18    19
   - Beshelmek (`Beshelmek/custom_components/govee-ble-lights/light.py:319-341`).
 - **Padding and the checksum.** XOR with zero changes nothing, so you can compute the checksum before or after padding.
 - **Worked example.** `33 ^ 01 ^ 01 = 33`, so power on is `33 01 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 33` (`vec frame.power.on`). That matches `GPR:1590-1600`.
-- **Not this format.** The `razer` `BB` frames (§5.2) and the `A5` host-colour frames (§5.5) are variable-length and use other checksums.
+- **Not this format.** The `razer` `BB` frames (§5.2) are variable-length but use the same XOR, taken over every preceding byte including `BB` (`dreamsync/src/dreamsync/output/govee_lan.py:136,155-157`). The `A5` host-colour frames (§5.5) are 4 or 7 bytes and end in an additive SUM & 0xff.
 
 Reference TypeScript for `src/lib/govee/packets.ts`. It is pure, with no React Native imports (`app:CLAUDE.md`). It has not been run; the vectors in §9.11 are the test:
 
@@ -579,8 +592,8 @@ export const segMask = (segments: number[]): [number, number] => {
 | `A1` | multi-frame: `A1 11` Wi-Fi provisioning; `A1 02` DIY on old families | `damient/docs/protocol/ble.md:362-431`; `egold/Products/H6199.md:196-303` | `A1 11` [likely]; `A1 02` [unlikely] |
 | `A4` | long transfers with 16-bit indices (other families) | `teh-hippo/cc/transport.py:170-188` | [unlikely] |
 | `A5` | host colour stream: short frames with a SUM checksum (§5.5) | `damient/docs/protocol/ble.md:632-676` | [unknown] |
-| `3A` | `multiSync` twin of a `33` command (cloud) | `GPR:1461` | [unknown], cloud only |
-| `EE` | unsolicited reports | `GPR:1462` | [unknown] |
+| `3A` | `multiSync` twin of a `33` command (cloud) | `GPR:1462` | [unknown], cloud only |
+| `EE` | unsolicited reports | `GPR:1463` | [unknown] |
 | `E7` | BLE link-encryption handshake: V1 `E7 01` / `E7 02`, encoded under the vendor base key (§6.5); V2 `E7 11`, a clear header plus an AES-GCM body (§6.6) | `damient/docs/protocol/ble.md:678-700`; `teh-hippo/cc/govee_encryption/__init__.py:63-88` | V1 [likely]; V2 [unknown] |
 
 ### 3.3 The segment mask
@@ -645,7 +658,7 @@ teh-hippo pins both positions for the H6076 (`teh-hippo/tests/test_light_command
 | `33 05 02` | single-zone colour on older devices | `egold/Products/H6199.md:147-155`; `damient/docs/protocol/ble.md:168-201` | [unlikely] |
 | `33 05 0b` | segment colour on the H6199 | `egold/Products/H6199.md:162-167` | [unlikely] |
 | `33 05 0d` | one-colour mode on other families; the RGBIC H617E "ignores the 0x0D command" | `damient/docs/protocol/ble.md:176-182`; `homebridge/lib/utils/device-capabilities.js:84-86` | [unlikely] |
-| `33 05 2c` | ripple flow speed (H60A6) | `lasswellt/custom_components/govee/api/ble_packet.py:320-332` | [unlikely] |
+| `33 05 2c 01 03 <speed 0-100>` | ripple flow speed (H60B0; 0 stops it) | `lasswellt/custom_components/govee/api/ble_packet.py:320-332` | [unlikely] |
 | `33 0e` | a "limit" boolean (H6102) | `teh-hippo/kaitai/command_write.ksy:10-14,38` | [unknown] |
 | `33 14` | gradient on older families (vector kept for reference, §3.5.7) | `egold/Products/H6199.md:157-160` | [unlikely] |
 | `33 30`, `33 33`, `33 36` | light zones, dual lamps, night-light heads (H1252, H60A6, H6053, H60B2) | `lasswellt/custom_components/govee/api/ble_packet.py:297-317`; `egold/Products/H6053.md:46-55`; `GPR:1502-1519` | [unlikely]; one bar, no zones (§8.1) |
@@ -729,8 +742,8 @@ Applies to the H8076: **[likely]**.
 
 - **The leading RGB is `FF FF FF`.** This follows teh-hippo for the H6076 and H617A (`teh-hippo/cc/protocol_commands.py:159-160`), lasswellt verified on an H1252 (`lasswellt/custom_components/govee/api/ble_packet.py:258-268`), and egold's captures (`egold/Products/H6053.md:66`).
 - **The Kelvin is big-endian** (`teh-hippo/kaitai/command_write.ksy:158-159`; `homebridge/lib/utils/command-builder.js:278-302`).
-- **`Rw Gw Bw` is the companion colour** from teh-hippo's write table. The table runs in 100 K steps from 1000 K, and "non-table values do not interpolate" (`teh-hippo/cc/protocol_commands.py:162-179,201-203`). Round the Kelvin to the nearest 100 before the lookup.
-- **Two independent checks on the table.** egold's captures carry `ff ae 54` at 2700 K (`egold/Products/H6199.md:147-155`) and `d9 e1 ff` at 9000 K (`egold/Products/H6053.md:81`), both equal to the table.
+- **`Rw Gw Bw` is the companion colour** from teh-hippo's write table. The table runs in 100 K steps from 1000 K, and "non-table values do not interpolate" (`teh-hippo/cc/protocol_commands.py:162-179,201-203`). Clamp to the lamp's range, round to the nearest 100 K with ties upward, and use that rounded value both in `Khi Klo` and for the companion lookup, so the two always agree: 3049 K is sent as 3000 K, 3050 K as 3100 K (`teh-hippo/cc/light_commands.py:179-200`, `normalize_kelvin`; `teh-hippo/tests/test_light_commands.py:181-185`). Do not use banker's rounding. Vectors: `vec frame.white.k3050.all7` equals `vec frame.white.k3100.all7`.
+- **The table is only partly corroborated.** egold's H6053 captures match the write table at 9000 K (`d9 e1 ff`, `egold/Products/H6053.md:81`) but not at 2000 K, where the app sent the read alias `ff 89 12` (`egold/Products/H6053.md:75`; see §3.7). The H6199 `33 05 02` colour frame carries an unexplained constant `ff ae 54` ("not sure what the middles section is for") that equals the 2700 K entry (`egold/Products/H6199.md:150-152`); it is not a capture at 2700 K. For reference, the two teh-hippo tables give: 2000 K write `ff8d0b` / read `ff8912`; 2700 K write `ffae54` / read `ffa957`; 9000 K write `d9e1ff` / read `d6e1ff` (`teh-hippo/cc/protocol_commands.py:168-169,175,186,192`).
 
 The companion table for the app's default range, 2200-6500 K, was parsed from teh-hippo's write table as data:
 
@@ -858,7 +871,7 @@ Until §10.2 step L12 shows it working, send one `33 05 15 02` frame per distinc
 - **The code is a u16, little-endian.** lasswellt's example 10191 encodes as `cf 27` (`GPR:1346-1358,1632-1640`).
   - Others: `wez/src/ble.rs:265-279,410-412`; `teh-hippo/kaitai/command_write.ksy:121-126`; `damient/docs/protocol/ble.md:606-611`.
   - Galorhallen's `SceneMessages` writes a single byte (`Galorhallen/pkg/message.py:144-151`), which breaks above 255. Always write two bytes.
-- **The byte after the code.** teh-hippo's grammar has a `scene_type` byte there, but its scene path passes 0 (`teh-hippo/cc/native_scenes.py:183-188`). Mavrrick writes `00` except on hexagon-panel models (`Mavrrick/Govee/v2/Mavrrick.GoveeIntegrationv2.groovy:78-84,903-908`). **Send `00`.**
+- **The byte after the code.** teh-hippo's grammar has a `scene_type` byte there, but its scene path passes 0 (`teh-hippo/cc/native_scenes.py:183-188`). Mavrrick always writes `00` there; for the H6061, H6065, H6066, H6067, H6069 and H606A it adds a model tag (`2d`, or `47` for the H6065) in the next byte (`Mavrrick/Govee/v2/Mavrrick.GoveeIntegrationv2.groovy:78-84,904-907`). **Send `00`.**
 - **A firmware scene plays from this frame alone.** "A scene with empty parameters is stored on the device. The last frame alone plays it" (`damient/docs/protocol/ble.md:620-621`). The nine H8076 firmware scenes are in §4.1; library scenes need an A3 upload first (§3.5.10, §4.2).
 - **Applies to the H8076: [likely].** The codes themselves are [confirmed] (§4.1).
 
@@ -962,8 +975,8 @@ export function a3Upload(type: number, param: Uint8Array): Uint8Array[] {
 
 Reads exist only over BLE: the reply arrives on notify `…2b10`. Over LAN nothing comes back (`damient/docs/protocol/lan.md:369-370`). The cloud's state endpoint does not report these either (§7.4).
 
-| Read | Hex | base64 | Vector | Reply layout | H8076 |
-|---|---|---|---|---|---|
+| Read | Hex | base64 | Reply layout; H8076 | Vector |
+|---|---|---|---|---|
 | Power | `aa 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ab` | `qgEAAAAAAAAAAAAAAAAAAAAAAKs=` | `aa 01 <0/1>`; [likely] (H6076 confirmed) | `vec frame.read.power` |
 | Brightness | `aa 04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ae` | `qgQAAAAAAAAAAAAAAAAAAAAAAK4=` | `aa 04 <pct>`; [likely] (H6076 confirmed) | `vec frame.read.brightness` |
 | Mode, selector 0 | `aa 05 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 af` | `qgUAAAAAAAAAAAAAAAAAAAAAAK8=` | `aa 05 <mode> <body>` (below); [likely] (H6076 confirmed) | `vec frame.read.mode` |
@@ -1005,7 +1018,7 @@ The scene code in a reply records what the play frame set; it does not prove the
 
 **Reply vectors:**
 
-| Reply | Hex | base64 | Vector | Meaning |
+| Reply | Hex | base64 | Meaning | Vector |
 |---|---|---|---|---|
 | Segments, page 1 (capture) | `aa a5 01 14 ff d6 64 27 ff d6 64 27 ff d6 64 14 ff d6 64 0e` | `qqUBFP/WZCf/1mQn/9ZkFP/WZA4=` | segments 0-3 at levels 20, 39, 39, 20 %, colour `ffd664` (`GPR:1563-1566`) | `vec frame.reply.segpage1.capture` |
 | Segments, page 2 (capture) | `aa a5 02 14 ff d6 64 14 ff d6 64 27 ff d6 64 00 00 00 00 67` | `qqUCFP/WZBT/1mQn/9ZkAAAAAGc=` | segments 4-6 at levels 20, 20, 39 %; slot 4 empty | `vec frame.reply.segpage2.capture` |
@@ -1020,13 +1033,13 @@ The scene code in a reply records what the play frame set; it does not prove the
 - 3 records per page: the 15-segment H617A and H6102 family (`teh-hippo/kaitai/speculative/h6102_status_reply.ksy:12-17`; `damient/docs/protocol/ble.md:242,337`).
 - Caveats:
   - Pages are 1-based.
-  - "`aa a5` reports the stored color sub-mode, not the live render" (`damient/docs/protocol/ble.md:344-346`).
-  - If `aa a5 03` returns data, the lamp has more than 7 segments (§10.3).
+  - "`aa a5` reports the stored color sub-mode, not the live render" (`damient/docs/protocol/ble.md:349-351`).
+  - Page contents are not a segment count. Under 4 records per page, page 2 holds segments 4-7, so page-3 data means 9 or more segments; under 3 per page, page-3 data is normal for 7. teh-hippo keeps unused slots and never infers them "from black or off records" (`teh-hippo/tools/ble/kaitai/govee_segment_page.ksy:7-10`). A non-empty 4th record on page 2, or any page-3 record, only says the lamp does not fit the 7-segment, 4-per-page model. Take the count from `aa 0f` (`vec frame.read.segment_count`).
 
 **`aa 07` is a version read, not a sleep timer.**
 
 - lasswellt labels `07` "Sleep timer" (`GPR:834,1535`).
-- teh-hippo (H6076 owner logs) and damient show that `aa 07 03` returns a version string. damient also found that "`aa 07 11` gets no reply at all" (`teh-hippo/kaitai/speculative/h6076_status_reply.ksy:16,46`; `damient/docs/protocol/ble.md:335,347-349`).
+- teh-hippo (H6076 owner logs) and damient show that `aa 07 03` returns a version string. damient also found that "`aa 07 11` gets no reply at all" (`teh-hippo/kaitai/speculative/h6076_status_reply.ksy:16,46`; `damient/docs/protocol/ble.md:335,352-354`).
 - Trust the captures. lasswellt's labels for `11`, `12` and `23` ("Settings", "Extended settings", "Segment config", `GPR:1536-1539`) are guesses of the same kind. Those registers are timer blocks on other models (§9.8).
 
 #### 3.5.12 Acknowledgements and keep-alive (BLE)
@@ -1131,7 +1144,7 @@ Each sequence is one `ptReal` datagram, with the frames in this order.
 | Master brightness scale | percent (teh-hippo, egold) against 0-255 (lasswellt, homebridge default, dreamsync, Beshelmek) | **percent, clamped 1-100** | Captures and decoded app code against integration defaults. The `ptReal` case is tested in L17. |
 | Leading RGB of a white frame | `FF FF FF` (teh-hippo, lasswellt, egold) against `00 00 00` (damient, homebridge H60B2) | **`FF FF FF`** | The H6076 grammar; the others are different families |
 | Who renders the white | the host (damient) against the firmware (teh-hippo, on the H6076) | **Send the table companion; expect the firmware to render** | One frame satisfies both; tested in L5 |
-| Companion at 2000 K | `ff8d0b` (write table) against `ff8912` (egold, teh-hippo's read-back alias) | **write table** | Firmware stores what it is sent |
+| Companion at 2000 K | `ff8d0b` (write table) against `ff8912` (egold H6053 capture of the Govee app, teh-hippo's read-back alias) | **write table** [likely] | On the H6076 the firmware ignores the sent companion and reports teh-hippo's write-table value on read-back (4000 K: `ffcda6` sent, `ffd5a1` read; `teh-hippo/tests/test_h617a_segment_kelvin.py:504-508`), so the companion is probably cosmetic. The Govee app was captured sending `ff8912` at 2000 K on an H6053 (`egold/Products/H6053.md:75`). UNVERIFIED - test on the real lamp: L5 settles it (write 2000 K, then read `aa a5 01`/`02`) |
 | Gradient opcode | `33 a3` (teh-hippo, damient) against `33 14` (egold H6199, homebridge, lasswellt) | **`33 a3`** | `33 14` showed no effect on newer families |
 | Scene code width | u16 LE (everyone) against one byte (Galorhallen `SceneMessages`) | **u16 LE** | One byte fails above 255 |
 | A3 type byte | always `02` (wez, Galorhallen, Beshelmek) against the library's `sceneType` (teh-hippo, damient) | **`sceneType`** | damient played type-1 scenes with type 1 on hardware (`damient/devices/H61A0.yaml:529-530`). For every H6076 parameterised scene the two agree (type 2). |
@@ -1185,7 +1198,7 @@ LAN datagram for Night Light: `{"msg":{"cmd":"ptReal","data":{"command":["MwUEAg
 
 - **Same codes in two other sources.**
   - They are exactly the nine `sceneType 0` effects in teh-hippo's H6076 catalogue (`teh-hippo/cc/scene_catalogues/H6076.json:15,17,23,37-39,42,44,48`).
-  - Mavrrick's H6076 file plays the same codes as single frames (`Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:16-18` for Rainbow, byte-identical).
+  - Mavrrick's H6076 file plays the same codes as single frames (`Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:16-18` for Rainbow, byte-identical; `:64-65` for Night Light, byte-identical). A second Night Light entry, `:40-41`, is `33 05 04 02 00 00 47 00 … 77`, with `47` in byte 6; its meaning is unknown (compare the model tags of §3.5.8). Send the zero-padded frame, which egold's H6072 capture also uses (`egold/Products/H6072.md:38`).
 - **Cloud ids.** The `id` / `paramId` pairs are the H6076's; the H8076's own ids are **[unknown]** (§4.5).
 - **Night light is scene 2.** There is no night-light toggle: the H8076 capability list has none (`disforw/h8076.json:7-267`).
   - The sibling H6072 plays "Nightlight" from the same captured frame (`egold/Products/H6072.md:38`).
@@ -1213,13 +1226,13 @@ LAN datagram for Night Light: `{"msg":{"cmd":"ptReal","data":{"command":["MwUEAg
 | Parameter size | 28-196 bytes, median 85 |
 | Layers per parameter | 1-5 |
 | A3 frames per upload | 2-12 |
-| Scenes with speed options | 32 |
+| Scenes with speed metadata | known for 32 of the 49 scenes that appear in Beshelmek's older dump (`Beshelmek/custom_components/govee-ble-lights/jsons/H6076.json:1`); unknown for the other 52 until the live library is fetched (§10.1). teh-hippo's catalogue carries no speed data for the H6076 (it is not in `_SPEED_METADATA_SKUS`, `teh-hippo/tools/ble/refresh_scene_catalogues.py:38-63,371-381`) |
 
 **How to play a library scene**, over LAN or BLE (**[likely]**, high confidence for the format):
 
 1. Take the effect's `scenceParam` (base64) and `sceneCode` from the cached library (§4.3).
 2. Apply any `specialEffect` override for `H8076` (§4.3).
-3. Apply the speed position: `defaultIndex`, unless the user chose another (§4.3).
+3. Upload the stored parameter as it is. Apply a speed position only when the user picks one and `speedInfo` is known for the scene (§4.3).
 4. Build the A3 upload with type = `sceneType` (§3.5.10), then the play frame `33 05 04 <code u16 LE> 00`.
 5. Send every frame in one `ptReal` datagram (LAN), or write them in order (BLE, waiting for the upload ack).
 
@@ -1268,7 +1281,10 @@ a3 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 5c   o/8AAAAAAAAAAAAAAA
 33 05 04 d4 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 e6   MwUE1AAAAAAAAAAAAAAAAAAAAOY=
 ```
 
-**The Govee app sends the same shape.** A Tap-to-Run rule for "Sunrise" on an H6072 stores 8 A3 frames, then the play frame for 2099 (`wez/test-data/undoc-one-click.json:63-67`). The same encoder rebuilds all 9 frames from the library parameter (`raw/scenes.md` §3.2).
+**The Govee app sends the same shape, captured on the H6076 itself.**
+
+- homebridge's Tap-to-Run fixture ("Shapes taken from a real tap-to-run response", `homebridge/lib/utils/ttr-rule.test.js:5`) holds an H6076 user rule for Work (2460): its 3 frames are byte-identical to this encoder applied to the library parameter (`homebridge/lib/utils/ttr-rule.test.js:27-46,150-160`; check `vec a3.ttr.work_2460_h6076.1of3`). **The library-scene encoder is [confirmed] on the H6076 and [likely] on the H8076.**
+- A Tap-to-Run rule for "Sunrise" on an H6072 stores 8 A3 frames, then the play frame for 2099 (`wez/test-data/undoc-one-click.json:63-67`). The same encoder rebuilds all 9 frames from the library parameter (`raw/scenes.md` §3.2).
 
 **Mavrrick cross-check.**
 
@@ -1277,7 +1293,7 @@ a3 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 5c   o/8AAAAAAAAAAAAAAA
 
 **Size.**
 
-- New Years (13545, 196 bytes) is the only scene that needs 13 frames: 12 A3 frames plus play. 12 is the verified maximum in one datagram (`damient/devices/H61A0.yaml:526-529`).
+- New Years (13545, 196 bytes) is the only scene that needs 13 frames: 12 A3 frames plus play. 12 frames in one datagram, play frame included, is the verified maximum: "from 34 to 175 bytes of parameters: up to 12 frames in one datagram" (`damient/devices/H61A0.yaml:526-528`). A 175-byte parameter is 11 A3 frames plus play.
 - Send it as one datagram anyway (§2.4.6). §10.2 step L13 tests it; hide the scene if it fails.
 
 **Legacy codes: [unknown], low.**
@@ -1345,7 +1361,7 @@ if special:
 
 None of the floor-lamp dumps has a `specialEffect` entry. Implement the rule anyway.
 
-**Speed (`speedInfo`): [likely], medium.**
+**Speed (`speedInfo`): format [likely], medium; the upload policy [unknown], low.**
 
 - When `supSpeed` is true, `config` is a JSON list of pages. Each page has a layer index `page`, a `defaultIndex`, and per-position arrays `moveIn[]`, `moveAll[]`, `color[]` and `bright[{brightPage, brightValue[]}]`.
 - **Applying position k** rewrites, in layer `page`:
@@ -1355,12 +1371,14 @@ None of the floor-lamp dumps has a `specialEffect` entry. Implement the rule any
   - the speed of brightness block `brightPage` with `brightValue[k]`.
 
   Sources: `teh-hippo/tests/test_scenes.py:288-325`; `teh-hippo/tools/ble/refresh_scene_catalogues.py:215-262`.
-- **Verified on real data.**
+- **What the data shows.**
+  - Speed metadata for the H6076 comes only from Beshelmek's older 58-scene dump (`Beshelmek/custom_components/govee-ble-lights/jsons/H6076.json:1`), which covers 49 of the 101 library scenes; 32 of those have `speedInfo`. For the other 52 speed support is unknown, not absent. The app reads `speedInfo` from the live library answer (§10.1) and falls back to the stored parameter when it is missing.
   - Fight: `moveIn [239, 247, 252, 254]` on layers 0 and 1, `defaultIndex` 3. The library stores position 0 (239) at offsets 26 and 56; Mavrrick's frames carry 254, which is position 3.
-  - Wave: Mavrrick's frames are position 0.
-  - In the other 31 speed scenes the stored parameter already holds the `defaultIndex` values (`raw/scenes.md` §4.5).
+  - Wave: Mavrrick's frames are position 0 (`moveIn` 237 at parameter offsets 29, 62 and 95, against the stored 245/246/246, `Mavrrick/Govee/Lan_Scene_Files/GoveeLanScenes_Basic_Lamp.json:153`), while `defaultIndex` 1 would give 245/246.
+  - In the other 31 speed scenes in the dump (Wave included), the stored parameter already holds the `defaultIndex` values (`raw/scenes.md` §4.5).
 - **Example: Tunnel (2144).** Position 0 writes 249 at offset 11, 244 at offset 15 and 234 at offset 80 of the 85-byte parameter.
-- **Rule: always apply `defaultIndex` before uploading.** Offer a 3-5 step speed control.
+- **The sources disagree on the upload policy.** Mavrrick's Fight frames favour rewriting to `defaultIndex`; its Wave frames are position 0. teh-hippo uploads the stored body: when the stored body does not reproduce the default-speed metadata it drops Speed and keeps the body, and rewrites to the default only for an allow-list of SKUs and scenes (`teh-hippo/tools/ble/refresh_scene_catalogues.py:64-71,296-325`).
+- **Rule ([unknown], low; UNVERIFIED - test on the real lamp, L13): upload the stored parameter.** It is byte-identical to the library and to the Govee app's own Tap-to-Run frames for 45 of 47 scenes (§4.2). Apply a speed position only when the user picks one, from a 3-5 step control shown only where `speedInfo` is known. L13 tests Fight with the stored and the `defaultIndex` bodies.
 
 **Cache.**
 
@@ -1395,12 +1413,24 @@ repeat num_layers:
 - **Study (2461)** is one layer: a full-width static warm amber `ffba1a`.
 - **Movie (2143)** is two layers: a cycling blue and violet palette, plus randomly picked ICs with movement on.
 
-**A custom effect** (**[likely]**, low confidence).
+**A custom effect** (**[likely]**, medium-high confidence: the Govee app does this on the H6076).
 
 - teh-hippo uploads a user-built layered effect as an A3 type `02` "Workshop" body. It plays the effect as **scene** code 402, the H6076's `advanced_diy_selector` (`teh-hippo/cc/const.py:1421`; `teh-hippo/cc/effect_compiler.py:1024-1043`).
 - On the H617A the equivalent code is 401 (`teh-hippo/cc/effect_catalogue_families.py:705-706`).
+- **The Govee app does the same on the H6076.** homebridge's fixture has a Govee preset Tap-to-Run, "Meditation", for two H6076 lamps (`homebridge/lib/utils/ttr-rule.test.js:48-57,72-82`). It uploads a 66-byte, 2-layer A3 type-02 body (marker `01`, 5 lines) that decodes with the layer grammar below with no excess bytes, and plays it with `33 05 04 92 01 …` = `vec frame.scene.layered.402`. The body is not the library Meditation (13507): it is a custom layered body played as scene 402, exactly the AI path.
 
-**Worked example**, constructed, not captured: Study recoloured from `ffba1a` to `ff4000`. It is the first test of the AI path (§10.2 step L13).
+**Captured worked example: the Govee app's "Meditation" preset on the H6076** (`homebridge/lib/utils/ttr-rule.test.js:48-57`). This encoder rebuilds all 6 frames byte for byte from the 66-byte body (checked in `synth_vectors.py`):
+
+```
+a3 00 01 05 02 02 23 00 02 08 03 02 01 ff 96 00 00 00 00 e7   owABBQICIwACCAMCAf+WAAAAAOc=
+a3 01 00 fa 32 04 00 00 78 00 32 78 00 00 ff 00 7b ff 03 24   owEA+jIEAAB4ADJ4AAD/AHv/AyQ=
+a3 02 00 80 00 00 00 00 20 00 01 00 32 02 01 ff 32 00 00 fc   owIAgAAAAAAgAAEAMgIB/zIAAPw=
+a3 03 32 00 00 fa 32 03 00 00 78 00 00 50 07 07 ff 03 00 8d   owMyAAD6MgMAAHgAAFAHB/8DAI0=
+a3 ff 80 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 dc   o/+AAAAAAAAAAAAAAAAAAAAAANw=
+33 05 04 92 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 a1   MwUEkgEAAAAAAAAAAAAAAAAAAKE=
+```
+
+**Constructed worked example**, not captured: Study recoloured from `ffba1a` to `ff4000`. It is the first test of the AI path (§10.2 step L13).
 
 ```
 a3 00 01 02 02 01 1a 00 00 00 01 00 01 ff ff 01 00 32 32 b8   owABAgIBGgAAAAEAAf//AQAyMrg=
@@ -1415,7 +1445,7 @@ a3 ff 02 00 32 01 ff 40 00 00 00 00 00 00 00 00 00 00 00 d2   o/8CADIB/0AAAAAAAA
 1. Start from a decoded library layer that looks right, and change only the palette, speeds, retention and movement.
 2. Keep to what the library itself uses:
    - 1-5 layers;
-   - at most 196 bytes, i.e. 12 A3 frames;
+   - at most 175 bytes of parameter, i.e. 11 A3 frames plus the play frame = 12 frames, the verified datagram size (`damient/devices/H61A0.yaml:526-528`). Allow up to 196 bytes (12 A3 frames plus play) only after §10.2 L13 passes with New Years (UNVERIFIED - test on the real lamp);
    - every `len` byte equal to the body that follows.
 3. Validate with the decoder before sending. No source shows a malformed body failing safely.
 4. Play with `vec frame.scene.layered.402`. "The transfer plays the scene" (`damient/docs/protocol/ble.md:617`), so the code mainly sets what a BLE read reports.
@@ -1470,7 +1500,7 @@ Sources: `GPR:210-218,529-601`; `wez/src/platform_api.rs:100-127,188-226,347-358
 |---|---|---|---|
 | A DIY the user built in the Govee app | the user's Govee account | cloud `diyScene` with an integer value (§4.6.2) | [confirmed] capability (`disforw/h8076.json:229-236`) |
 | A DIY body uploaded by Lamp Studio | the lamp's DIY slot | A3 type `04` or `03`, then `33 05 0a <code>` (§4.6.3) | [likely] flat; [unknown] painted |
-| A layered custom effect | the lamp's scene slot | A3 type `02`, then scene 402 (§4.4) | [likely], low confidence |
+| A layered custom effect | the lamp's scene slot | A3 type `02`, then scene 402 (§4.4) | [likely], medium-high (Govee app on the H6076) |
 
 #### 4.6.2 Cloud DIY
 
@@ -1559,11 +1589,16 @@ a3 ff 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 5c   o/8AAAAAAAAAAAAAAA
 
 #### 4.6.4 Bringing Govee-app DIYs onto the LAN (Tap-to-Run export)
 
-The Govee app stores every Tap-to-Run action with the exact `ptReal` frames it sends (`iotMsg`), next to a `cmdVal` that names the choice:
+The Govee app stores every Tap-to-Run action with the exact `ptReal` frames it sends. Two shapes exist, and the app must parse both (`homebridge/lib/utils/response-parser.js:353-370,398-420`):
+
+- **User-built rules** (`iotRules[].rule[]`): the frames are in `iotMsg.msg.data.command`.
+- **Govee preset rules** (`execRules[].devices[].rule`): `iotMsg` is empty and the frames are in `effectCommand.data.command`, with no `msg` wrapper (`homebridge/lib/utils/ttr-rule.test.js:58-70`).
+
+A `cmdVal` names the choice. A real H6076 user scene rule has `{"name","scenesCode"}` and no `scenesStr` (`homebridge/lib/utils/ttr-rule.test.js:30`), so identify scenes by `scenesCode` or `scenesStr`:
 
 | `cmdVal` key | Meaning |
 |---|---|
-| `scenesStr` | a scene |
+| `scenesStr` or `scenesCode` (with `name`) | a scene |
 | `diyName` | a DIY |
 | `snapshotName` | a snapshot |
 | `startBri` | a sleep timer |
@@ -1575,21 +1610,32 @@ Sources: `Mavrrick/Govee/v2/Mavrrick.GoveeIntegrationv2.groovy:550-572`; `wez/sr
 ```http
 GET https://app2.govee.com/bff-app/v1/exec-plat/home
 Authorization: Bearer <account token>
+appVersion: <app version>
+clientId: <client id>
+clientType: 1
+iotVersion: 0
+timestamp: <ms>
+User-Agent: GoveeHome/<app version> …
 ```
 
-Sources: `Mavrrick/Govee/v2/Mavrrick.GoveeIntegrationv2.groovy:520-525`; `wez/src/undoc_api.rs:430-445`. The token comes from the account login, with an emailed code (`Mavrrick/Govee/v2/Mavrrick.GoveeIntegrationv2.groovy:1456-1487`; `wez/src/undoc_api.rs:290-305`).
+Sources: `Mavrrick/Govee/v2/Mavrrick.GoveeIntegrationv2.groovy:520-525`; `wez/src/undoc_api.rs:430-445`. Both clients send the extra headers.
+
+**Two different logins, and it is unknown which token the app needs** (UNVERIFIED - test on the real account):
+
+- wez logs in to `community-api.govee.com/os/v1/login` with email and password, no emailed code, and uses that token for `exec-plat` (`wez/src/undoc_api.rs:290-305,432-442`).
+- Mavrrick requests an emailed code (`/account/rest/account/v1/verification`) and then logs in on `app2.govee.com` `/account/rest/account/v2/login` with email, password and code (`Mavrrick/Govee/v2/Mavrrick.GoveeIntegrationv2.groovy:1452-1490`).
 
 **Workflow.**
 
 1. The user makes a Tap-to-Run in Govee Home containing "lamp: DIY X".
 2. The app fetches `exec-plat/home` and finds the rule.
-3. It stores `iotMsg.msg.data.command`.
+3. It stores `iotMsg.msg.data.command`, or `effectCommand.data.command` for a preset rule.
 4. It replays that array as one LAN `ptReal` datagram.
 
 **Verdict: [unknown].**
 
-- It needs the user's Govee password and an emailed code, which is a real privacy and UX cost.
-- No captured DIY or snapshot rule exists in any repo.
+- It needs the user's Govee password (and, on the app2 route, an emailed code), which is a real privacy and UX cost.
+- No captured DIY or snapshot rule exists in any repo; captured scene rules exist for the H6076 (`homebridge/lib/utils/ttr-rule.test.js:27-82`).
 - Lamp Studio does not ship it in phase 1.
 
 `GET https://app2.govee.com/appsku/v1/diys/groups-diys?sku=H8076&…` (Bearer token) returns DIY codes in an unconfirmed shape, not frames (`lasswellt/custom_components/govee/api/auth.py:228,448-480,877-915`): **[unknown]**.
@@ -1610,7 +1656,7 @@ Sources: `Mavrrick/Govee/v2/Mavrrick.GoveeIntegrationv2.groovy:520-525`; `wez/sr
 
   goveelife sends exactly this (`disforw/custom_components/goveelife/select.py:21-24,142-147`).
 - Read-back is `""` (`GPR:2883`).
-- No source shows what a snapshot contains. No LAN or BLE snapshot frame exists in any repo: **[unlikely]** that one exists.
+- No source shows what a snapshot contains, and no LAN or BLE snapshot frame is captured in any repo. But Mavrrick's Tap-to-Run extractor admits snapshot rules only as `ptReal` rules and takes their `iotMsg.msg.data.command` (`Mavrrick/Govee/v2/Mavrrick.GoveeIntegrationv2.groovy:550-572`), so the one source that handles them expects a frame sequence. LAN replay of a Govee snapshot: **[unknown]**, reachable through the Tap-to-Run export (§4.6.4).
 
 **App snapshots** are the primary feature (§1.3).
 
@@ -1790,7 +1836,7 @@ Even a BLE code is not proof that the scene plays (`damient/docs/protocol/ble.md
 | Strike and Vibrate bytes | not stated anywhere; position alignment gives `06` and `07` | **`06` / `07`, low confidence** | Inferred; tested in L15 |
 | `lightScene` value | `{id, paramId}` (real answer, lasswellt, wez, goveelife, Beshelmek) against an integer (Fefedu) | **object** | A real API answer and four clients |
 | Library answer shape | scene-level `sceneCode` (lasswellt's sample, `GPR:1171-1208`) against per-effect codes (every real dump) | **real dumps** | lasswellt's sample is schematic |
-| Fight and Wave bytes | library against Mavrrick | **both right** | They are different speed positions; always apply `defaultIndex` |
+| Fight and Wave bytes | library against Mavrrick | **both right** | They are different speed positions. Mavrrick's Fight is `defaultIndex`, its Wave is position 0; teh-hippo keeps the stored body. Upload the stored body ([unknown], low; L13) |
 | Name of code 2156 | "Forest" against "Ocean/Deep Sea" | **key by code** | Names are labels only |
 | DIY play code | 4-byte cloud id (lasswellt) against u16 device codes (teh-hippo, damient, egold) | **u16** | No capture backs the 4-byte form |
 | Beshelmek as a scene player | plays only `specialEffect[]`, with no play frame (`Beshelmek/custom_components/govee-ble-lights/light.py:221-238,285-303`) | **do not copy** | Floor-lamp libraries have no `specialEffect` entries |
@@ -1802,7 +1848,7 @@ Three different things carry the name "DreamView" or "streaming". Keep them apar
 
 | Name | What it is | Transport | H8076 |
 |---|---|---|---|
-| `dreamViewToggle` | A cloud switch for a Govee **DreamView sync session**: Govee's multi-device Movie, Music or Scenic sync | cloud only (§5.1) | exists: [confirmed]; effect: [unknown] |
+| `dreamViewToggle` | A cloud toggle that Govee's Movie and Music **DreamView sync centers** advertise. A Scenic DreamView is a separate virtual cloud device, `DreamViewScenic` (`dreamsync/src/dreamsync/output/govee_cloud.py:3-6`) | cloud only (§5.1) | exists: [confirmed]; effect: [unknown] |
 | `razer` | The LAN per-zone streaming channel: a host paints zones many times per second | LAN only (§5.2-§5.3) | [unknown] |
 | `A5` host colour | A short BLE frame the Govee app streams in phone-microphone mode | BLE only (§5.5) | [unknown] |
 
@@ -1831,7 +1877,10 @@ When none of them is available, the app animates with ordinary `ptReal` colour f
 **App rules.**
 
 - Do not show a DreamView switch.
-- Before local streaming, optionally send `value` 0 once through the cloud, if a key is stored. A device can stay locked to a DreamView session after the Govee app closes, and dreamsync turns it off first for that reason (`dreamsync/README.md:116-122`; `dreamsync/src/dreamsync/output/govee_lan.py:585-592`).
+- **Preflight before local streaming**, if a key is stored. A device can stay locked to a DreamView session after the Govee app closes; dreamsync "exits every account-visible Scenic DreamView and every Movie or Music DreamView sync center" first (`dreamsync/README.md:118-122`; `dreamsync/src/dreamsync/output/govee_lan.py:585-592`). Copy both halves:
+  1. `GET /user/devices`. For every device whose `sku` is `DreamViewScenic` and that has `powerSwitch`, send `{"type":"devices.capabilities.on_off","instance":"powerSwitch","value":1}`: on that virtual device, 1 dismisses the active scene (`dreamsync/src/dreamsync/output/govee_cloud.py:45-51,155-162`). homebridge also sees `DreamViewScenic` arrive as a group SKU (`homebridge/lib/utils/device-merge.js:20-24`).
+  2. Send `dreamViewToggle` 0 to the lamp (`dreamsync/src/dreamsync/output/govee_cloud.py:165-170`).
+- **An HTTP 200 is not proof the session ended.** On the H605B, `dreamViewToggle` OFF is answered with HTTP 200 but the light stays in video mode (`lasswellt/custom_components/govee/const.py:631-637`). Confirm by looking at the lamp. Effect on the H8076: **[unknown]**. UNVERIFIED - test on the real lamp (C7).
 
 ### 5.2 The `razer` protocol
 
@@ -1891,14 +1940,14 @@ disarm:     {"msg":{"cmd":"razer","data":{"pt":"uwABsQAL"}}}
 
 **H8076: [unknown].** The gate (§1.4 rule 3): use a `lan:razer` route only when the profile's `razerStreaming` feature is `confirmed` or `likely`. It ships as `unknown`, so the app animates through `ptReal` (§5.4) until §10.2 step L14 passes.
 
-**Session rules** (measured on the H6022 and H61A0):
+**Session rules** (measured on the H6022 and H61A0 unless a rule says otherwise):
 
 1. **Arm, wait, stream.** Send `turn` 1, then arm `B1 01`, **wait**, then stream `B0` (`damient/docs/protocol/lan.md:211`).
-   - On the H61A0, 0 ms after arming rendered nothing in 4 of 4 tries, 20 ms worked once in 2, and 50 ms always worked (`damient/devices/H61A0.yaml:309-312,481-489`).
+   - On the H61A0, 0 ms after arming rendered nothing in 4 of 4 tries, 20 ms worked once in 2, and 50 ms and 100 ms each rendered in 1 of 1 tries; 20-50 ms was not bisected (`damient/devices/H61A0.yaml:309-312,481-489`). damient records 50 ms. No arm-settle value exists for the H6022.
    - **App: wait at least 100 ms after arming.**
-2. **Keep it alive.** "The device reverts to its previous mode if no LED data is received within 60 seconds" (`dreamsync/src/dreamsync/output/govee_lan.py:163-164`).
+2. **Keep it alive.** Unverified: "The device reverts to its previous mode if no LED data is received within 60 seconds" comes from a dreamsync docstring (`dreamsync/src/dreamsync/output/govee_lan.py:163-164`) that credits "OpenRGB / SignalRGB reverse engineering" (`:128`), a secondary source. damient, which measured, reports no timeout (`damient/docs/protocol/lan.md:231-234`). UNVERIFIED - test on the real lamp (L14 step 8).
    - Colours hold only while armed, and a disarm ends them (`damient/docs/protocol/lan.md:231-234`).
-   - For a static look, resend the last frame at least every 30 s.
+   - For a static look, resend the last frame at least every 30 s anyway: it is a cheap precaution.
 3. **What ends the channel** (`damient/docs/protocol/lan.md:236-250`):
    - a white `colorwc` (`damient/devices/H6022.yaml:330-333`);
    - a `ptReal` colour frame (`damient/docs/protocol/lan.md:375-376`; `damient/devices/H61A0.yaml:501-503`);
@@ -1906,7 +1955,7 @@ disarm:     {"msg":{"cmd":"razer","data":{"pt":"uwABsQAL"}}}
    - any BLE or cloud command (`damient/docs/protocol/state.md:67-75`).
 4. **What does not end it.** `brightness` does not (`damient/docs/protocol/lan.md:240-241`).
 5. **One stream owner** (§1.4 rule 4). While streaming, drive the lamp from nothing else.
-6. **No `devStatus` while armed** on the H6022 (`damient/devices/H6022.yaml:359-364`). Use `status` and its `B2` byte to confirm the arm (§2.4.5).
+6. **No `devStatus` while armed** on the H6022 (`damient/devices/H6022.yaml:359-364`). On the H61A0 the `status` reply's `B2` byte reads `01` while armed (`damient/devices/H61A0.yaml:472-474`), the only such observation. damient's generic note says such a unit can leave "the status request" unanswered from the arming frame to the disarm (`damient/docs/protocol/lan.md:252-256`), so on an H6022-class unit `status` may go silent too; the H6022's raw status request is "not captured" (`damient/tests/fixtures/golden/lan/H6022.json:70-74`). damient also disagrees with itself on whether the `status` pt is static (`damient/docs/protocol/lan.md:180-183` against `:213-216`). If `status` is silent, treat the arm as optimistic and confirm it by eye (L14). **[unknown]** for the H8076.
 7. **Arming after a white** leaves the lamp dark until the first `B0` frame (`damient/devices/H6022.yaml:332-333`).
 8. **The gradient byte.** 1 interpolates between zones and wraps the last zone back to the first; 0 gives hard edges (`damient/docs/protocol/lan.md:259-267`). dreamsync defaults to 1 (`dreamsync/src/dreamsync/output/govee_lan.py:122-125`).
 
@@ -1914,7 +1963,9 @@ disarm:     {"msg":{"cmd":"razer","data":{"pt":"uwABsQAL"}}}
 
 - `n` can be 1-255 (`damient/docs/protocol/lan.md:269-272`).
 - The H6022 renders up to 132 zones, its LED count, and draws nothing from 133 (`damient/devices/H6022.yaml:256-257,308-312`). "The real ceiling is the number of individually addressable LEDs" (`damient/docs/protocol/lan.md:269-272`).
-- On the H8076 the candidates are 7 (segments) and 14 (ICs) (`teh-hippo/cc/const.py:1411-1412`). Measure it with damient's changepoint sweep (`damient/docs/protocol/lan.md:274-291`): §10.2 step L14.
+- On both measured units the native resolution is the addressable LED/IC count, not the BLE segment count: the H6022 renders 132 zones (one per LED) but has 15 BLE zones (`damient/devices/H6022.yaml:256-257,274-276,308-316`); the H61A0 is native 42 with 15 BLE zones (`damient/devices/H61A0.yaml:285,290,307`).
+- **H8076: expected native resolution is the IC count, 14** ([likely]; UNVERIFIED - test on the real lamp, L14; from teh-hippo's `physical_ic_count`, `teh-hippo/cc/const.py:1411-1412`), or more if the ICs are subdivided. The 7 BLE segments are not a `razer` unit on any measured device.
+- Firmware differs above the native count: the H6022 draws nothing above 132, while the H61A0 regroups up to at least 120 zones (`damient/devices/H61A0.yaml:316-321`). So a 14-zone frame on a lamp with fewer native zones could go dark. Measure it with damient's changepoint sweep (`damient/docs/protocol/lan.md:269-291`): §10.2 step L14.
 
 **Frame rate falls as the zone count rises.** "A frame sent is not a frame shown" (`damient/docs/protocol/lan.md:330-342`).
 
@@ -1944,7 +1995,10 @@ Until `razer` is confirmed, every animated program, AI program and phone-microph
 - **Mode changes.** A `ptReal` colour frame takes the lamp out of a scene or music mode (§3.5.3). Pausing an animation leaves the last frame showing.
 - **Over BLE**, `maxFps` is 4: a 7-colour frame is up to 7 writes, under the 20-30 writes per second ceiling in §6.8.
 
-H8076: **[likely]**. Colour frames over LAN `ptReal` are verified on the H6022 and H61A0 (`damient/devices/H6022.yaml:491-497`; `damient/devices/H61A0.yaml:499-508`).
+- **Never mix in `colorwc`.** Until §10.2 L10 clears the H619D-style lock-out, do not send `colorwc` before or between `ptReal` animation frames, and send static colour as `ptReal` too (§2.4.3; quirk 9 of §2.6). Otherwise a program could animate into nothing.
+- **The `ptReal` gate applies** (§1.4 rule 3): without `lanPtReal` confirmed or likely, animation has no LAN route.
+
+H8076: **[likely]**, subject to L2a and L10. Colour frames over LAN `ptReal` are verified on the H6022 and H61A0 (`damient/devices/H6022.yaml:491-497`; `damient/devices/H61A0.yaml:499-508`).
 
 ### 5.5 The `A5` host-colour channel (BLE)
 
@@ -1973,9 +2027,8 @@ Sources: `damient/docs/protocol/ble.md:632-676`; `teh-hippo/kaitai/music_stream.
 This is the app's own sound-reactive mode, separate from the lamp's microphone modes (§4.8). It works only while the app runs in the foreground; the phone side is **[confirmed]** platform knowledge from `raw/rn.md` §6.
 
 1. **Capture** with expo-audio `useAudioStream({ sampleRate: 48000, channels: 1, encoding: 'float32', onBuffer })` (`npm:expo-audio@58.0.12/build/AudioStream.types.d.ts:4-41`).
-   - Each `onBuffer` brings 100 ms: 4,800 samples, 19,200 bytes in float32.
-   - iOS installs a tap of `sampleRate × 0.1` samples (`npm:expo-audio@58.0.12/ios/AudioStream.swift:72-74`).
-   - Check `buffer.sampleRate`; the hardware may deliver another rate.
+   - Each `onBuffer` brings **about** 100 ms (4,800 samples, 19,200 bytes in float32 at 48 kHz), but that is a request: iOS installs a tap with a requested `bufferSize` of `sampleRate × 0.1` on the hardware format and then converts (`npm:expo-audio@58.0.12/ios/AudioStream.swift:67-74`), and "the actual rate may differ" (`npm:expo-audio@58.0.12/build/AudioStream.types.d.ts:5-10,35-36`).
+   - Derive each buffer's duration from `data.byteLength / (4 × channels × buffer.sampleRate)`; do not assume 100 ms.
 2. **Window.** Take the newest 2,048 samples (42.7 ms) and apply a Hann window.
 3. **FFT.** 2,048 points at 48 kHz gives 23.44 Hz bins:
 
@@ -1989,11 +2042,11 @@ This is the app's own sound-reactive mode, separate from the lamp's microphone m
    - Loudness from −60..0 dBFS maps to brightness 1-100 %.
    - Bass drives hue or saturation; treble drives sparkle on the top segments.
    - Use attack and decay smoothing, plus a slow running maximum as automatic gain, so quiet rooms still move the lamp.
-5. **Send** at most one datagram per buffer, i.e. **10 per second**:
+5. **Send** from a fixed timer, not one datagram per buffer: at most **10 per second**, each carrying the latest analysis:
    - `ptReal` colour frames by default (§5.4);
    - `razer` `B0` frames if L14 confirms the channel;
    - over BLE, at most 4 per second (§6.8).
-6. **Latency** is estimated at 150-250 ms end to end. **[unknown]** until measured on the lamp (§10.2 step L14 and L15).
+6. **Latency: [unknown].** The H6022's `razer` render lag alone is about 400 ms ("shows a frame about 400 ms after it is sent", `damient/devices/H6022.yaml:354-357`), plus up to about 100 ms of capture buffering (`npm:expo-audio@58.0.12/ios/AudioStream.swift:72-74`). Estimate, not a measurement: expect 200-500 ms. UNVERIFIED - test on the real lamp (§10.2 L15).
 
 **Permissions and config** (`raw/rn.md` §6.4):
 
@@ -2042,8 +2095,8 @@ UUID sources: `teh-hippo/cc/transport.py:6-9`; `damient/docs/protocol/ble.md:37-
 | Question | Verdict | Confidence | Evidence |
 |---|---|---|---|
 | It speaks the Govee GATT service and the 20-byte frames | **[likely]** | high | every light in the sources |
-| Plaintext frames alone control it | **[unlikely]** | medium | The H6076 sibling "negotiated V1" on a reporter's unit, hardware 3.05.00, software 1.04.05 (`teh-hippo/tests/test_govee_encryption.py:2071-2135`). The H6022 table lamp is encoded (`damient/devices/H6022.yaml:385-391`). The H60B2 floor lamp requires V1 (`teh-hippo/cc/const.py:2011-2015`). The H6072 and H60B0 floor lamps drop plaintext (`lasswellt/docs/_research/2026-04-13_ble-demotion-issue-59.md:21,62-71`). Firmware can raise the flag later (`damient/docs/protocol/ble.md:137-140`). |
-| It uses V1 | **[likely]** | medium | every floor or table lamp with evidence (H6076, H6022, H60B2) is V1 |
+| Plaintext frames alone control it | **[unlikely]**; UNVERIFIED - test on the real lamp (B3) | low-medium | The H6076 sibling "negotiated V1" on a reporter's unit, hardware 3.05.00, software 1.04.05 (`teh-hippo/tests/test_govee_encryption.py:2071-2135`). The H6022 table lamp is encoded (`damient/devices/H6022.yaml:385-391`). The H60B2 floor lamp requires V1 (`teh-hippo/cc/const.py:2011-2015`). Firmware can raise the flag later (`damient/docs/protocol/ble.md:137-140`). Against: the H6076 has also been seen advertising plaintext (§6.12 row 16). Not evidence: lasswellt's writes were ignored on the H6072 and H60B0, but the cause was not established ("Advertises BLE but doesn't accept our command frames"; the frames may have been the wrong grammar), and the same note says its library was "likely" validated against the H6072 (`lasswellt/docs/_research/2026-04-13_ble-demotion-issue-59.md:21,64-71`). teh-hippo supports both lamps with no fixed encryption requirement (`teh-hippo/cc/const.py:1452-1457,2068-2071`); `requires_legacy_encryption` is set only for the H60B2 (`teh-hippo/cc/const.py:2015`). |
+| It uses V1 | **[likely]** | medium | the H6076 owner report (V1), the H6022 (encoded) and the H60B2 (requires V1); one H6076 unit has also been seen advertising plaintext (§6.12 row 16) |
 | It uses V2 | **[unknown]** | low | V2 evidence exists only for the H1270 (`lasswellt/custom_components/govee/api/ble_crypto.py:9-12`) and the H3001 string lights (`homebridge/lib/utils/ble-crypto.test.js:9-19`) |
 | The app can implement the encryption | **[likely]**, in effect confirmed for both schemes | high | two independent implementations per scheme; their hardware vectors reproduce byte for byte in our script (§6.5, §6.6) |
 
@@ -2082,9 +2135,9 @@ UUID sources: `teh-hippo/cc/transport.py:6-9`; `damient/docs/protocol/ble.md:37-
 **The four-digit suffix, and binding to the lamp the app already knows** (**[likely]**):
 
 - The suffix is the last two bytes of the BLE address: "Govee_H617A_325A for …:32:5A" (`homebridge/lib/connection/ble.js:433-436`). An owner's H6022 at `de:b6:41:06:13:73` advertises `Govee_H6022_1373` (`homebridge/lib/connection/ble-scan.test.js:18-20,42`).
-- The BLE address is the Wi-Fi MAC plus one on the last byte (`egold/Products/H6004.md:37`; `damient/docs/protocol/ble.md:85-88`).
+- egold reports the BLE address as the Wi-Fi MAC plus one (`egold/Products/H6004.md:37-38`). damient finds the four hex digits of a `GV`-form **name** carry the Wi-Fi MAC's last two bytes with the final byte one higher, which "held on the two units measured" (`damient/docs/protocol/ble.md:85-88`), but finds no relation between the Bluetooth address and the Wi-Fi MAC: "Nothing observed relates the two" (`damient/docs/protocol/ble.md:90-92`).
 - The cloud and LAN `device` id carries a MAC with two extra leading octets (`lasswellt/custom_components/govee/ble_advertisement.py:64-74`). wez hedges: "For some devices the device ID is a superset of the BLE MAC" (`wez/docs/FAQ.md:68-70`).
-- **Rule:** compare the suffix with the last two octets of `DiscoveredLamp.device` (`app:src/lib/govee/types.ts:138-146`; §2.3.2). Accept an exact match, or a last byte that differs by one. Confirm after connecting (§6.8.4).
+- **Rule:** compare the suffix with the last two octets of `DiscoveredLamp.device` (`app:src/lib/govee/types.ts:138-146`; §2.3.2). Compare 16-bit values, so the carry is handled: accept `suffix == low16(mac)` or `suffix == (low16(mac) + 1) & 0xFFFF` (a MAC ending `xx:FF` gives a suffix ending `00` with the byte before it one higher). Confirm after connecting (§6.8.4).
 
 #### 6.2.2 Manufacturer data
 
@@ -2200,13 +2253,13 @@ teh-hippo accepts format 1 or 2 and version 0, 1 or 2; anything else is an inval
 - **lasswellt's rule is rejected.** It reads only byte 1 and treats `2` as encrypted (`lasswellt/custom_components/govee/api/ble_crypto.py:42-46,163-167`). Its H1270 marker `01 02 00` (`lasswellt/tests/test_ble_crypto.py:162-168`) fits format 1, version 2. But the rule would drive a V1 lamp (`01 01`), or a lamp with no marker, in plaintext (`lasswellt/custom_components/govee/api/ble_crypto.py:152-154,163-165`), and both would fail silently.
 - **A failed marker read is not plaintext.** In a teh-hippo test the read fails with "Not permitted" on an H6076, and plaintext is chosen only because the advertisement said plaintext (`teh-hippo/tests/test_govee_encryption.py:1535-1537`). lasswellt lets a failed read propagate rather than "answering plaintext" (`lasswellt/custom_components/govee/api/ble_crypto.py:156-161`).
 
-**The algorithm.** This is teh-hippo's policy plus a probe for when there is no evidence at all. teh-hippo itself never probes: "absence alone never causes a read or probe" (`teh-hippo/cc/govee_encryption/session.py:86`).
+**The algorithm.** This is teh-hippo's policy plus a probe for when there is no evidence at all, with one app choice on a failed marker read: when the `2b12` read fails (ERROR) and there is encryption evidence (an advertisement flag or a stored requirement), teh-hippo re-raises and fails selection (`teh-hippo/cc/govee_encryption/session.py:115-140`); it continues in plaintext only with positive plaintext evidence and no encryption evidence. The app instead tries the required mode's handshake and fails closed if that handshake fails. Both end with no plaintext control frame sent. teh-hippo itself never probes: "absence alone never causes a read or probe" (`teh-hippo/cc/govee_encryption/session.py:86`).
 
 ```
 required := stored for this lamp (0 if never seen); raise it to 1 if any advertisement had flag 0x40
 marker   := read 2b12 under service 1910 if present  ->  a version 0/1/2, or ERROR, or ABSENT
 if marker is a valid version v:   mode := max(v, required)
-else (ABSENT or ERROR):           mode := required    if required > 0
+else (ABSENT or ERROR):           mode := required    if required > 0   (app choice on ERROR; teh-hippo aborts)
                                   mode := 0           if an advertisement without 0x40 was seen
                                   mode := PROBE       otherwise
 PROBE, only when nothing says "encrypted":
@@ -2223,7 +2276,7 @@ store max(required, mode) as the lamp's requirement; never lower it automaticall
   - lasswellt drops the link: "Keeping it would send the next command as plaintext, which an encrypted device discards without raising" (`lasswellt/custom_components/govee/api/ble.py:554-559`).
   - teh-hippo raises `encrypted_setup_failed` (`teh-hippo/cc/coordinator.py:1514-1523`) and has a test named `test_failed_negotiation_never_sends_control_plaintext` (`teh-hippo/tests/test_govee_encryption.py:1899-1900`).
   - In the app, the BLE transport rejects with `LampError('unreachable')` and a message that names the handshake. The lamp service then moves to the next route (§1.4).
-- **Re-check after a firmware change.** When `aa 06` or `aa 07 03` reports a new version, read the marker again. A firmware update raised the flag on damient's H6008 between sessions (`damient/devices/H6008.yaml:216-218`).
+- **Re-check after a firmware change.** When `aa 06` or `aa 07 03` reports a new version, read the marker again. damient warns that a firmware update can raise the encoding bit on a device that shipped without it (`damient/docs/protocol/ble.md:137-140`). The H6008's BLE firmware did change between sessions (`damient/devices/H6008.yaml:216-218`).
 
 ### 6.5 V1: the "encoded link" (AES-128-ECB + RC4)
 
@@ -2488,8 +2541,8 @@ The lamp ack opens with `rxIvKey` and the device key to the plaintext ack `33 01
 #### 6.8.4 Binding check after connecting
 
 - **V2:** compare the SKU and MAC from the handshake reply with `DiscoveredLamp.device` (§6.6).
-- **V1 or plaintext:** read `aa 14` (Wi-Fi MAC). The name suffix should equal its last two bytes, with the last byte one higher (§6.2.1). Whether the H8076 answers `aa 14` is **[unknown]**.
-- **Neither works:** bind by the name suffix alone, with the plus-or-minus-one rule, and show "matched by name" in Studio.
+- **V1 or plaintext:** read `aa 14` (Wi-Fi MAC). The name suffix should equal its last two bytes as a 16-bit value plus one, carry included (§6.2.1). Whether the H8076 answers `aa 14` is **[unknown]**.
+- **Neither works:** bind by the name suffix alone, with the 16-bit rule of §6.2.1, and show "matched by name" in Studio.
 
 ### 6.9 Wi-Fi (re)provisioning (BLE only)
 
@@ -2736,11 +2789,21 @@ The device list is the whole of discovery here: "there is no scan, and a device 
 
 (One capability shown; the H8076's full list is in §7.3.) Keep entries whose `sku` is `H8076` (or an alias, §8.1). Groups have numeric ids and only `powerSwitch`, and `/device/state` answers 400 for them (`GPR:5205`): skip them.
 
-**Control and state answer** (`GPR:114-143`):
+**The two answers have different shapes.** `GPR:114-143` is only a generic template; the real answers differ.
+
+**Control answer** (`/device/control`): a top-level singular `capability` with `state: {"status":"success"}` and the echoed `value` (`GPR:440-451,515-525`; `wez/src/platform_api.rs:595-613`):
+
+```json
+{"requestId":"<uuid>","msg":"success","code":200,"capability":{"type":"devices.capabilities.on_off","instance":"powerSwitch","state":{"status":"success"},"value":1}}
+```
+
+**State answer** (`/device/state`): `payload.capabilities[].state.value` (`GPR:366-412`):
 
 ```json
 {"requestId":"<uuid>","code":200,"msg":"success","payload":{"sku":"H8076","device":"<device id>","capabilities":[{"type":"devices.capabilities.on_off","instance":"powerSwitch","state":{"value":1}}]}}
 ```
+
+For a write, check `code` and `capability.state.status`. Never parse a control answer as state.
 
 **Errors.** Check the HTTP status first, then the JSON `code`:
 
@@ -2751,7 +2814,9 @@ The device list is the whole of discovery here: "there is no scan, and a device 
 | HTTP 400, `devices not support this instance` | the instance is not in this device's list; "That refusal is explicit, so it is evidence" | `LampError('unsupported')` | `damient/docs/protocol/cloud.md:83-87` |
 | HTTP 400, message containing `not exist` | unknown device (expected for groups) | `LampError('not_configured')` | `lasswellt/custom_components/govee/api/client.py:462-468`; `GPR:227` |
 | HTTP 400 or JSON code, message containing `offline` | the lamp is offline in the cloud | `LampError('unreachable')` | `lasswellt/custom_components/govee/api/client.py:110-112,469,483` |
-| HTTP 200 with a JSON `code` other than 200, for example `Parameter value out of range` | refused inside a 200 | `LampError('unsupported')` | `lasswellt/custom_components/govee/api/client.py:478-479`; `GPR:5189` |
+| HTTP 200 with JSON `code` 401 | auth failure reported inside a 200 | `LampError('auth')` | `lasswellt/custom_components/govee/api/client.py:479-481` |
+| HTTP 200 with a JSON `code` other than 200 and a message containing `offline` | offline, inside a 200 | `LampError('unreachable')` | `lasswellt/custom_components/govee/api/client.py:482-483` |
+| HTTP 200 with any other JSON `code` other than 200, for example `Parameter value out of range` | refused inside a 200 | `LampError('unsupported')` | `lasswellt/custom_components/govee/api/client.py:478-485`; `GPR:5189` |
 | network error, no answer | | `LampError('timeout')` or `'unreachable'` | |
 
 The message is in `msg` or in `message`; read both (`lasswellt/custom_components/govee/api/client.py:464`).
@@ -2790,7 +2855,7 @@ Each line is one request body. Shapes: `GPR:159-220` (power, brightness, colour,
 
 **Rules for the values:**
 
-- **Segments 0-6 only.** `elementRange` 0-14 is generic; `size.max` tracks the physical count, and the H6076 also has 7 (`GPR:5201`). The cloud answers `success` even for "phantom segment indices" (`GPR:5197`), so a wrong index fails silently.
+- **Segments 0-6 only ([likely]).** The H8076's own `size.max` is 7 (`disforw/h8076.json:63-71`) and the H6076's is 7 too, but `size.max` is defined as the "max array length per command", and the same paragraph lists models where it is not the physical count (`H7076`, `H7075`, `H1A42` need overrides) (`GPR:5201`). `elementRange` 0-14 is generic. UNVERIFIED - test on the real lamp: §10.4 C9 probes indices 7-13; keep 0-6 until then. The cloud answers `success` even for "phantom segment indices" (`GPR:5197`), so a wrong index fails silently.
 - **One colour per `segmentedColorRgb` call.** Seven distinct colours cost seven calls, 42 s at the throttle of §7.5. Group segments by colour, and do not animate through the cloud (`damient/docs/protocol/cloud.md:141-142`: "There is no segment stream").
 - **A declared range is the API's, not the lamp's.** "The device can apply narrower bounds and clamp in silence, and the call still answers `success`" (`damient/docs/protocol/cloud.md:89-92`). damient's H6008 declares 2000-9000 K and applies 2700-6500 K (`damient/devices/H6008.yaml:194-197`).
 - **Brightness 0 is not a value.** The range starts at 1. Turn the lamp off with `powerSwitch`.
@@ -2864,7 +2929,7 @@ The two observations are not contradictory: the headers may appear only on some 
 | Channel | What it carries | Needs | Use in Lamp Studio |
 |---|---|---|---|
 | Scene library `GET https://app2.govee.com/appsku/v1/light-effect-libraries?sku=H8076` | scene parameters for the A3 uploads | nothing but the `AppVersion` header (`damient/docs/protocol/cloud.md:186-200`) | **yes**, §4.3 |
-| AWS IoT MQTT (`aqm3wd1qlc3dy-ats.iot.us-east-1.amazonaws.com:8883`) | the Govee app's own channel: the LAN JSON commands and `ptReal` frames, published to a `GD/` device topic; state pushes on a `GA/` account topic (`GPR:686-760,912-935`) | the account e-mail and password, an e-mailed 2FA code since March 2026 (`GPR:1028-1031`), then client certificates (`GPR:702-725`) | **no**: it needs the user's Govee password. [likely] it works for the H8076 (`raw/scenes.md` §3.4) |
+| AWS IoT MQTT (`aqm3wd1qlc3dy-ats.iot.us-east-1.amazonaws.com:8883`) | the Govee app's own channel: the LAN JSON commands and `ptReal` frames, published to a `GD/` device topic; state pushes on a `GA/` account topic (`GPR:686-760,912-935`) | the account e-mail and password, an e-mailed verification code on some logins since March 2026 (the login answers `{"status":454}`; `GPR:1028-1031`), then client certificates (`GPR:702-725`) | **no**: it needs the user's Govee password. [likely] it works for the H8076 (`raw/scenes.md` §3.4) |
 | Account endpoints on `app2.govee.com` (`/bff-app/v1/exec-plat/home` for Tap-to-Run export, `groups-diys`) | the exact frames of the user's DIYs and snapshots | an account token (§4.6.4) | **not in phase 1** |
 | Official event push `mqtt.openapi.govee.com` | `devices.capabilities.event` only | the API key | **no**: the H8076 has no events (§7.1) |
 
@@ -2965,7 +3030,7 @@ Firmware behaviour that teh-hippo pins to H6076 software versions may differ on 
 - **For 15:** only `elementRange` 0-14 (`disforw/h8076.json:68-71`), which is generic, and the app's docs, which read it as a count (§8.6).
 - **Why 7 wins.** A non-default `size.max` is deliberate. The cloud's 15 is its lazy default: on the H60B0 it says 15 (`disforw/tests/fixtures/device_responses/h60b0_2026-01-03.json:48`) where teh-hippo models 9 (`teh-hippo/cc/const.py:2107`).
 
-**ICs.** Govee's H6076 page advertises "14 Segmented Color Controls" [web]. DIY painted effects address the 14 ICs (`teh-hippo/cc/coordinator.py:1081-1091`); `razer`, if it works, may reach 14 zones (§5.3).
+**ICs.** Govee's H6076 page advertises "14 Segmented Color Controls" [web]. DIY painted effects address the 14 ICs: teh-hippo sizes painted content by `physical_ic_count` (`teh-hippo/cc/effect_catalogue.py:192`; `teh-hippo/cc/effect_catalogue_models.py:542-544`), which is 14 for the H6076 (`teh-hippo/cc/const.py:1411`); `razer`, if it works, may reach 14 zones (§5.3).
 
 **Order: [unknown], default bottom-to-top.** No source states which end of an H6076 or H8076 holds segment 0. Siblings put zone 0 at the power entry: the H6022 lamp "at the base" (`damient/devices/H6022.yaml:259`), the H61A0 rope "at the controller" (`damient/devices/H61A0.yaml:287-289`), the H60B2 floor lamp "bottom first" (`homebridge/lib/device/light-h60b2.test.js:9-11`). damient warns not to carry the answer between units (`damient/docs/protocol/cloud.md:138-140`). Keep `segmentOrder: 'bottom-to-top'` (`app:src/lib/govee/profile.ts:17`) and run the two-frame test (§3.6, `seq.order_test`; §10.2 L9).
 
@@ -3045,13 +3110,13 @@ The modes are the lamp's own (`disforw/h8076.json:162-187`). The pairing with by
 | `kelvinCloudDeclared` | 2000-9000 | what the cloud declares; never sent | §8.2.3 |
 | `whiteLedKelvin` | 2200 | the warm-white LED | §8.2.3 |
 | `icCount` | 14 | LEDs behind the segments (painted DIY, `razer`) | §8.2.1 |
-| `segmentMaskAll` | `7f00` | mask bytes 12-13 for the whole lamp | §3.3 |
+| `segmentMaskAll` | `7f00` | whole-lamp mask (u16 LE): bytes 12-13 in `33 05 15 01` colour/white frames, bytes 5-6 in `33 05 15 02` segment-brightness frames | §3.3 |
 | `musicSensitivityFrameMax` | 99 | clamp for the frame's sensitivity byte | §4.8.3 |
 | `musicModes[]` | `{name, id, packetCode}` | cloud id and frame byte per mode | §8.2.4 |
 | `transports` | per-transport limits (below) | | |
-| `features` | 40 entries (below) | | §8.4 |
+| `features` | 41 entries (below) | | §8.4 |
 | `sceneCodes[]` | 113 entries (below) | | §4 |
-| `unverifiedOnDevice[]` | 10 names (below) | items still waiting for the lamp | §10 |
+| `unverifiedOnDevice[]` | 11 names (below) | items still waiting for the lamp | §10 |
 
 **`transports`:**
 
@@ -3073,9 +3138,9 @@ The modes are the lamp's own (`disforw/h8076.json:162-187`). The pairing with by
 **`features`.** One entry per row of the matrix in §8.4: `{supported, transport[], confidence}`.
 
 - `supported` is one of the four tags: `confirmed`, `likely`, `unknown`, `unlikely`.
-- `transport` lists the routes **in priority order**. `lan:<cmd>` is a LAN command (`turn`, `brightness`, `colorwc`, `devStatus`, `status`, `scan`, `ptReal`, `razer`); `ble` is a GATT write; `cloud:<instance>` is a Platform API capability instance, or `cloud:state`. An empty list means the app has no route.
+- `transport` lists the routes **in priority order**. `lan:<cmd>` is a LAN command (`turn`, `brightness`, `colorwc`, `devStatus`, `status`, `scan`, `ptReal`, `razer`); `ble` is a GATT write; `cloud:<instance>` is a Platform API capability instance, or `cloud:state`. An empty list means the app has no route. The three transport flags `lanControl`, `lanPtReal` and `cloudControl` use the same grammar: their lists name the commands that prove the transport (`lanControl`: `lan:turn`, `lan:brightness`, `lan:colorwc`, `lan:devStatus`; `cloudControl`: `cloud:powerSwitch`, `cloud:state`), and `lanUnicastDiscovery` uses `lan:scan` sent to one address.
 - `confidence` rates the command reference: `high`, `medium` or `low`.
-- The lamp service uses the list as in §1.4: the first route the active transport carries wins; a `lan:razer` route counts only when `razerStreaming` is `confirmed` or `likely`.
+- The lamp service uses the list as in §1.4: the first route the active transport carries wins; a `lan:razer` route counts only when `razerStreaming` is `confirmed` or `likely`, and a `lan:ptReal` route only when `lanPtReal` is `confirmed` or `likely`.
 
 **`sceneCodes[]`.** 113 entries: 9 `firmware` ([confirmed], high), 101 `library` ([likely], medium) and 3 `legacy` ([unknown], low).
 
@@ -3098,6 +3163,7 @@ The parameters themselves are in `docs/research/h8076_scenes.json`, keyed by cod
 | `segments`, `segmentOrder` | §10.2 L8, L9; §10.3 B8 |
 | `kelvin`, `whiteRendering` | §10.2 L5 |
 | `icCount`, `razerStreaming` | §10.2 L14 |
+| `lanPtReal` | §10.2 L2a (and L10) |
 | `bleLinkMode`, `bleName` | §10.3 B1-B5 |
 | `musicPacketCodes` | §10.2 L15 |
 | `libraryScenes` | §10.1 (library `GET`); §10.2 L13 |
@@ -3120,8 +3186,8 @@ One row per `features` key. "Command" names the vectors (all in `test_vectors.js
 | `segmentWhite` | white on some segments | [unknown] | low | `teh-hippo/tests/test_const.py:944` | `vec frame.white.k4000.seg0-2` | §3.5.4 | L16 |
 | `gradient` | zone blending | [confirmed] (cloud); frame [likely] | medium | `disforw/h8076.json:25-41`; `teh-hippo/cc/const.py:1423` | `vec frame.gradient.on`; `vec frame.gradient.off` | §3.5.7 | L11 |
 | `firmwareScenes` | 9 built-in scenes | [confirmed] | high | `Galorhallen/pkg/data/model_scenes.json:67,352` | `vec frame.scene.rainbow.22` and the other eight | §4.1 | L13 |
-| `libraryScenes` | 101 parameterised scenes | [likely] | medium | `teh-hippo/cc/scene_catalogues/H6076.json:13-122` | A3 upload + play, e.g. `vec lan.datagram.ptReal.study_2461` | §4.2 | §10.1; L13 |
-| `customLayeredEffects` | app-made layered effects (scene 402) | [likely] | low | §4.4 | `vec a3.custom.study_ff4000_402.1of3`: 3 frames, the last plays scene 402 (`vec frame.scene.layered.402`) | §4.4 | L13 |
+| `libraryScenes` | 101 parameterised scenes | [likely]; encoder [confirmed] on the H6076 | medium | `teh-hippo/cc/scene_catalogues/H6076.json:13-122`; H6076 Tap-to-Run capture `homebridge/lib/utils/ttr-rule.test.js:27-46` | A3 upload + play, e.g. `vec lan.datagram.ptReal.study_2461` | §4.2 | §10.1; L13 |
+| `customLayeredEffects` | app-made layered effects (scene 402) | [likely] | medium | §4.4; Govee app on the H6076, `homebridge/lib/utils/ttr-rule.test.js:48-57,72-82` | `vec a3.custom.study_ff4000_402.1of3`: 3 frames, the last plays scene 402 (`vec frame.scene.layered.402`) | §4.4 | L13 |
 | `nightLight` | night light | [confirmed] (scene 2) | high | `Galorhallen/pkg/data/model_scenes.json:67`; `egold/Products/H6072.md:38` | `vec frame.scene.night_light.2` | §4.1 | L13 |
 | `diyCloud` | Govee-app DIYs | [confirmed] | medium | `disforw/h8076.json:229-236` | cloud `diyScene` with an id from `/device/diy-scenes` | §4.6.2 | C3 |
 | `diyLocalFlat` | app-made flat DIY | [likely] | low | §4.6.3 | `vec a3.diy.breathe.1of3`: 3 frames, the last is `vec frame.diy.flat.24` | §4.6.3 | L13 |
@@ -3144,6 +3210,7 @@ One row per `features` key. "Command" names the vectors (all in `test_vectors.js
 | `lowBlueLight` | low blue light | [unlikely] | medium | present on the H6072 (`lasswellt/docs/device-catalog.md:828`), absent on the H6076 (`:857`) | none | n/a | none |
 | `wifiProvisioning` | move the lamp to a new network | [likely] | medium | `damient/docs/protocol/ble.md:362-431` | `vec frame.provision.wifi_on`, `A1 11` frames, `vec frame.provision.wifi_off` | §3.5.13, §6.9 | B8 (optional) |
 | `lanControl` | LAN API | [confirmed] (Govee's list) | high | `damient/docs/lan-supported-devices.md:310` | §2 | §2 | L1, L2 |
+| `lanPtReal` | the lamp executes `ptReal` over LAN (gate for every `lan:ptReal` route) | [unknown]: [likely] supported, unconfirmed on H6076/H8076 hardware | medium | the H6008 ignores it (`damient/devices/H6008.yaml:264-270`); H6022/H61A0 accept it | `vec frame.color.green.all7` alone after `turn` 0/1 | §1.4, §2.4.6 | L2a |
 | `lanUnicastDiscovery` | scan by unicast | [likely] | medium | §2.3.3 | `vec lan.datagram.scan` | §2.3 | L1 |
 | `bleControl` | control over BLE | [likely] | medium | §6.1 | §6 | §6 | B1-B5 |
 | `bleEncryptionV1` | V1 link | [likely] | medium | the H6076 "negotiated V1" (`teh-hippo/tests/test_govee_encryption.py:2071-2072`) | `vec ble.v1.det.step1.wire` | §6.5 | B4 |
@@ -3385,7 +3452,7 @@ The pipeline is in §5.6. On the app side:
 
 - **Split it.** `src/lib/audio/bands.ts` is pure: Hann window, 2,048-point FFT, band energies, smoothing, gain and the mapping to a `Frame`. A small hook owns `useAudioStream` and feeds it.
 - **Golden test** for `bands.ts`, from `raw/rn.md` §6.3 step 4: 80 Hz at amplitude 0.6 plus 4 kHz at 0.2, 48 kHz, gives energy shares bass 0.900, mid 0.000, treble 0.100, and RMS 0.451 (−6.9 dBFS).
-- **Send through `lamp.sendFrame`** (`app:docs/ARCHITECTURE.md:81-82`), so the transport's diffing and frame-dropping apply. One frame per 100 ms buffer is 10 per second, the LAN `maxFps`.
+- **Send through `lamp.sendFrame`** (`app:docs/ARCHITECTURE.md:81-82`), so the transport's diffing and frame-dropping apply. Send from a fixed 100 ms timer with the latest analysis, 10 per second, the LAN `maxFps`; buffer sizes are requested, not guaranteed (§5.6).
 - **Web build:** `useAudioStream` is a stub there (`npm:expo-audio@58.0.12/build/AudioStream.web.js:1-6`); use `getUserMedia` with a Web Audio `AnalyserNode`.
 - **Foreground only.** Stop when the app goes to the background (`app:docs/ARCHITECTURE.md:130-133`). The lamp's own music modes (§4.8) work with the phone asleep: offer them first.
 
@@ -3571,17 +3638,37 @@ No source captured an H8076, so every **[likely]** and **[unknown]** above waits
 
 **General rules:**
 
-- **LAN first** (L1-L19), BLE second (B1-B8), cloud last (C1-C8).
+- **Start with §10.0**, the short ordered list. The full steps follow.
+- **LAN first** (L1-L19), BLE second (B1-B8), cloud last (C1-C9).
+- **Run L2a and L10 straight after L2**, before L3. Every later `ptReal` step depends on them. If L10 finds a lock-out, start each later `ptReal` step with the recovery that L10 found (power cycle, priming, or both), because L3, L5, L6, L8 and L9 send `colorwc` before their `ptReal` frames and would otherwise misread a lock-out as "ptReal ignored", "writes while off do nothing" or a wrong segment count.
 - **One datagram at a time,** at least 50 ms apart (§2.5). Read `devStatus` about 400 ms after a documented write.
 - **Eyes on the lamp.** LAN acknowledges nothing, and `devStatus` does not see `ptReal` (§2.4.4). "Nothing happened" is a result: write it down.
 - **Before the app's LAN code exists,** a laptop on the same Wi-Fi can run the LAN steps: listen with `nc -u -l 4002` in one terminal, and send with `printf '%s' '<datagram>' | nc -u -w1 <lamp-ip> 4003` in another (port 4001 for the scan). Flags differ between `nc` variants; this is the macOS form (platform knowledge). Nothing else on the laptop may bind 4002 (§2.2).
 - **Close Govee Home** during the BLE steps: one central at a time (§6.2.3).
 
+### 10.0 First session with the lamp: the short ordered list
+
+Do these first, in this order. Each one unblocks a group of features; the full steps are below.
+
+1. **Find it (L1).** Unicast scan to the lamp's IP, port 4001. Record `sku`, `ip`, `device` and the four firmware versions. No reply: try the manual IP write-only with `turn` (quirk 17).
+2. **Basic control and read-back (L2).** `turn` 0, `turn` 1, `brightness` 50, each followed by `devStatus` after 400 ms.
+3. **`ptReal` acceptance gate (L2a).** `turn` 0/1, wait 1 s, no `colorwc`, then the whole-lamp green `ptReal` frame alone. Green or nothing decides whether every segment, scene, music, DIY and animation feature can use LAN at all.
+4. **`colorwc` lock-out (L10).** `colorwc` red, then `ptReal` blue; if blue fails, try per-segment priming, then a power cycle, then both. This decides whether the app may ever mix the two.
+5. **Waking and waits (L3).** Do writes wake an off lamp? Run the 100/300/600/1000 ms post-power-on sweep.
+6. **Segments (L8, L9).** Seven blocks? Bit 7 dark? Which end is segment 0?
+7. **White (L5).** Kelvin bounds by the anchor method, and whether the lamp's white is the warm LED or an RGB mix.
+8. **Scenes and the AI path (L13).** One firmware scene, Study, then the recoloured Study as scene 402, then New Years (13 frames).
+9. **Gradient and segment levels (L11, L12).**
+10. **Music (L15)** with the six lamp-microphone modes.
+11. **`razer` (L14)** last on LAN: arm, paint 7 and 14 zones, idle 90 s.
+12. **Cloud (C1, C3, C9, C7)** once a key is stored: device list, scene ids, the phantom-segment probe, DreamView.
+13. **BLE (B1-B5)** with a generic BLE app, when BLE work starts.
+
 ### 10.1 Checks without the lamp
 
 **In the repository:**
 
-1. **Vectors and this file.** `python3 -I /home/user/scratch-scripts/synth/synth_vectors.py` must report all 461 checks passing; then `python3 -I /home/user/scratch-scripts/synth/render_protocol.py` rewrites this file and fails on any unknown vector, bad checksum or changed heading.
+1. **Vectors and this file.** `python3 -I /home/user/scratch-scripts/final/synth/synth_vectors.py` must report all 478 checks passing; then `python3 -I /home/user/scratch-scripts/final/synth/render_protocol.py` rewrites this file and fails on any unknown vector, bad checksum or changed heading.
 2. **App tests.** `npm run typecheck` and `npm test` (`app:CLAUDE.md:8`), with the golden-vector tests of §9.11.
 3. **The H8076's own scene library.** One `GET https://app2.govee.com/appsku/v1/light-effect-libraries?sku=H8076` with `AppVersion: 7.6.20` (§4.3). No key and no account. Compare it with `h8076_scenes.json`, which holds the H6076's library:
    - same codes and parameters → `libraryScenes` becomes **[confirmed]** for the data (whether each scene plays is still L13), and the `sceneId` / `scenceParamId` pairs replace the H6076 ids in `sceneCodes[].cloud`;
@@ -3603,7 +3690,8 @@ No source captured an H8076, so every **[likely]** and **[unknown]** above waits
 **L1. Identify.** Send `{"msg":{"cmd":"scan","data":{"account_topic":"reserve"}}}` to `<lamp-ip>:4001` (or run the sweep).
 
 - Record from the reply: `sku` (`H8076` or `H8076A`), `ip` (does it equal the source address?), `device`, `bleVersionHard`, `bleVersionSoft`, `wifiVersionHard`, `wifiVersionSoft`.
-- Settles: SKU matching (§8.1); the `ip` field (§2.3.2); `lanUnicastDiscovery`.
+- Record whether the lamp answers the **unicast** scan at all. If it does not, try the manual IP write-only (§2.3.4 step 3) with `turn` and judge by eye.
+- Settles: SKU matching (§8.1); the `ip` field (§2.3.2); `lanUnicastDiscovery`; quirk 17.
 
 **L2. Documented writes and `devStatus`.** Send, one at a time, each followed by `{"msg":{"cmd":"devStatus","data":{}}}` 400 ms later:
 
@@ -3617,6 +3705,12 @@ No source captured an H8076, so every **[likely]** and **[unknown]** above waits
 - Note any request with no answer within 500 ms, and how long after a write the reply shows the new value.
 - Settles: `stateBasic`; the 400 ms settle time (§2.5).
 
+**L2a. `ptReal` acceptance gate.** Run it right after L2. Send `turn` 0, then `turn` 1, wait 1 s, and send **no `colorwc`** in between. Then send the whole-lamp green frame alone: `{"msg":{"cmd":"ptReal","data":{"command":["MwUVAQD/AAAAAAAAfwAAAAAAAKI="]}}}`.
+
+- Judge by eye. Green means the lamp executes `ptReal` over LAN: set `lanPtReal` to `confirmed`, which opens every `lan:ptReal` route (§1.4 rule 3).
+- Nothing means `ptReal` is ignored here, as on the H6008 (`damient/devices/H6008.yaml:264-270`). Try once more with `turn` 0/1 and the per-segment priming of L10 (a); if still nothing, set `lanPtReal` to `unlikely` and route segment and scene features to BLE or cloud (§1.3).
+- Settles: `lanPtReal` (§2.4.6, quirk 11).
+
 **L3. Writes while off.** Turn the lamp off with `turn` 0, then send one write; repeat for each:
 
 ```
@@ -3626,11 +3720,12 @@ No source captured an H8076, so every **[likely]** and **[unknown]** above waits
 ```
 
 - Does any of them turn the lamp on?
-- Settles: whether the app must send `turn` 1 first (§2.4.1).
+- **Post-power-on wait sweep.** From off, send `turn` 1, then after 100, 300, 600 and 1000 ms (one trial each, lamp off between trials) send `{"msg":{"cmd":"ptReal","data":{"command":["MwUVAf8AAAAAAAAAfwAAAAAAAKI="]}}}` (or `colorwc` red if L2a failed). Note the shortest wait at which the colour applies, and how long until `devStatus` reads `onOff` 1.
+- Settles: whether the app must send `turn` 1 first (§2.4.1); the post-power-on wait (default 1 s).
 
 **L4. Scan before control.** After the lamp has had no traffic for 10 minutes, send `turn` without a scan first. Then repeat with one scan first.
 
-- Is the first command ignored without a scan?
+- Is the first command ignored without a scan? Does a **unicast** scan (the only kind the app can send) prime it?
 - Settles: §2.3.4 step 6.
 
 **L5. Kelvin bounds and white rendering.**
@@ -3679,8 +3774,12 @@ No source captured an H8076, so every **[likely]** and **[unknown]** above waits
 
 **L10. Does `colorwc` lock out `ptReal`?** Send `{"msg":{"cmd":"colorwc","data":{"color":{"r":255,"g":0,"b":0},"colorTemInKelvin":0}}}`, then `{"msg":{"cmd":"ptReal","data":{"command":["MwUVAQAA/wAAAAAAfwAAAAAAAKI="]}}}`.
 
-- If blue does not show, power-cycle the lamp with `turn` 0 and 1 and try `ptReal` again. The H619D needed a power cycle (`egold/Products/H619D.md:104,178,194`).
-- Settles: §2.4.3. If the lock-out exists, the app must never mix `colorwc` and `ptReal` in one session.
+- Run it right after L2a. If blue does not show, try each recovery in turn, sending `colorwc` red again before each:
+  - (a) one `ptReal` per segment, 50 ms apart: `vec frame.color.red.seg0` to `vec frame.color.red.seg6`, one datagram each, then the blue frame;
+  - (b) `turn` 0, `turn` 1, wait 1 s, then the single blue frame;
+  - (c) `turn` 0, `turn` 1, wait 1 s, then the per-segment priming of (a), then the blue frame.
+- egold's two recoveries contradict each other: a power cycle (`egold/Products/H619D.md:104,194`) against per-segment priming, also needed after any off/on (`egold/Products/H619D.md:176-186`).
+- Settles: §2.4.3 and quirk 9. If the lock-out exists, the app must never mix `colorwc` and `ptReal` in one session, and uses whichever recovery worked.
 
 **L11. Gradient.** Send the hard-edged sunset, then toggle:
 
@@ -3728,10 +3827,12 @@ No source captured an H8076, so every **[likely]** and **[unknown]** above waits
 2. Arm: `{"msg":{"cmd":"razer","data":{"pt":"uwABsQEK"}}}`. Wait 500 ms (§5.3).
 3. Seven zones: `{"msg":{"cmd":"razer","data":{"pt":"uwAXsAAH/wAA/38A//8AAP8AAAD/SwCClADT6g=="}}}`.
 4. `status` again: does `pt` now carry `b2 01`?
-5. Fourteen zones, red and blue alternating: `{"msg":{"cmd":"razer","data":{"pt":"uwAssAAO/wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD/KQ=="}}}`. Fourteen distinct stripes mean the channel addresses the ICs; seven mixed blocks mean it addresses segments.
+5. Fourteen zones, red and blue alternating: `{"msg":{"cmd":"razer","data":{"pt":"uwAssAAO/wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD//wAAAAD/KQ=="}}}`. Fourteen distinct stripes mean the native resolution is the 14 ICs. Mixed blocks mean the firmware regroups (as the H61A0 does above its native count); nothing at all can mean the lamp has fewer native zones and draws nothing, as the H6022 does above 132 (§5.3). The 7 BLE segments are not a `razer` unit on any measured device.
 6. Stream the 7-zone frame with a moving offset at 10, 20 and 25 per second for 30 s. Count stalls.
 7. `devStatus` while armed (expected silent, `damient/devices/H6022.yaml:359-364`).
-8. Disarm: `{"msg":{"cmd":"razer","data":{"pt":"uwABsQAL"}}}`.
+8. Inactivity: arm, paint once, then send nothing for 90 s. Does the lamp revert by itself near 60 s (dreamsync's unverified claim, §5.3)?
+9. Arm settle: repeat step 2-3 with waits of 20, 30, 50 and 100 ms, three tries each.
+10. Disarm: `{"msg":{"cmd":"razer","data":{"pt":"uwABsQAL"}}}`.
 
 - If B2 stays `00` and nothing paints, `razer` does not work here, as on the H6008 (`damient/devices/H6008.yaml:183-187`).
 - To find the real resolution, run damient's changepoint sweep (`damient/docs/protocol/lan.md:274-291`).
@@ -3827,15 +3928,15 @@ No source captured an H8076, so every **[likely]** and **[unknown]** above waits
 **B8. Reads and registers** (needs the app's BLE code, because the replies come inside the encrypted session).
 
 1. Identity: `vec frame.read.firmware`, `vec frame.read.hardware`, `vec frame.read.pact`, `vec frame.read.wifi_mac`.
-2. State: `vec frame.read.mode`, `vec frame.read.gradual`, `vec frame.read.segments_page1`, `vec frame.read.segments_page2`. Then `vec frame.read.segments_page3` (data there means more than 7 segments), `vec frame.read.segment_count` and `vec frame.read.ic_count`.
+2. State: `vec frame.read.mode`, `vec frame.read.gradual`, `vec frame.read.segments_page1`, `vec frame.read.segments_page2`. Then `vec frame.read.segments_page3`, `vec frame.read.segment_count` and `vec frame.read.ic_count`. Take the count from `aa 0f`, not from page contents: a non-empty 4th record on page 2, or any page-3 record, only says the lamp does not fit the 7-segment, 4-records-per-page model (§3.5.11).
 3. Timers: read `vec frame.read.timers_all`, `vec frame.read.sleep` and `vec frame.read.wake`; set a timer, a sleep and a wake in Govee Home; read again; then change one field at a time and diff (§9.8).
 4. Optional, at home only: Wi-Fi provisioning to the same network (§6.9). It sends the Wi-Fi password over the air.
 
 - Settles: `segments` (second source); `firmwareVersions`; the timer, sleep and wake layouts; `aa 14` binding (§6.8.4); `wifiProvisioning`.
 
-### 10.4 Cloud checks (C1-C8)
+### 10.4 Cloud checks (C1-C9)
 
-These need the owner's Govee API key. Keep to one request per 6 s (§7.5); the whole list is about 20 requests. Bodies are in §7.3.
+These need the owner's Govee API key. Keep to one request per 6 s (§7.5); the whole list is about 22 requests. Bodies are in §7.3.
 
 | # | Request | Look for | Settles |
 |---|---|---|---|
@@ -3847,6 +3948,7 @@ These need the owner's Govee API key. Keep to one request per 6 s (§7.5); the w
 | C6 | the headers of every answer | `X-RateLimit-Limit`, `-Remaining`, `-Reset`; `Retry-After` on a 429 | the throttle of §7.5 |
 | C7 | `dreamViewToggle` 1, then 0, with no DreamView group set up | any visible effect; does LAN control still work afterwards? | `dreamViewToggle` (§5.1) |
 | C8 | `lightScene` with Night Light's id from C3 | the same effect as `vec frame.scene.night_light.2` over LAN | the id mapping |
+| C9 | `segmentedColorRgb` `{"segment":[7,8,9,10,11,12,13],"rgb":255}` after painting the lamp black | does anything turn blue? The cloud answers success for phantom indices (`GPR:5197`), so judge by eye | `segments` (cloud second source; §7.3) |
 
 ### 10.5 Open questions
 
@@ -3854,7 +3956,7 @@ Every item below is unresolved by the sources. The app ships with the default, a
 
 | # | Question | Default until tested | Test |
 |---|---|---|---|
-| 1 | Is the lamp 7 segments? What do mask bits 7-14 do? | 7; send bits 0-6 only | L8, B8 |
+| 1 | Is the lamp 7 segments? What do mask bits 7-14 do? | 7; send bits 0-6 only | L8, B8, C9 |
 | 2 | Which end is segment 0? | bottom | L9 |
 | 3 | Kelvin bounds | 2200-6500 K | L5, C5 |
 | 4 | Does the firmware render white itself, and does `devStatus` echo Kelvin? | send `FF FF FF` + Kelvin + companion; remember white in the app | L5 |
@@ -3863,9 +3965,9 @@ Every item below is unresolved by the sources. The app ships with the default, a
 | 7 | `33 05 15 03` (all levels in one frame) | one `15 02` frame per level | L12 |
 | 8 | What segment level 0 does | do not use 0 to blank a segment; paint it black | L12 |
 | 9 | The scale of `33 04` inside `ptReal` | percent | L17 |
-| 10 | Does `colorwc` lock out later `ptReal`? | use `colorwc` only for whole-lamp colour and white | L10 |
-| 11 | Do writes wake an off lamp? | send `turn` 1 first | L3 |
-| 12 | Does the lamp need a recent scan before commands? | scan once per session | L4 |
+| 10 | Does `colorwc` lock out later `ptReal`? Which recovery works? | no `colorwc` before or between `ptReal` frames; static colour as `ptReal` when a program may follow | L10 |
+| 11 | Do writes wake an off lamp? How long after `turn` 1 is a write safe? | send `turn` 1 first; wait 1 s or for `onOff` 1 | L3 |
+| 12 | Does the lamp need a recent scan before commands? Does it answer, and is it primed by, a unicast scan? | scan once per session; manual IP write-only if it never answers | L1, L4 |
 | 13 | Scan reply: `H8076` or `H8076A`; is `ip` present? | accept both; use the source address | L1 |
 | 14 | Music bytes for Strike and Vibrate; `0f` against `13` | `06`, `07` labelled experimental; `0f` | L15 |
 | 15 | Companion music modes | hidden | L15 |
@@ -3882,10 +3984,36 @@ Every item below is unresolved by the sources. The app ships with the default, a
 | 26 | BLE idle timeout and write limits | keep-alive 2 s; 30 writes/s; release after 20 s | B7 |
 | 27 | Answers to `aa 0f`, `aa 40`, `aa 14`, `aa a5 03` | not relied on | B8 |
 | 28 | The `A5` channel | not used | B6 |
-| 29 | Is the cloud `device` id the Wi-Fi MAC, and the BLE suffix MAC + 1? | bind by name suffix with the ±1 rule (§6.8.4) | C1, B1 |
+| 29 | Is the cloud `device` id the Wi-Fi MAC, and the BLE suffix MAC + 1? | bind by name suffix with the 16-bit +1 rule (§6.2.1, §6.8.4) | C1, B1 |
 | 30 | Cloud quota headers | optional | C6 |
 | 31 | Keychain after the 7-day re-sign | a quick "paste your key" path | P2 |
 | 32 | First-sweep permission behaviour | retry after `reopen()` | P1 |
-| 33 | Music-sync latency | estimate 150-250 ms | L15 |
+| 33 | Music-sync latency | unknown; expect 200-500 ms (the H6022 `razer` render lag alone is about 400 ms) | L15 |
 | 34 | Shortcuts automation | not promised | P3 |
 | 35 | Firmware updates changing any of the above | re-run L19 and the failed tests after an update | L19 |
+| 36 | Does the lamp execute `ptReal` over LAN at all? | `lanPtReal` `unknown`: no `lan:ptReal` routes until it passes | L2a |
+| 37 | Does `razer` revert on its own after about 60 s without data? What arm settle is safe? | resend every 30 s; wait 100 ms after arming | L14 |
+| 38 | Does the speed of library scenes beyond Beshelmek's 49 exist, and does Fight need `defaultIndex`? | upload the stored parameter; speed only when the user picks one | §10.1, L13 |
+| 39 | Does the lamp stay locked in a Scenic DreamView, and does dismissing the virtual `DreamViewScenic` device release it? | preflight of §5.1 | C7 |
+| 40 | Which login token does `exec-plat` accept for the Tap-to-Run export? | not used until tested | §4.6.4 |
+| 41 | BLE: the plaintext verdict for this lamp (the H6072/H60B0 evidence was withdrawn) | detect at connect | B3-B5 |
+
+### 10.6 Items marked "UNVERIFIED - test on the real lamp"
+
+These were tightened by the final verification pass (`docs/research/VERIFICATION.md`). Each is marked inline and waits on the named test.
+
+| Item | Where | Test |
+|---|---|---|
+| The lamp executes `ptReal` over LAN at all (`lanPtReal`) | §1.1, §1.4 rule 3, §2.4.6, quirk 11 | L2a |
+| `colorwc` lock-out of `ptReal`, and which egold recovery works | §2.4.3, quirk 9, §5.4 | L10 |
+| Post-power-on wait before optimistic writes (default 1 s); whether writes wake an off lamp | §2.4.1, §2.5 | L3 |
+| Whether the lamp answers, and is primed by, a unicast scan | §2.3.4, quirk 17 | L1, L4 |
+| `razer` 60 s inactivity revert; arm settle; native resolution (expected 14) | §5.3 | L14 |
+| Music-sync latency (estimate 200-500 ms) | §5.6 | L15 |
+| DreamView preflight releases the lamp | §5.1 | C7 |
+| Cloud segment indices 7-13 do nothing | §7.3 | C9 |
+| Speed upload policy (stored body against `defaultIndex`; Fight) | §4.3 | L13 |
+| AI body cap of 175 bytes; 196 bytes only after New Years passes | §4.4 | L13 |
+| Which login token `exec-plat` accepts | §4.6.4 | account test |
+| BLE plaintext verdict (H6072/H60B0 evidence withdrawn) | §6.1 | B3-B5 |
+| Companion at 2000 K is cosmetic | §3.7 | L5, B8 |
