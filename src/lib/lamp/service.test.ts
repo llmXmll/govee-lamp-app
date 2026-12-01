@@ -999,13 +999,58 @@ describe('sequences and manual controls', () => {
       { kind: 'segments', colors: ['#0000ff'] },
     ];
     const own = svc.run({ kind: 'sequence', steps });
+    phase = 'sequence step';
     await jest.advanceTimersByTimeAsync(steps.length * SEQUENCE_MIN_STEP_MS);
     await own;
-    expect(takeovers).toEqual([]);
+    expect(takeovers).toEqual(['sequence']); // starting the sequence counts once; its own steps add nothing
 
+    takeovers.length = 0;
     unsubscribe();
     await svc.setColor(blue);
     expect(takeovers).toEqual([]);
+  });
+
+  test('cancelSequence() counts as a takeover (a program started from the UI), except from inside a sequence\'s own step', async () => {
+    jest.useFakeTimers();
+    const { svc } = await lampWith();
+    let takeovers = 0;
+    svc.subscribeTakeover(() => takeovers++);
+
+    svc.cancelSequence(); // nothing running: still the user's doing
+    expect(takeovers).toBe(1);
+
+    // like the player's play() from inside a runProgram step
+    const runner = { ...fakeRunner(false), play: jest.fn(async (_programId: string) => svc.cancelSequence()) };
+    registerProgramRunner(runner);
+    const own = svc.run({ kind: 'sequence', steps: [{ kind: 'runProgram', programId: 'p' }, { kind: 'wait', ms: 10 }] });
+    expect(takeovers).toBe(2); // the top-level run itself
+    await jest.advanceTimersByTimeAsync(SEQUENCE_MIN_STEP_MS);
+    expect(runner.play).toHaveBeenCalled();
+    expect(takeovers).toBe(2); // the step's cancelSequence() added nothing
+    await jest.advanceTimersByTimeAsync(1000);
+    await own;
+  });
+
+  test('a top-level run(sequence) or run(runProgram) (a favorite) counts as a takeover, synchronously', async () => {
+    jest.useFakeTimers();
+    const { svc } = await lampWith();
+    registerProgramRunner(fakeRunner(false));
+    let takeovers = 0;
+    svc.subscribeTakeover(() => takeovers++);
+
+    const running = svc.run(longSequence);
+    expect(takeovers).toBe(1);
+    await jest.advanceTimersByTimeAsync(1000);
+
+    const second = svc.run({ kind: 'sequence', steps: [{ kind: 'wait', ms: 10 }] });
+    expect(takeovers).toBe(2);
+    await jest.advanceTimersByTimeAsync(100);
+    await running;
+    await second;
+
+    const program = svc.run({ kind: 'runProgram', programId: 'p' });
+    expect(takeovers).toBe(3);
+    await program;
   });
 
   test('a takeover listener that throws is logged and does not break the control or the other listeners', async () => {

@@ -3,7 +3,9 @@
  */
 import type { RGB } from '../color';
 import type { Frame } from '../govee/types';
+import { BUILTIN_PROGRAMS } from './builtins';
 import { FLASH_RULE, countSwings, createFlashLimiter, lampLevels, maxSwingsInWindow } from './flash';
+import { defaultParamValues } from './normalize';
 import type { ProgramSpec } from './program';
 import { renderFrame } from './render';
 
@@ -259,6 +261,26 @@ describe('composition from the Task 5 re-review (a still mask over a fast gradie
         expect(worstChannel(samples)).toBe(0);
         expect(samples.every(({ t, frame: f }) => limiter.admit(f, t))).toBe(true);
       }
+    }
+  });
+});
+
+describe('built-in programs never trip the limiter', () => {
+  const animated = BUILTIN_PROGRAMS.filter((p) => p.kind === 'animated');
+  const SECONDS = 60;
+
+  test.each([7, 14, 15])('every animated built-in at default params, 60 s at its fps on %i segments: no frame rejected', (segments) => {
+    expect(animated.length).toBeGreaterThan(0);
+    for (const program of animated) {
+      const fps = program.fps ?? 10;
+      const params = defaultParamValues(program);
+      const limiter = createFlashLimiter();
+      let rejected = 0;
+      for (let i = 0; i <= fps * SECONDS; i++) {
+        const t = Math.round((i * 1000) / fps);
+        if (!limiter.admit(renderFrame(program, t, params, segments), t)) rejected++;
+      }
+      expect([program.id, rejected]).toEqual([program.id, 0]);
     }
   });
 });

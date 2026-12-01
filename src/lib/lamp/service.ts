@@ -87,14 +87,16 @@ export interface LampService {
   /**
    * Cancels a running sequence: it stops before its next step, and a pending wait ends at once.
    * Ignored when called synchronously from inside the sequence's own step (e.g. the player's
-   * play() during a runProgram step). Manual controls other than brightness and gradient, a newer
+   * play() during a runProgram step); otherwise it counts as a takeover (the player calls it when
+   * the user starts a program). Manual controls other than brightness and gradient, a newer
    * sequence, disconnectLamp() and a transport change cancel it too.
    */
   cancelSequence(): void;
   /**
    * Called, synchronously, whenever the user takes the lamp over: a manual control other than
-   * brightness and gradient (from the UI or a top-level run), never a sequence's own step. The AI
-   * executor listens during a turn and skips the turn's remaining lamp calls.
+   * brightness and gradient, a top-level run of a sequence or runProgram (a favorite), or
+   * cancelSequence() (a program started from the UI); never a sequence's own step. The AI executor
+   * listens during a turn and skips the turn's remaining lamp calls.
    */
   subscribeTakeover(fn: () => void): () => void;
 }
@@ -264,7 +266,9 @@ class LampServiceImpl implements LampService {
   };
 
   cancelSequence = (): void => {
-    if (this.ownStep === 0) this.sequence?.cancel();
+    if (this.ownStep > 0) return; // a sequence's own step: not the user
+    this.sequence?.cancel();
+    notify(this.takeoverListeners, undefined);
   };
 
   subscribeTakeover = (fn: () => void): (() => void) => {
@@ -416,6 +420,8 @@ class LampServiceImpl implements LampService {
   });
 
   run = this.guard(async (action: Action) => {
+    // A top-level sequence or program (a favorite, the AI) takes over like a manual control does.
+    if (action.kind === 'sequence' || action.kind === 'runProgram') this.cancelSequence();
     if (action.kind === 'sequence') await this.runSequence(action);
     else await this.runStep(action);
   });
@@ -462,9 +468,7 @@ class LampServiceImpl implements LampService {
    */
   private takeOver(): void {
     this.stopProgram();
-    if (this.ownStep > 0) return;
-    this.sequence?.cancel();
-    notify(this.takeoverListeners, undefined);
+    this.cancelSequence();
   }
 
   /**
@@ -600,8 +604,7 @@ class LampServiceImpl implements LampService {
   });
 
   private async runSequence(a: SequenceAction): Promise<void> {
-    this.sequence?.cancel();
-    const sequence = new SequenceRun();
+    const sequence = new SequenceRun(); // the previous one was cancelled by run()
     this.sequence = sequence;
     const repeat = clamp(Math.round(a.repeat ?? 1), 1, MAX_REPEAT);
     let lastOutputAt: number | null = null;

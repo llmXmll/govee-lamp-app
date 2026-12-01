@@ -6,8 +6,11 @@
  *   drop a frame if the previous send has not finished, keep the screen awake while playing,
  *   stop when the app goes to the background.
  * - flash safety: animated frames pass the flash limiter (flash.ts, FLASH_RULE) before they are sent
- *   or shown; a rejected frame is dropped, never delayed, so the animation stays on time. Static
- *   frames and setParam re-renders are the user's own pace and are not limited.
+ *   or shown; a rejected frame is dropped, never delayed, so the animation stays on time. An animated
+ *   frame that arrives while a send is in flight is dropped before it is judged, so what is judged,
+ *   sent and shown is one and the same stream. The limiter runs on the player's clock for its whole
+ *   life (never reset): restarting or alternating programs is judged like any other change. Static
+ *   frames and setParam re-renders are the user's own pace: always shown, but recorded.
  * - play() cancels a running sequence (lamp.cancelSequence) before its first lamp call; from inside
  *   a sequence's own runProgram step the lamp service ignores that.
  * onFrame listeners (the UI preview) get every shown frame, even with no lamp connected.
@@ -105,7 +108,7 @@ export function createPlayer(deps: PlayerDeps): Player {
   // waits instead (only the latest one), so the lamp ends on the last value without a backlog.
   let sending = false;
   let waiting: Frame | null = null;
-  /** Judges animated frames; forgets its history on every play / stop (switchTo). */
+  /** Judges animated frames on deps.now(); its history outlives plays and stops. */
   const limiter = createFlashLimiter();
 
   function setState(next: PlayerState) {
@@ -140,9 +143,16 @@ export function createPlayer(deps: PlayerDeps): Player {
     for (const fn of [...frameListeners]) fn(frame);
   }
 
-  /** An animated frame at `tMs` since the start: shown only if the flash limiter admits it. */
-  function showAnimated(frame: Frame, tMs: number) {
-    if (limiter.admit(frame, tMs)) show(frame, false);
+  /** A static frame: always shown (the user's own pace), and remembered by the flash limiter. */
+  function showStatic(frame: Frame) {
+    limiter.record(frame, deps.now());
+    show(frame, true);
+  }
+
+  /** An animated frame: dropped while a send is in flight, else shown only if the flash limiter admits it. */
+  function showAnimated(frame: Frame) {
+    if (sending) return;
+    if (limiter.admit(frame, deps.now())) show(frame, false);
   }
 
   /** Renders with the lamp's current brightness unless the program sets its own. */
@@ -210,7 +220,6 @@ export function createPlayer(deps: PlayerDeps): Player {
     stopWatchingBackground?.();
     stopWatchingBackground = null;
     waiting = null;
-    limiter.reset();
     run++;
     setAwake(next.playing);
     setState(next);
@@ -245,18 +254,17 @@ export function createPlayer(deps: PlayerDeps): Player {
       deps.lamp.cancelSequence(); // see the native branch
       if (program.kind !== 'animated') {
         switchTo({ ...active, playing: false, fps: 0 });
-        show(first, true);
+        showStatic(first);
         return;
       }
       const fps = fpsFor(program);
       switchTo({ ...active, playing: true, fps });
-      showAnimated(first, 0);
+      showAnimated(first);
       stopWatchingBackground = deps.onBackground(stop);
       // Each tick renders the current time: late or missed ticks are never replayed.
       const tick = () => {
-        const tMs = deps.now() - startedAt;
-        const frame = renderOrStop(program, tMs, state.params);
-        if (frame) showAnimated(frame, tMs);
+        const frame = renderOrStop(program, deps.now() - startedAt, state.params);
+        if (frame) showAnimated(frame);
       };
       interval = deps.setInterval(tick, Math.round(1000 / fps));
     },
@@ -279,7 +287,7 @@ export function createPlayer(deps: PlayerDeps): Player {
         return;
       }
       const frame = renderOrStop(program, 0, params);
-      if (frame) show(frame, true);
+      if (frame) showStatic(frame);
     },
 
     getState: () => state,

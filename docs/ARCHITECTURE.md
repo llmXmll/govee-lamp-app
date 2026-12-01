@@ -84,8 +84,9 @@ export interface LampService {
   cancelSequence(): void;                     // stops a running sequence; ignored when called synchronously
                                               // from inside that sequence's own step (Task 4 fix)
   subscribeTakeover(fn: () => void): () => void;  // fired synchronously when the user takes the lamp over:
-                                              // manual controls except brightness/gradient, never a
-                                              // sequence's own step (Task 18)
+                                              // manual controls except brightness/gradient, a top-level
+                                              // run(sequence | runProgram), cancelSequence() (a program
+                                              // started from the UI); never a sequence's own step (Task 18)
   refresh(): Promise<void>;                   // transport.queryState() -> merge into state
 }
 export const lamp: LampService;               // singleton
@@ -94,8 +95,10 @@ Rules: every control updates `LampState` optimistically first (UI must feel inst
 transport; errors set `ConnectionStatus.error` and never throw into UI handlers (log + status).
 Manual controls (power/color/white/segments/scene/music from the UI or a top-level `run`) stop a running
 program and cancel a running sequence first, synchronously before the first await, and tell the
-`subscribeTakeover` listeners; brightness and the gradient toggle do none of that. A sequence's own steps
-never cancel it (nor count as a takeover), and its output steps start at least 250 ms apart (flash safety).
+`subscribeTakeover` listeners; so do a top-level `run` of a sequence or runProgram (a favorite) and
+`cancelSequence()` itself (the player calls it when the user starts a program). Brightness and the gradient
+toggle do none of that. A sequence's own steps never cancel it (nor count as a takeover), and its output
+steps start at least 250 ms apart (flash safety).
 
 ### `src/lib/lamp/connection.ts`
 ```ts
@@ -135,10 +138,15 @@ Player rules: `static` -> render once at t=0 and send; `native` -> `lamp.playSce
 a frame if the previous send has not finished (no queue build-up), keep the screen awake while playing
 (expo-keep-awake), stop when the app goes to background. Flash safety (Task 18): animated frames pass the
 frame limiter (`createFlashLimiter` in `engine/flash.ts`, FLASH_RULE on the whole-lamp level per channel)
-before they are sent or shown to `onFrame` listeners; a rejected frame is dropped, never delayed. Static
-frames and setParam re-renders are not limited. `play()` calls `lamp.cancelSequence()` synchronously before
-its first lamp call (a program started by the user ends an AI sequence; from inside a sequence's own
-runProgram step the service ignores it).
+before they are sent or shown to `onFrame` listeners; a rejected frame is dropped, never delayed. An
+animated frame that arrives while a send is in flight is dropped before it is judged, so what is judged,
+sent and shown is one stream. The limiter runs on the player's clock for its whole life and is never reset
+on play or stop: restarting or alternating programs (even every 250 ms, from a sequence) is judged like any
+other change, including the jump from the last frame shown to a new program's first one; old swings leave
+the 1 s window by time alone. Static frames and setParam re-renders are always shown but recorded. `play()`
+calls `lamp.cancelSequence()` synchronously before its first lamp call (a program started by the user ends
+an AI sequence and counts as a takeover; from inside a sequence's own runProgram step the service ignores
+it).
 
 ### `src/lib/store/*`
 ```ts

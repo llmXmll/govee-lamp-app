@@ -103,6 +103,8 @@ interface SetupOptions {
   segments?: number;
   /** Replaces the fake renderer (e.g. the real renderFrame). */
   render?: PlayerDeps['render'];
+  /** sendFrame resolves once the fake clock has advanced this far past the send (see advance()). */
+  sendLatencyMs?: number;
 }
 
 function setup(opts: SetupOptions = {}) {
@@ -117,6 +119,7 @@ function setup(opts: SetupOptions = {}) {
   /** Lamp calls in order: cancelSequence, frame, scene, music and brightness. */
   const commands: string[] = [];
   const heldSends: (() => void)[] = [];
+  const dueSends: { due: number; resolve: () => void }[] = [];
   const heldCommands: (() => void)[] = [];
   const commandDone = () =>
     opts.holdLampCommands ? new Promise<void>((resolve) => heldCommands.push(resolve)) : Promise.resolve();
@@ -144,7 +147,12 @@ function setup(opts: SetupOptions = {}) {
       commands.push('frame');
       sent.push(frame);
       sentAt.push(now);
-      return opts.holdSends ? new Promise<void>((resolve) => heldSends.push(resolve)) : Promise.resolve();
+      if (opts.holdSends) return new Promise<void>((resolve) => heldSends.push(resolve));
+      if (opts.sendLatencyMs !== undefined) {
+        const due = now + opts.sendLatencyMs;
+        return new Promise<void>((resolve) => dueSends.push({ due, resolve }));
+      }
+      return Promise.resolve();
     },
     playScene: async (scene) => {
       stopRunningProgram();
@@ -211,6 +219,18 @@ function setup(opts: SetupOptions = {}) {
     /** Advances the fake clock, then fires every active interval once. */
     tick(ms: number) {
       now += ms;
+      for (const t of [...intervals.values()]) t.fn();
+    },
+    /** Advances the fake clock and resolves the sends whose latency has passed (fires no interval). */
+    advance(ms: number) {
+      now += ms;
+      for (const s of dueSends.splice(0).sort((a, b) => a.due - b.due)) {
+        if (s.due <= now) s.resolve();
+        else dueSends.push(s);
+      }
+    },
+    /** Fires every active interval once. */
+    fire() {
       for (const t of [...intervals.values()]) t.fn();
     },
     /** The user moves the lamp's brightness slider. */
@@ -310,27 +330,30 @@ test('animated: fps = min(program.fps ?? 10, maxFps, transport maxFps); interval
   }
 });
 
-test('animated: each tick emits onFrame; sends only when the previous send resolved (dropped otherwise)', async () => {
+test('animated: a tick while the previous send is in flight is dropped: neither sent nor shown (the preview shows what the lamp gets)', async () => {
   const h = setup({ holdSends: true });
   const frames: Frame[] = [];
   const unsubscribe = h.player.onFrame((f) => frames.push(f));
 
-  await h.player.play(ANIMATED); // t=0: emitted and sent (the send stays in flight)
-  h.tick(100); // t=100: emitted, dropped
-  h.tick(100); // t=200: emitted, dropped
+  await h.player.play(ANIMATED); // t=0: shown and sent (the send stays in flight)
+  h.tick(100); // t=100: dropped
+  h.tick(100); // t=200: dropped
   expect(h.renders.map((r) => r.tMs)).toEqual([0, 100, 200]);
-  expect(frames).toHaveLength(3);
-  expect(h.sent).toEqual([frames[0]]);
+  expect(frames).toHaveLength(1);
+  expect(h.sent).toEqual(frames);
 
   await h.releaseSends(); // dropped frames are not sent later
   expect(h.sent).toHaveLength(1);
 
-  h.tick(100); // t=300: emitted and sent
-  expect(h.sent).toEqual([frames[0], frames[3]]);
+  h.tick(100); // t=300: shown and sent
+  expect(frames).toHaveLength(2);
+  expect(h.sent).toEqual(frames);
 
   unsubscribe();
+  await h.releaseSends();
   h.tick(100);
-  expect(frames).toHaveLength(4);
+  expect(frames).toHaveLength(2);
+  expect(h.sent).toHaveLength(3);
   expect(h.renders).toHaveLength(5);
 });
 
@@ -740,7 +763,7 @@ describe('flash limiter', () => {
     expect(shown.length).toBeLessThan(41);
   });
 
-  test('frames the limiter drops are neither sent nor shown; stop() and play() reset it', async () => {
+  test('frames the limiter drops are neither sent nor shown', async () => {
     const h = setup({ render: flashing });
     const shown: Frame[] = [];
     h.player.onFrame((f) => shown.push(f));
@@ -752,28 +775,113 @@ describe('flash limiter', () => {
     };
 
     await h.player.play(ANIMATED);
-    await ticks(6); // t = 100..600: 6 swings, all admitted
+    await ticks(6); // 6 swings, all admitted
     expect(h.sent).toHaveLength(7);
     expect(shown).toEqual(h.sent);
 
-    await ticks(1); // t = 700: the 7th swing within a second
+    await ticks(1); // the 7th swing within a second
     expect(h.sent).toHaveLength(7);
     expect(shown).toHaveLength(7);
+  });
 
-    // stop() forgets the history: a new play starts with a clean window (the clock has not moved a second)
-    h.player.stop();
+  test('the history survives play() and stop(): a flashing program restarted every 250 ms stays within FLASH_RULE', async () => {
+    const h = setup({ render: flashing });
+    const shown: Frame[] = [];
+    const shownAt: number[] = [];
+    h.player.onFrame((f) => {
+      shown.push(f);
+      shownAt.push(h.now());
+    });
+
+    for (let i = 0; i < 16; i++) {
+      await h.player.play({ ...ANIMATED, id: `p-anim-${i % 2}` });
+      for (const ms of [100, 100, 50]) {
+        h.tick(ms);
+        await flush();
+      }
+      if (i % 4 === 3) h.player.stop();
+    }
+
+    expect(maxSwingsInWindow(redLevels(h.sent, h.sentAt))).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+    expect(maxSwingsInWindow(redLevels(shown, shownAt))).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+    expect(shown).toEqual(h.sent);
+  });
+
+  test('the first frame of a new program is judged against what the lamp last showed (static frames count too)', async () => {
+    const h = setup();
+    const black: LightProgram = { ...STATIC, id: 'p-black', name: 'Black', layers: [{ effect: 'solid', colors: ['#000000'] }] };
+    const red = (name: string): PlayerDeps['render'] => (program, _tMs, params, segmentCount) =>
+      flashing(program, program.name === name ? 0 : 100, params, segmentCount);
+    const g = setup({ render: red(STATIC.name) }); // STATIC renders red, everything else black
+    for (let i = 0; i < 3; i++) {
+      await g.player.play(STATIC); // red
+      await flush();
+      await g.player.play(black); // black
+      await flush();
+    }
+    expect(g.sent).toHaveLength(6); // 5 swings of static frames, all shown (never limited) but remembered
+    await g.player.play(ANIMATED); // black: the same level the lamp shows, no swing
+    await flush();
+    expect(g.sent).toHaveLength(7);
+    await g.player.play(STATIC); // red static: always shown (the 6th swing)
+    await flush();
+    expect(g.sent).toHaveLength(8);
+    await g.player.play(ANIMATED); // black first frame: a 7th swing inside the second, dropped
+    await flush();
+    expect(g.sent).toHaveLength(8);
+    expect(h.sent).toHaveLength(0);
+  });
+
+  test('after the lamp was idle for windowMs, a new program\'s first frame is admitted', async () => {
+    const h = setup({ render: flashing });
     await h.player.play(ANIMATED);
-    await ticks(6);
-    expect(h.sent).toHaveLength(14);
-    expect(shown).toHaveLength(14);
-    await ticks(1);
-    expect(h.sent).toHaveLength(14);
+    for (let i = 0; i < 6; i++) {
+      h.tick(100);
+      await flush();
+    }
+    expect(h.sent).toHaveLength(7); // red at the end, 6 swings in the last 600 ms
+    h.player.stop();
+    h.tick(FLASH_RULE.windowMs); // idle: black would be a swing, now outside the window
+    await h.player.play({ ...ANIMATED, id: 'p-anim-2' }); // its first frame is black (t = 0 of the clock? no: red)
+    await flush();
+    expect(h.sent).toHaveLength(8);
+    h.tick(100);
+    await flush();
+    expect(h.sent).toHaveLength(9);
+  });
 
-    // play() alone resets it too
-    await h.player.play({ ...ANIMATED, id: 'p-anim-2' });
-    await ticks(6);
-    expect(h.sent).toHaveLength(21);
-    expect(shown).toHaveLength(21);
+  describe('sends in flight (the lamp is slower than the animation)', () => {
+    const square = (periodMs: number): PlayerDeps['render'] => (_program, tMs, _params, segmentCount) => ({
+      colors: Array.from({ length: segmentCount }, () => (Math.floor(tMs / (periodMs / 2)) % 2 === 0 ? RED : BLACK)),
+      brightness: 100,
+      kelvin: null,
+    });
+    const cases: [number, number, number][] = [];
+    for (const fps of [20, 30]) for (const latency of [70, 110, 150]) for (const period of [90, 130, 170]) cases.push([fps, latency, period]);
+
+    test.each(cases)(
+      'at %i fps with %i ms sends and a %i ms period, what reaches the lamp stays within FLASH_RULE and the preview shows exactly the frames sent',
+      async (fps, latency, period) => {
+        const h = setup({ render: square(period), sendLatencyMs: latency, transportMaxFps: 30 });
+        const shown: Frame[] = [];
+        const shownAt: number[] = [];
+        h.player.onFrame((f) => {
+          shown.push(f);
+          shownAt.push(h.now());
+        });
+        await h.player.play({ ...ANIMATED, fps });
+        const step = h.intervalPeriods()[0];
+        for (let t = 0; t < 4000; t += step) {
+          h.advance(step);
+          await flush();
+          h.fire();
+          await flush();
+        }
+        expect(maxSwingsInWindow(redLevels(h.sent, h.sentAt))).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+        expect(shown).toEqual(h.sent);
+        expect(h.sent.length).toBeGreaterThan(8);
+      },
+    );
   });
 
   test('play() calls lamp.cancelSequence() before its first lamp call; static frames and setParam are not limited', async () => {
@@ -848,6 +956,39 @@ describe('flash limiter', () => {
         ],
       },
     ];
+
+    test.each([7, 14, 15])(
+      'at %i segments, restarted every 250 ms and with the mask variants alternated every 250 ms, sent and shown stay within FLASH_RULE',
+      async (segments) => {
+        const [odd, , even] = compositions(segments);
+        const schedules: LightProgram[][] = [[odd], [even], [odd, even]];
+        for (const schedule of schedules) {
+          const h = setup({ render: renderFrame, segments });
+          const shown: Frame[] = [];
+          const shownAt: number[] = [];
+          h.player.onFrame((f) => {
+            shown.push(f);
+            shownAt.push(h.now());
+          });
+          for (let i = 0; i < 16; i++) {
+            await h.player.play(schedule[i % schedule.length]);
+            for (const ms of [100, 100, 50]) {
+              h.tick(ms);
+              await flush();
+            }
+          }
+          for (const ch of ['r', 'g', 'b'] as const) {
+            const level = (frames: Frame[], times: number[]) =>
+              frames.map((f, i) => ({ t: times[i], v: lampLevels(f)[ch] }));
+            const sentSwings = maxSwingsInWindow(level(h.sent, h.sentAt));
+            expect([schedule.map((p) => p.id), ch, sentSwings]).toEqual([schedule.map((p) => p.id), ch, expect.any(Number)]);
+            expect(sentSwings).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+            expect(maxSwingsInWindow(level(shown, shownAt))).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+          }
+          expect(shown).toEqual(h.sent);
+        }
+      },
+    );
 
     test.each([7, 14, 15])('at %i segments what is sent and shown stays within FLASH_RULE on every channel', async (segments) => {
       for (const program of compositions(segments)) {
