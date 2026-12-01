@@ -3,7 +3,8 @@
  */
 import { kelvinToRgb, type RGB } from '../color';
 import type { Frame } from '../govee/types';
-import { EFFECT_TYPES, type Keyframe, type Layer, type ParamValues, type ProgramSpec } from './program';
+import { FLASH_RULE, lampLevels, maxSwingsInWindow } from './flash';
+import { EFFECT_TYPES, type Easing, type Keyframe, type Layer, type ParamValues, type ProgramSpec } from './program';
 import { renderFrame } from './render';
 
 const N = 15;
@@ -91,6 +92,25 @@ describe('effects', () => {
     expect(render(program([{ effect: 'solid', colors: ['kelvin:2700'], opacity: 50 }])).kelvin).toBeNull();
   });
 
+  test('frame.kelvin stays null on every frame while a layer moves, even when a breath peaks at that white', () => {
+    const breathe = program([{ effect: 'breathe', colors: ['kelvin:2700'], speed: 18 }]);
+    const kelvins: (number | null | undefined)[] = [];
+    for (let t = 0; t <= 25000; t += 100) kelvins.push(render(breathe, t).kelvin);
+    expect(kelvins.filter((k) => k !== null)).toEqual([]);
+    // still layers (solid, or any effect at speed 0) keep it
+    expect(render(program([{ effect: 'breathe', colors: ['kelvin:2700'], speed: 0 }]), 5000).kelvin).toBe(2700);
+  });
+
+  test('frame.kelvin is clamped to the lamp range 2000-9000 K, also for a "$param" white', () => {
+    const p = program([{ effect: 'solid', colors: ['$w'] }], {
+      kind: 'static',
+      params: [{ key: 'w', label: 'White', type: 'color', default: 'warmwhite' }],
+    });
+    expect(render(p, 0, { w: 'kelvin:50000' }).kelvin).toBe(9000);
+    expect(render(p, 0, { w: 'kelvin:1500' }).kelvin).toBe(2000);
+    expect(render(p, 0).kelvin).toBe(2700);
+  });
+
   test('gradient: segment 0 = first color, segment 14 = last color (speed 0)', () => {
     const f = render(program([{ effect: 'gradient', colors: ['#ff0000', '#00ff00', '#0000ff'], speed: 0 }]));
     expect(f.colors[0]).toEqual(RED);
@@ -173,6 +193,18 @@ describe('effects', () => {
     for (let i = head; i > head - 3; i--) expect(sum(f.colors[i - 1])).toBeLessThan(sum(f.colors[i]));
   });
 
+  test('meteor bounce: the head runs up and back down without jumping, reaching both ends', () => {
+    const p = program([{ effect: 'meteor', colors: ['#ffffff'], speed: 50, intensity: 0, direction: 'bounce' }]);
+    const heads: number[] = [];
+    for (let t = 0; t <= 8000; t += 100) {
+      const f = render(p, t);
+      if (isLit(f)) heads.push(brightestIndex(f));
+    }
+    const jumps = heads.slice(1).map((h, i) => Math.abs(h - heads[i]));
+    expect(Math.max(...jumps)).toBeLessThanOrEqual(1);
+    expect([Math.min(...heads), Math.max(...heads)]).toEqual([0, 14]);
+  });
+
   test('meteor: more intensity means a longer tail', () => {
     const lit = (intensity: number) =>
       render(program([{ effect: 'meteor', colors: ['#ffffff'], speed: 0, intensity }])).colors.filter(
@@ -230,7 +262,7 @@ describe('effects', () => {
     expect(new Set(f.colors.map((c) => c.g)).size).toBeGreaterThan(1);
   });
 
-  test('strobe never flashes more than 3 times per second, even at speed 100+', () => {
+  test('strobe never flashes more than 2 times per second, even at speed 100+', () => {
     for (const speed of [100, 250]) {
       const p = program([{ effect: 'strobe', colors: ['#ffffff'], speed }]);
       const rises: number[] = [];
@@ -242,7 +274,7 @@ describe('effects', () => {
       }
       expect(rises.length).toBeGreaterThan(3);
       for (const start of rises) {
-        expect(rises.filter((t) => t >= start && t < start + 1000).length).toBeLessThanOrEqual(3);
+        expect(rises.filter((t) => t >= start && t < start + 1000).length).toBeLessThanOrEqual(2);
       }
     }
   });
@@ -369,6 +401,34 @@ describe('params, layers and brightness', () => {
     expect(top.colors[14]).toEqual(BLUE);
   });
 
+  test('a layer runs bottom to top over its segments, in whatever order they are listed', () => {
+    const over = (segments: number[]) =>
+      render(program([{ effect: 'gradient', colors: ['#ff0000', '#0000ff'], speed: 0, segments }]));
+    const listedDown = over([14, 13, 12, 11, 10]);
+    expect(listedDown.colors[10]).toEqual(RED);
+    expect(listedDown.colors[14]).toEqual(BLUE);
+    expect(listedDown).toEqual(over([10, 11, 12, 13, 14]));
+    const chase = (segments: number[]) =>
+      brightestIndex(render(program([{ effect: 'chase', colors: ['#ffffff'], speed: 0, intensity: 0, segments }])));
+    expect(chase([12, 3, 7])).toBe(3);
+  });
+
+  test('the segments effect keeps colors[j] on segments[j] as listed, skipping unusable and repeated indexes', () => {
+    const listed = render(
+      program([{ effect: 'segments', colors: ['#ff0000', '#00ff00', '#0000ff'], segments: [14, 13, 12] }]),
+    );
+    expect(listed.colors.slice(12)).toEqual([BLUE, GREEN, RED]);
+    const skipped = render(
+      program([{ effect: 'segments', colors: ['#ff0000', '#0000ff', '#00ff00'], segments: [20, 3, 4] }]),
+    );
+    expect([skipped.colors[3], skipped.colors[4]]).toEqual([BLUE, GREEN]);
+    // a repeated index keeps its first color, like the normalizer keeps its first appearance
+    const repeated = render(
+      program([{ effect: 'segments', colors: ['#0000ff', '#ff0000', '#00ff00'], segments: [3, 3, 4] }]),
+    );
+    expect([repeated.colors[3], repeated.colors[4]]).toEqual([BLUE, GREEN]);
+  });
+
   test('opacity 0 layer changes nothing; blend add clamps at 255; multiply by white is identity; max takes channel max', () => {
     const base: Layer = { effect: 'gradient', colors: ['#204060', '#e0a010'], speed: 0 };
     const baseFrame = render(program([base]));
@@ -393,6 +453,128 @@ describe('params, layers and brightness', () => {
     expect(render(withParam, 0, {}).brightness).toBe(70);
     // the lamp applies program brightness; colors stay full strength
     expect(render(program(layers, { brightness: 40 })).colors).toEqual(all(RED));
+  });
+});
+
+describe('flash safety: every single effect, and any number of strobes, stays within 2 flashes a second', () => {
+  const W = '#ffffff';
+  const K = '#000000';
+  const R = '#ff0000';
+  const alternate = (count: number): string[] => Array.from({ length: count }, (_, i) => (i % 2 ? K : W));
+  const speedParam: Partial<ProgramSpec> = { params: [{ key: 's', label: 'Speed', type: 'number', default: 50 }] };
+  const fast: ParamValues = { s: 1000 };
+  const easings: Easing[] = ['step', 'easeOut', 'easeIn', 'linear'];
+  const corpus: [string, ProgramSpec, ParamValues][] = [
+    [
+      'colorCycle red/black, 500 ms, speed 100',
+      program([{ effect: 'colorCycle', colors: [R, K], speed: 100 }], { durationMs: 500 }),
+      {},
+    ],
+    [
+      'colorCycle white/black, 500 ms, speed 100',
+      program([{ effect: 'colorCycle', colors: [W, K], speed: 100 }], { durationMs: 500 }),
+      {},
+    ],
+    [
+      'colorCycle red/black, 500 ms, "$s" = 1000',
+      program([{ effect: 'colorCycle', colors: [R, K], speed: '$s' }], { durationMs: 500, ...speedParam }),
+      fast,
+    ],
+    [
+      'colorCycle white/black, 500 ms, "$s" = 1000',
+      program([{ effect: 'colorCycle', colors: [W, K], speed: '$s' }], { durationMs: 500, ...speedParam }),
+      fast,
+    ],
+    [
+      'colorCycle with 15 alternating colours, 500 ms, speed 100',
+      program([{ effect: 'colorCycle', colors: alternate(15), speed: 100 }], { durationMs: 500 }),
+      {},
+    ],
+    [
+      'keyframes: 32 alternating stops in 500 ms',
+      program([{ effect: 'keyframes', colors: [], keyframes: alternate(32).map((c, i) => ({ at: i / 32, colors: [c] })) }], {
+        durationMs: 500,
+      }),
+      {},
+    ],
+    [
+      'keyframes: 32 alternating stops crammed into 5 % of 500 ms, mixed easings',
+      program(
+        [
+          {
+            effect: 'keyframes',
+            colors: [],
+            keyframes: alternate(32).map((c, i) => ({ at: i / 640, colors: [c], easing: easings[i % 4] })),
+          },
+        ],
+        { durationMs: 500 },
+      ),
+      {},
+    ],
+    [
+      'three stacked strobes (white 100, black 85, white 70)',
+      program([
+        { effect: 'strobe', colors: [W], speed: 100 },
+        { effect: 'strobe', colors: [K], speed: 85 },
+        { effect: 'strobe', colors: [W], speed: 70 },
+      ]),
+      {},
+    ],
+    ['strobe at speed 100', program([{ effect: 'strobe', colors: [W], speed: 100 }]), {}],
+    ['strobe at "$s" = 1000', program([{ effect: 'strobe', colors: [W], speed: '$s' }], speedParam), fast],
+    ['breathe at speed 100', program([{ effect: 'breathe', colors: [W, R], speed: 100, intensity: 100 }]), {}],
+    ['chase at speed 100', program([{ effect: 'chase', colors: [W, K], speed: 100, intensity: 30 }]), {}],
+    ['meteor at speed 100', program([{ effect: 'meteor', colors: [W], speed: 100, intensity: 100 }]), {}],
+    [
+      'meteor bouncing at speed 100',
+      program([{ effect: 'meteor', colors: [W], speed: 100, intensity: 100, direction: 'bounce' }]),
+      {},
+    ],
+    ['wave at speed 100', program([{ effect: 'wave', colors: [W, K], speed: 100, intensity: 100 }]), {}],
+    ['rainbow at speed 100', program([{ effect: 'rainbow', colors: [], speed: 100 }]), {}],
+    ['sparkle at speed 100', program([{ effect: 'sparkle', colors: [K, W], speed: 100, intensity: 100, seed: 1 }]), {}],
+    ['gradient at speed 100', program([{ effect: 'gradient', colors: [W, K], speed: 100 }]), {}],
+    ['fire at speed 100', program([{ effect: 'fire', colors: [], speed: 100, intensity: 100 }]), {}],
+    ['aurora at speed 100', program([{ effect: 'aurora', colors: [], speed: 100 }]), {}],
+  ];
+
+  /**
+   * "ok", or where a channel made more than 4 swings (2 flashes) in one second: sampled every 33
+   * and 100 ms, at two phases, for 6 s.
+   */
+  function flashCheck(p: ProgramSpec, params: ParamValues): string {
+    for (const step of [33, 100]) {
+      for (const offset of [0, step / 2]) {
+        const samples: { t: number; r: number; g: number; b: number }[] = [];
+        for (let t = offset; t <= offset + 6000; t += step) samples.push({ t, ...lampLevels(render(p, t, params)) });
+        for (const channel of ['r', 'g', 'b'] as const) {
+          const swings = maxSwingsInWindow(
+            samples.map((s) => ({ t: s.t, v: s[channel] })),
+            FLASH_RULE.windowMs,
+            FLASH_RULE.threshold,
+          );
+          if (swings > 4) return `${swings} swings in a second (every ${step} ms from ${offset} ms, channel ${channel})`;
+        }
+      }
+    }
+    return 'ok';
+  }
+
+  test.each(corpus)('%s', (_, p, params) => {
+    expect(flashCheck(p, params)).toBe('ok');
+  });
+
+  test('fire at full speed, for many seeds, palettes and flame heights', () => {
+    const failures: string[] = [];
+    for (const colors of [[], [W], ['#ff2a00', '#ffcc00']]) {
+      for (const intensity of [50, 100]) {
+        for (let seed = 1; seed <= 8; seed++) {
+          const result = flashCheck(program([{ effect: 'fire', colors, speed: 100, intensity, seed }]), {});
+          if (result !== 'ok') failures.push(`[${colors.join(', ')}] intensity ${intensity} seed ${seed}: ${result}`);
+        }
+      }
+    }
+    expect(failures).toEqual([]);
   });
 });
 

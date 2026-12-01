@@ -58,11 +58,10 @@ test('unparseable color dropped + warning; "$key" of a color param kept', () => 
     }),
   );
   expect(program.layers[0].colors).toEqual(['#ff0000', '$tint', 'warmwhite']);
-  expect(warnings).toHaveLength(4);
-  const text = warnings.join('\n');
-  expect(text).toMatch(/banana/);
-  expect(text).toMatch(/\$level/);
-  expect(text).toMatch(/\$nope/);
+  expect(warnings).toHaveLength(1); // one warning for the colors field, naming the first three problems
+  expect(warnings[0]).toMatch(/banana/);
+  expect(warnings[0]).toMatch(/\$level/);
+  expect(warnings[0]).toMatch(/\$nope/);
 });
 
 test('the same problem in the same place is reported once', () => {
@@ -161,6 +160,19 @@ test('segments effect keeps "" and "off"; an unreadable color becomes "off" so p
   );
   expect(program.layers[0].colors).toEqual(['#ff0000', '', 'off', 'off', '#0000ff']);
   expect(warnings).toHaveLength(1);
+});
+
+test('segments effect: a removed index takes its color with it, so every color stays on its segment', () => {
+  const raw = spec([{ effect: 'segments', colors: ['#ff0000', '#0000ff', '#ffffff', '#00ff00'], segments: [20, 3, 3, 4] }], {
+    kind: 'static',
+  });
+  const { program, warnings } = normalizeProgram(raw);
+  expect(program.layers).toEqual([{ effect: 'segments', colors: ['#0000ff', '#00ff00'], segments: [3, 4] }]);
+  expect(warnings).toHaveLength(1);
+  expect(renderFrame(program, 0, {}, 15)).toEqual(renderFrame(raw as unknown as ProgramSpec, 0, {}, 15));
+  // other effects spread their colors bottom to top over whatever segments are left
+  const gradient = normalizeProgram(spec([{ effect: 'gradient', colors: ['#ff0000', '#0000ff'], segments: [20, 4, 3] }]));
+  expect(gradient.program.layers[0]).toEqual({ effect: 'gradient', colors: ['#ff0000', '#0000ff'], segments: [4, 3] });
 });
 
 test('kind "native" without native -> "static" + warning', () => {
@@ -262,7 +274,8 @@ test('an effect that needs colors gets warm white when none are usable; rainbow 
     ]),
   );
   expect(program.layers.map((l) => l.colors)).toEqual([['warmwhite'], [], []]);
-  expect(warnings).toHaveLength(2);
+  expect(warnings).toHaveLength(1);
+  expect(warnings[0]).toMatch(/banana.*warm white/);
 });
 
 test('param default coerced to its type; min > max swapped', () => {
@@ -292,13 +305,14 @@ test('params: "$" prefix stripped from keys, duplicates and unusable entries dro
         { key: '$tint', label: 'Tint', type: 'color', default: '#ff0000' },
         { key: 'tint', label: 'Again', type: 'color', default: '#00ff00' },
         { key: '', label: 'Nameless', type: 'number', default: 1 },
+        { key: '$', label: 'Dollar', type: 'number', default: 1 },
         'speed',
       ],
     }),
   );
   expect(program.params).toEqual([{ key: 'tint', label: 'Tint', type: 'color', default: '#ff0000' }]);
   expect(program.layers[0].colors).toEqual(['$tint']);
-  expect(warnings).toHaveLength(4);
+  expect(warnings).toHaveLength(5); // one per param that changed or went
 });
 
 test('kelvin 50000 in a color "kelvin:50000" clamped to 9000', () => {
@@ -424,6 +438,10 @@ test('nonsense always normalizes to a renderable program, and normalizing again 
     }),
     spec(Array.from({ length: 30 }, (_, i) => ({ effect: 'sparkle', colors: ['blue', 'white'], seed: i }))),
     spec([{ effect: 'gradient', colors: ['red', 'blue'], segments: 'top', blend: 'overlay', seed: 'abc' }]),
+    spec([{ effect: 'segments', colors: ['red', 'blue', 'kelvin:1', 'green', 9], segments: [20, 3, 3, 4, 5] }], {
+      emoji: '🔥'.repeat(30),
+      tags: Array.from({ length: 50 }, (_, i) => `${i}`.repeat(30)),
+    }),
   ];
   for (const input of nonsense) {
     const first = normalizeProgram(input);
@@ -434,6 +452,123 @@ test('nonsense always normalizes to a renderable program, and normalizing again 
     expect(second.warnings).toEqual([]);
     expect(second.program).toEqual(first.program);
   }
+});
+
+describe('bounded output: capped fields, short warnings, one warning per field', () => {
+  const SOLID = [{ effect: 'solid', colors: ['#ff0000'] }];
+  /** A lone half of a surrogate pair: a cut through the middle of an emoji. */
+  const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+  test('a long color list is cut before it is read: 3000 unknown names give one short warning', () => {
+    const colors = Array.from({ length: 3000 }, (_, i) => `name${i}`);
+    const { program, warnings } = normalizeProgram(spec([{ effect: 'chase', colors }]));
+    expect(program.layers[0].colors).toEqual(['warmwhite']);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].length).toBeLessThan(300);
+  });
+
+  test('a warning quotes at most 40 characters of a value, and never cuts an emoji in half', () => {
+    const long = 'q'.repeat(5000);
+    const layer = { effect: 'solid', colors: [long, `a${'🔥'.repeat(100)}`, '#ff0000'], speed: `$${'z'.repeat(5000)}`, [long]: 1 };
+    const { warnings } = normalizeProgram(
+      spec([layer], {
+        brightness: long,
+        params: [
+          { key: `$${long}`, label: 'Long', type: 'number', default: 1 },
+          { key: long, label: 'Again', type: 'number', default: 2 },
+        ],
+        version: BigInt(`9${'0'.repeat(99)}`),
+      }),
+    );
+    // param key, param defined twice, unknown field, colors, speed, brightness, version
+    expect(warnings).toHaveLength(7);
+    for (const w of warnings) {
+      expect(w).not.toMatch(/q{41}|z{41}|0{41}|(🔥){40}/u);
+      expect(w).not.toMatch(LONE_SURROGATE);
+      expect(w.length).toBeLessThan(300);
+    }
+    expect(warnings.join('\n')).toContain(`"${'q'.repeat(40)}…"`);
+  });
+
+  test('emoji: at most 16 UTF-16 units; a longer one keeps its first emoji, ZWJ sequences included', () => {
+    const emojiOf = (emoji: string) => normalizeProgram(spec(SOLID, { emoji }));
+    const fire = emojiOf('🔥'.repeat(2000));
+    expect(fire.program.emoji).toBe('🔥');
+    expect(fire.warnings).toHaveLength(1);
+    expect(fire.warnings[0].length).toBeLessThan(200);
+    const family = '👨‍👩‍👧‍👦';
+    expect(emojiOf(family)).toEqual({ program: expect.objectContaining({ emoji: family }), warnings: [] });
+    expect(emojiOf(`${family}${'🔥'.repeat(5)}`).program.emoji).toBe(family);
+    expect(emojiOf('🇯🇵'.repeat(5)).program.emoji).toBe('🇯🇵');
+    expect(emojiOf('1️⃣'.repeat(9)).program.emoji).toBe('1️⃣');
+    expect(emojiOf('👍🏽'.repeat(9)).program.emoji).toBe('👍🏽');
+  });
+
+  test('tags: at most 10, each at most 24 characters, text only, with one warning', () => {
+    const many = normalizeProgram(spec(SOLID, { tags: Array.from({ length: 5000 }, (_, i) => `tag${i}`) }));
+    expect(many.program.tags).toEqual(Array.from({ length: 10 }, (_, i) => `tag${i}`));
+    expect(many.warnings).toHaveLength(1);
+    const odd = normalizeProgram(spec(SOLID, { tags: ['cozy', 'x'.repeat(30), 7, null, 'warm'] }));
+    expect(odd.program.tags).toEqual(['cozy', 'x'.repeat(24), 'warm']);
+    expect(odd.warnings).toHaveLength(1);
+  });
+
+  test('a scene name is at most 60 characters', () => {
+    const { program, warnings } = normalizeProgram({
+      name: 'S',
+      kind: 'native',
+      layers: [],
+      native: { kind: 'scene', code: 2, name: 'n'.repeat(100) },
+    });
+    expect(program.native).toEqual({ kind: 'scene', code: 2, name: 'n'.repeat(60) });
+    expect(warnings).toHaveLength(1);
+  });
+
+  test('one warning per field: numeric strings out of range, keyframe position and colors, segment indexes', () => {
+    const { program, warnings } = normalizeProgram(
+      spec(
+        [
+          {
+            effect: 'keyframes',
+            colors: [],
+            keyframes: [
+              { at: 'x', colors: ['red'] },
+              { at: 0, colors: ['blue'] },
+              { at: 0.5, colors: ['banana'] },
+            ],
+          },
+          { effect: 'solid', colors: ['red'], segments: [40, 3, 3, -1] },
+        ],
+        { brightness: '500', params: [{ key: 'level', label: 'Level', type: 'number', default: '500', min: 0, max: 100 }] },
+      ),
+    );
+    expect(program.brightness).toBe(100);
+    expect(program.layers[0].keyframes).toEqual([{ at: 0, colors: ['blue'] }]);
+    expect(program.layers[1].segments).toEqual([3]);
+    expect(program.params?.[0].default).toBe(100);
+    // brightness, keyframe 1 position, keyframe 3 colors, layer 2 segments, param default
+    expect(warnings).toHaveLength(5);
+
+    const scene = normalizeProgram({ name: 'S', kind: 'native', layers: [], native: { kind: 'scene', code: '2.5' } });
+    expect(scene.program.native).toEqual({ kind: 'scene', code: 3 });
+    expect(scene.warnings).toHaveLength(1);
+
+    const fields = normalizeProgram({ name: 'P', kind: 'static', colour: 'red', glow: 1, mood: 'x', layers: SOLID });
+    expect(fields.program).toEqual({ name: 'P', kind: 'static', layers: SOLID });
+    expect(fields.warnings).toHaveLength(1);
+    expect(fields.warnings[0]).toMatch(/colour.*glow.*mood/);
+  });
+
+  test('at most 20 warnings, then one line that says how many more', () => {
+    const keyframes = Array.from({ length: 32 }, (_, i) => ({ at: i / 32, colors: ['banana', 'red'], brightness: 500 }));
+    const layers = Array.from({ length: 8 }, () => ({ effect: 'keyframes', colors: [], keyframes }));
+    const { program, warnings } = normalizeProgram(spec(layers));
+    expect(program.layers).toHaveLength(8);
+    expect(program.layers[7].keyframes?.[31]).toEqual({ at: 31 / 32, colors: ['red'], brightness: 100 });
+    // 8 layers x 32 keyframes x 2 fields (colors, brightness) = 512 changes
+    expect(warnings).toHaveLength(21);
+    expect(warnings[20]).toMatch(/492 more/);
+  });
 });
 
 test('defaultParamValues maps key -> default', () => {

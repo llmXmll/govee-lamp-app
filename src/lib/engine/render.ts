@@ -4,17 +4,23 @@
  * blend modes, keyframes and "$param" references. Same inputs always give the same frame.
  *
  * Conventions (they implement the field descriptions in program.ts):
- * - An effect runs in its layer's own coordinates: local index 0 is the first segment the layer
- *   covers (the bottom of the lamp when `segments` is omitted).
+ * - An effect runs in its layer's own coordinates, bottom to top: local index 0 is the lowest
+ *   segment the layer covers (the bottom of the lamp when `segments` is omitted), whatever order
+ *   `segments` lists them in. Only the segments effect follows the list: colors[j] -> segments[j].
  * - Timing: one cycle lasts 4000 * 50 / speed ms (speed 50 = 4 s, speed 0 = frozen). colorCycle
  *   makes one pass over durationMs at speed 50 (scaled by speed); keyframes follow durationMs as
  *   written. `loop: false` holds the last state of keyframes and colorCycle after one pass.
+ * - Flash limit (WCAG 2.3.1, see flash.ts): one effect alone never changes the whole lamp more than
+ *   2 times a second, at any speed (also "$param" speeds far above 100) and any durationMs: a
+ *   colorCycle or keyframe step lasts at least MIN_STEP_MS, and all strobe layers share one clock
+ *   of at least STROBE_MIN_PERIOD_MS. Mixed layers are the player's frame limiter's job.
  * - Randomness (sparkle, fire, aurora) hashes seed + time bucket + segment: no Math.random/Date.
  * - Where an effect has nothing to draw (around a meteor or flame, a strobe when off, wave and chase
  *   without colors[1], segments past the end of colors) the layer below stays visible.
  * - Program brightness is returned as Frame.brightness (the lamp applies it); layer opacity and
  *   keyframe brightness scale colors. Frame.kelvin is set when the whole lamp shows exactly one
- *   white temperature taken from the program's colors.
+ *   white temperature taken from the program's colors and no drawn layer moves, clamped to the
+ *   lamp's 2000-9000 K.
  */
 import {
   BLACK,
@@ -27,6 +33,7 @@ import {
   type ParsedColor,
   type RGB,
 } from '../color';
+import { H8076_PROFILE } from '../govee/profile';
 import type { Frame } from '../govee/types';
 import { EFFECT_TYPES, type Easing, type EffectType, type Layer, type ParamValues, type ProgramSpec } from './program';
 
@@ -67,8 +74,20 @@ const DEFAULT_BRIGHTNESS = 100;
 const CYCLE_MS_TIMES_SPEED = 4000 * 50;
 /** Twinkle length of sparkle at speed 50. */
 const SPARKLE_MS = 1000;
-/** Fire at speed 50: how often the flicker changes, in ms. */
-const FIRE_FLICKER_MS = 150;
+/**
+ * Flash limit (see flash.ts): the shortest colorCycle step and the shortest keyframe step that
+ * changes the light. A step holds at most one big change, so any second holds at most 4 of them
+ * (2 flashes), with room for a 10 fps sampler's timing jitter (3 x 400 ms > 1000 + 100 ms).
+ */
+const MIN_STEP_MS = 400;
+/** Flash limit for strobes: the shortest on + off period (half on, half off): under 2 flashes a second. */
+const STROBE_MIN_PERIOD_MS = 600;
+/**
+ * Fire at speed 50: how long the flame pattern takes to change, in ms. Slow on purpose (flash
+ * limit): the liveliness comes from tongues rising, which moves light along the lamp instead of
+ * switching the whole flame at once.
+ */
+const FIRE_CHANGE_MS = 1200;
 /** Fire at speed 50: how long a flame tongue takes to rise one segment, in ms. */
 const FIRE_RISE_MS = 170;
 
@@ -88,6 +107,8 @@ interface Ctx {
   loop: boolean;
   /** White temperatures used by this frame (to detect an all-white frame). */
   kelvins: ParsedColor[];
+  /** One clock for every strobe layer (on + off, ms); 0 when no strobe moves. */
+  strobePeriodMs: number;
 }
 
 /** A layer's fields, resolved and clamped for this frame. */
@@ -101,6 +122,8 @@ interface LayerState {
   seed: number;
   /** Resolved colors (unusable ones skipped); empty only for effects that do not need colors. */
   palette: RGB[];
+  /** The keyframes effect's steps; null for other effects. */
+  timeline: Timeline | null;
   layer: Layer;
 }
 
@@ -133,13 +156,16 @@ export function renderFrame(program: ProgramSpec, tMs: number, params: ParamValu
     ),
     loop: spec.loop !== false,
     kelvins: [],
+    strobePeriodMs: 0,
   };
 
   const frame: Channels = { r: new Float64Array(n), g: new Float64Array(n), b: new Float64Array(n) };
   const px: Pixels = { r: new Float64Array(n), g: new Float64Array(n), b: new Float64Array(n), a: new Float64Array(n) };
   const layers: unknown[] = Array.isArray(spec.layers) ? spec.layers : [];
+  ctx.strobePeriodMs = sharedStrobePeriod(layers, ctx);
+  let still = true;
   layers.forEach((layer, index) => {
-    if (isObject(layer)) drawLayer(layer as Layer, index, n, ctx, px, frame);
+    if (isObject(layer) && drawLayer(layer as Layer, index, n, ctx, px, frame)) still = false;
   });
 
   const colors: RGB[] = new Array(n);
@@ -153,29 +179,42 @@ export function renderFrame(program: ProgramSpec, tMs: number, params: ParamValu
       PROGRAM_RANGES.brightness.max,
     ),
   );
-  return { colors, brightness, kelvin: uniformKelvin(colors, ctx.kelvins) };
+  // A white is only reported for a frame that cannot change: on the lamp it switches to the white
+  // LEDs, which must not flip on and off as an animation passes through that white.
+  return { colors, brightness, kelvin: still ? uniformKelvin(colors, ctx.kelvins) : null };
 }
 
-function drawLayer(layer: Layer, index: number, n: number, ctx: Ctx, px: Pixels, frame: Channels): void {
+/** Draws one layer onto the frame; returns true when the layer is visible and can change over time. */
+function drawLayer(layer: Layer, index: number, n: number, ctx: Ctx, px: Pixels, frame: Channels): boolean {
   const opacity = percent(layer.opacity, ctx, DEFAULT_OPACITY) / 100;
-  if (opacity <= 0) return;
-  const cover = coveredSegments(layer.segments, n);
+  if (opacity <= 0) return false;
+  const timeline = layer.effect === 'keyframes' ? keyframeTimeline(layer.keyframes, ctx) : null;
+  const effect = layerEffect(layer, timeline);
+  const cover = coveredSegments(layer.segments, n, effect === 'segments');
   const m = cover ? cover.length : n;
-  if (m === 0) return;
+  if (m === 0) return false;
 
-  const state = layerState(layer, index, ctx);
+  const state = layerState(layer, effect, timeline, index, ctx);
   px.a.fill(0);
-  RENDERERS[state.effect](state, m, px, ctx);
+  RENDERERS[effect](state, m, px, ctx);
 
   const blend: Blend = BLENDS.has(layer.blend as string) ? (layer.blend as Blend) : 'normal';
   for (let j = 0; j < m; j++) {
     const alpha = px.a[j] * opacity;
-    if (!(alpha > 0)) continue;
     const i = cover ? cover[j] : j;
+    if (!(alpha > 0) || i < 0) continue;
     frame.r[i] = composite(blend, frame.r[i], px.r[j], alpha);
     frame.g[i] = composite(blend, frame.g[i], px.g[j], alpha);
     frame.b[i] = composite(blend, frame.b[i], px.b[j], alpha);
   }
+  return moves(state);
+}
+
+/** Whether a layer can look different at another time: keyframes always, solid and segments never, the rest unless frozen. */
+function moves(s: LayerState): boolean {
+  if (s.effect === 'keyframes') return true;
+  if (s.effect === 'solid' || s.effect === 'segments') return false;
+  return s.speed > 0;
 }
 
 function composite(blend: Blend, below: number, layer: number, alpha: number): number {
@@ -199,15 +238,32 @@ function composite(blend: Blend, below: number, layer: number, alpha: number): n
   return alpha >= 1 ? mixed : below + (mixed - below) * alpha;
 }
 
-/** Local -> lamp index map for `segments`, or null for the whole lamp. Invalid indexes are skipped. */
-function coveredSegments(segments: unknown, n: number): number[] | null {
+/**
+ * Local -> lamp index map for `segments`, or null for the whole lamp. Every effect runs bottom to
+ * top over the covered segments (local 0 = the lowest), whatever order they are listed in. The
+ * segments effect (`listed`) keeps the list as written, colors[j] -> segments[j], with -1 for an
+ * unusable or repeated index (the first one wins, as in the normalizer) so the colors after it
+ * keep their places.
+ */
+function coveredSegments(segments: unknown, n: number, listed: boolean): number[] | null {
   if (!Array.isArray(segments)) return null;
-  return segments.filter((i): i is number => Number.isInteger(i) && i >= 0 && i < n);
+  const usable = (i: unknown): i is number => Number.isInteger(i) && (i as number) >= 0 && (i as number) < n;
+  if (!listed) return [...new Set(segments.filter(usable))].sort((a, b) => a - b);
+  const seen = new Set<number>();
+  return segments.map((i: unknown) => {
+    if (!usable(i) || seen.has(i)) return -1;
+    seen.add(i);
+    return i;
+  });
 }
 
-function layerState(layer: Layer, index: number, ctx: Ctx): LayerState {
-  let effect: EffectType = EFFECTS.has(layer.effect) ? layer.effect : 'solid';
-  if (effect === 'keyframes' && usableKeyframes(layer.keyframes).length === 0) effect = 'colorCycle';
+/** The effect actually drawn: unknown -> solid; keyframes without usable keyframes -> colorCycle. */
+function layerEffect(layer: Layer, timeline: Timeline | null): EffectType {
+  const effect: EffectType = EFFECTS.has(layer.effect) ? layer.effect : 'solid';
+  return effect === 'keyframes' && !timeline ? 'colorCycle' : effect;
+}
+
+function layerState(layer: Layer, effect: EffectType, timeline: Timeline | null, index: number, ctx: Ctx): LayerState {
   const palette = effect === 'segments' ? [] : resolvePalette(layer.colors, ctx);
   if (palette.length === 0 && effectNeedsColors(effect)) palette.push(trackedColor(FALLBACK_COLOR, ctx) ?? WHITE);
   const direction: Direction = layer.direction === 'down' || layer.direction === 'bounce' ? layer.direction : 'up';
@@ -218,8 +274,24 @@ function layerState(layer: Layer, index: number, ctx: Ctx): LayerState {
     direction,
     seed: Number.isFinite(layer.seed) ? Math.floor(layer.seed as number) | 0 : Math.imul(index + 1, 0x2c1b3c6d),
     palette,
+    timeline,
     layer,
   };
+}
+
+/**
+ * Flash limit for strobes: every moving strobe layer of a program flashes on one clock, set by the
+ * slowest of them, and a clock never runs faster than STROBE_MIN_PERIOD_MS. Speed 100 = 1.67
+ * flashes a second; layers flashing together never add up to more.
+ */
+function sharedStrobePeriod(layers: unknown[], ctx: Ctx): number {
+  let period = 0;
+  for (const layer of layers) {
+    if (!isObject(layer) || layer.effect !== 'strobe' || percent(layer.opacity, ctx, DEFAULT_OPACITY) <= 0) continue;
+    const speed = percent(layer.speed, ctx, DEFAULT_SPEED);
+    if (speed > 0) period = Math.max(period, cycleMs(speed) / 4, STROBE_MIN_PERIOD_MS);
+  }
+  return period;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -265,7 +337,8 @@ const RENDERERS: Record<EffectType, EffectRenderer> = {
 
   colorCycle(s, m, px, ctx) {
     const p = s.palette;
-    const loopMs = s.speed > 0 ? (ctx.durationMs * DEFAULT_SPEED) / s.speed : Infinity;
+    // Flash limit: each color step lasts at least MIN_STEP_MS, however fast speed or durationMs ask for.
+    const loopMs = s.speed > 0 ? Math.max((ctx.durationMs * DEFAULT_SPEED) / s.speed, p.length * MIN_STEP_MS) : Infinity;
     const x = loopPosition(ctx.t / loopMs, ctx.loop) * p.length;
     const i = Math.floor(x);
     for (let j = 0; j < m; j++) {
@@ -311,12 +384,14 @@ const RENDERERS: Record<EffectType, EffectRenderer> = {
     const start = Math.round(0.7 * m);
     const phase = cyclePhase(ctx.t, s.speed);
     let down = s.direction === 'down';
-    let run = phase;
+    let head = mod(phase * span + start, span);
     if (s.direction === 'bounce') {
-      down = phase >= 0.5;
-      run = down ? 2 * phase - 1 : 2 * phase;
+      // Up the lamp, then back down, mirrored so the tail trails; it turns round just outside an end
+      // of the lamp, so the head never jumps. The cycle starts with the head about 70 % up.
+      const p = mod(phase + start / span / 2, 1);
+      down = p >= 0.5;
+      head = (down ? 2 * p - 1 : 2 * p) * span;
     }
-    const head = mod(run * span + start, span);
     const [headColor] = s.palette;
     const tailColor = s.palette.length > 1 ? s.palette[1] : headColor;
     for (let j = 0; j < m; j++) {
@@ -349,26 +424,28 @@ const RENDERERS: Record<EffectType, EffectRenderer> = {
     const heatRamp = [...(s.palette.length > 0 ? s.palette : FIRE_PALETTE)].sort((a, b) => luminance(a) - luminance(b));
     const time = scaledTime(ctx.t, s.speed);
     // Flame height (intensity) sways slowly; it reads its own row of the noise (y = -9).
-    const height = m * (0.35 + 0.65 * s.intensity) * (0.9 + 0.2 * noise2(s.seed, time / 400, -9));
+    const height = m * (0.35 + 0.65 * s.intensity) * (0.9 + 0.2 * noise2(s.seed, time / FIRE_CHANGE_MS, -9));
     for (let j = 0; j < m; j++) {
       const k = s.direction === 'down' ? m - 1 - j : j;
       const y = k + 0.5;
-      // Smooth noise that drifts up the lamp: connected flame tongues, calm at the base, lively at the tips.
-      const tongue = noise2(s.seed, time / FIRE_FLICKER_MS, (y - time / FIRE_RISE_MS) / 2.5) - 0.5;
+      // Smooth noise that rises up the lamp: connected flame tongues, calm at the base, lively at the tips.
+      const tongue = noise2(s.seed, time / FIRE_CHANGE_MS, (y - time / FIRE_RISE_MS) / 2.5) - 0.5;
       const heat = clamp(1 - y / height + tongue * 0.8 * (0.25 + 0.75 * Math.min(1, y / height)), 0, 1);
       if (heat <= 0) {
         put(px, j, BLACK, 0);
         continue;
       }
       ramp(px, j, heatRamp, heat * (heatRamp.length - 1));
-      px.a[j] = Math.min(1, heat / 0.2);
+      // The upper, cooler half of the flame fades out instead of switching on and off.
+      px.a[j] = Math.min(1, heat / 0.5);
     }
   },
 
   strobe(s, m, px, ctx) {
-    // A flash every cycle / 6 (speed 100 -> 3 per second at most); half on, half off.
-    const period = cycleMs(s.speed) / 6;
-    const on = !Number.isFinite(period) || ctx.t % period < period / 2;
+    // Every moving strobe layer flashes on one shared clock (sharedStrobePeriod); half on, half off.
+    // A frozen strobe (speed 0) stays on.
+    const period = ctx.strobePeriodMs;
+    const on = s.speed <= 0 || !(period > 0) || ctx.t % period < period / 2;
     for (let j = 0; j < m; j++) put(px, j, s.palette[0], on ? 1 : 0);
   },
 
@@ -402,42 +479,20 @@ const RENDERERS: Record<EffectType, EffectRenderer> = {
   },
 
   keyframes(s, m, px, ctx) {
-    const frames = usableKeyframes(s.layer.keyframes);
-    const u = loopPosition(ctx.t / ctx.durationMs, ctx.loop);
-    let prev: KeyframeLike | null = null;
-    let next: KeyframeLike | null = null;
-    let first = frames[0];
-    let last = frames[0];
-    for (const f of frames) {
-      if (f.at <= u && (!prev || f.at >= prev.at)) prev = f;
-      if (f.at > u && (!next || f.at < next.at)) next = f;
-      if (f.at < first.at) first = f;
-      if (f.at >= last.at) last = f;
-    }
-    let from: KeyframeLike;
-    let to: KeyframeLike;
-    let k = 0;
-    if (ctx.loop) {
-      // Before the first keyframe we come from the last one of the previous loop; after the last
-      // one we head for the first one of the next loop.
-      from = prev ?? last;
-      to = next ?? first;
-      const fromAt = prev ? from.at : from.at - 1;
-      const toAt = next ? to.at : to.at + 1;
-      k = ease(from.easing, toAt > fromAt ? clamp((u - fromAt) / (toAt - fromAt), 0, 1) : 0);
-    } else {
-      // Hold the first keyframe until it starts and the last one once it is reached.
-      from = prev ?? first;
-      to = prev && next ? next : from;
-      if (to !== from) k = ease(from.easing, (u - from.at) / (to.at - from.at));
-    }
+    if (!s.timeline) return; // not reached: layerEffect draws colorCycle instead
+    const { from, to, k } = keyframeStep(s.timeline, ctx.t);
     const a = resolvePalette(from.colors, ctx);
     const b = resolvePalette(to.colors, ctx);
-    const level = (from.brightness + (to.brightness - from.brightness) * k) / 100;
+    const la = from.brightness / 100;
+    const lb = to.brightness / 100;
     for (let j = 0; j < m; j++) {
+      // Mix the lit colors (color x brightness), so a step moves every segment in one direction.
       const ca = spread(a, j, m);
       const cb = spread(b, j, m);
-      blend2(px, j, ca, cb, k, 1, level);
+      px.r[j] = ca.r * la + (cb.r * lb - ca.r * la) * k;
+      px.g[j] = ca.g * la + (cb.g * lb - ca.g * la) * k;
+      px.b[j] = ca.b * la + (cb.b * lb - ca.b * la) * k;
+      px.a[j] = 1;
     }
   },
 };
@@ -455,8 +510,63 @@ interface KeyframeLike {
   easing: unknown;
 }
 
-function usableKeyframes(value: unknown): KeyframeLike[] {
-  if (!Array.isArray(value)) return [];
+/**
+ * Keyframes in time order, as steps from each keyframe to the next (and, when looping, from the
+ * last back to the first). A step lasts as long as `at` x durationMs says, but a step that changes
+ * the light lasts at least MIN_STEP_MS (the flash limit), which makes the loop longer.
+ */
+interface Timeline {
+  loop: boolean;
+  frames: KeyframeLike[];
+  /** Where each step starts, in ms after frames[0]; one more entry: where the last step ends. */
+  starts: number[];
+  /** ms from the start of the program (and of each loop) to frames[0]. */
+  lead: number;
+}
+
+/** The timeline of a layer's keyframes, or null when none is usable. */
+function keyframeTimeline(value: unknown, ctx: Ctx): Timeline | null {
+  if (!Array.isArray(value)) return null;
+  const frames = usableKeyframes(value).sort((a, b) => a.at - b.at);
+  if (frames.length === 0) return null;
+  const n = frames.length;
+  const steps = ctx.loop ? n : n - 1;
+  const starts = [0];
+  let lead = frames[0].at * ctx.durationMs;
+  for (let i = 0; i < steps; i++) {
+    const from = frames[i];
+    const to = frames[(i + 1) % n];
+    const written = (i + 1 < n ? to.at - from.at : 1 - from.at + to.at) * ctx.durationMs;
+    const length = sameLook(from, to) ? written : Math.max(written, MIN_STEP_MS);
+    // the wrap step straddles the loop start: stretch the part before frames[0] alike
+    if (i === n - 1 && written > 0) lead *= length / written;
+    starts.push(starts[i] + length);
+  }
+  return { loop: ctx.loop, frames, starts, lead };
+}
+
+/** The step at time t: from one keyframe to the next, eased progress k (0..1). */
+function keyframeStep(line: Timeline, t: number): { from: KeyframeLike; to: KeyframeLike; k: number } {
+  const { frames, starts, lead } = line;
+  const total = starts[starts.length - 1];
+  let x = t - lead;
+  if (line.loop) x = mod(x, total);
+  else if (x < 0) return { from: frames[0], to: frames[0], k: 0 };
+  else if (x >= total) return { from: frames[frames.length - 1], to: frames[frames.length - 1], k: 0 };
+  let i = 0;
+  while (i < starts.length - 2 && x >= starts[i + 1]) i++;
+  const from = frames[i];
+  const to = frames[(i + 1) % frames.length];
+  const length = starts[i + 1] - starts[i];
+  return { from, to, k: length > 0 ? ease(from.easing, clamp((x - starts[i]) / length, 0, 1)) : 0 };
+}
+
+/** Two keyframes that show exactly the same light (a step between them changes nothing). */
+function sameLook(a: KeyframeLike, b: KeyframeLike): boolean {
+  return a.brightness === b.brightness && a.colors.length === b.colors.length && a.colors.every((c, i) => c === b.colors[i]);
+}
+
+function usableKeyframes(value: unknown[]): KeyframeLike[] {
   const out: KeyframeLike[] = [];
   for (const k of value) {
     if (!isObject(k) || !Number.isFinite(k.at) || !Array.isArray(k.colors)) continue;
@@ -693,11 +803,15 @@ function rgbList(hexes: string[]): RGB[] {
   return hexes.map((h) => parseColorValue(h)?.rgb ?? BLACK);
 }
 
-/** The white temperature when every segment shows exactly that white, else null. */
+/** The white temperature (within the lamp's range) when every segment shows exactly that white, else null. */
 function uniformKelvin(colors: RGB[], kelvins: ParsedColor[]): number | null {
   if (colors.length === 0 || kelvins.length === 0) return null;
   const [c] = colors;
   for (const x of colors) if (x.r !== c.r || x.g !== c.g || x.b !== c.b) return null;
-  for (const k of kelvins) if (k.rgb.r === c.r && k.rgb.g === c.g && k.rgb.b === c.b) return k.kelvin;
+  for (const k of kelvins) {
+    if (k.kelvin !== null && k.rgb.r === c.r && k.rgb.g === c.g && k.rgb.b === c.b) {
+      return clamp(k.kelvin, H8076_PROFILE.kelvin.min, H8076_PROFILE.kelvin.max);
+    }
+  }
   return null;
 }

@@ -1,10 +1,14 @@
 /**
  * Makes any program-like input safe to render (pure): fills defaults, clamps numbers, drops
- * unknown effects / unparseable colors, and reports every change as a warning. Never throws.
+ * unknown effects / unparseable colors, and reports the changes as warnings. Never throws.
  *
  * A valid program passes through unchanged (LightProgram metadata such as id and createdBy is
  * kept), and normalizing a normalized program changes nothing. Limits come from the lamp profile
  * (15 segments, 2000-9000 K, music modes 1-6).
+ *
+ * The output stays small whatever comes in: lists are cut before they are read, text fields have
+ * a length limit, a warning quotes at most 40 characters of a value, each field gets at most one
+ * warning, and after 20 warnings one more line counts the rest.
  */
 import { clamp, parseColorValue } from '../color';
 import { H8076_PROFILE } from '../govee/profile';
@@ -29,12 +33,25 @@ type Refs = { color: Set<string>; number: Set<string> };
 type Meta = Partial<Pick<LightProgram, 'id' | 'version' | 'createdBy' | 'createdAt' | 'updatedAt'>>;
 
 const SEGMENTS = H8076_PROFILE.segments;
+const KELVIN = H8076_PROFILE.kelvin;
+const KELVIN_RANGE = `the lamp does ${KELVIN.min}-${KELVIN.max} K`;
 const MUSIC_MODE_IDS = H8076_PROFILE.musicModes.map((m) => m.id);
 const MAX_LAYERS = 8;
 const MAX_KEYFRAMES = 32;
 const MAX_PARAMS = 12;
 const MAX_NAME = 60;
 const MAX_DESCRIPTION = 300;
+const MAX_SCENE_NAME = 60;
+/** UTF-16 units: room for one emoji, even a ZWJ family or a skin-toned couple. */
+const MAX_EMOJI_UNITS = 16;
+/** Zero-width joiner: glues emoji into one (👨 + ZWJ + 👩 + ...). */
+const ZWJ = 0x200d;
+const MAX_TAGS = 10;
+const MAX_TAG = 24;
+const MAX_WARNINGS = 20;
+/** A warning names at most this many values, and quotes at most QUOTE characters of each. */
+const MAX_LISTED = 3;
+const QUOTE = 40;
 const DEFAULT_NAME = 'Untitled';
 const DEFAULT_SENSITIVITY = 50;
 
@@ -82,21 +99,32 @@ const PARAM_KEYS = new Set(['key', 'label', 'type', 'default', 'min', 'max', 'st
 const SCENE_KEYS = new Set(['kind', 'code', 'name']);
 const MUSIC_KEYS = new Set(['kind', 'mode', 'sensitivity', 'autoColor', 'color']);
 
-/** Any input -> a program renderFrame can draw, plus one plain-English warning per change. Never throws. */
+/**
+ * Any input -> a program renderFrame can draw, plus plain-English warnings: one per changed field,
+ * each change reported once, at most 20 and then "…and N more changes.". Never throws.
+ */
 export function normalizeProgram(input: unknown): { program: ProgramSpec; warnings: string[] } {
   const warnings: string[] = [];
+  const seen = new Set<string>();
   const warn: Warn = (message) => {
-    if (!warnings.includes(message)) warnings.push(message);
+    if (seen.has(message)) return;
+    seen.add(message);
+    if (warnings.length < MAX_WARNINGS) warnings.push(message);
+  };
+  const done = (program: ProgramSpec) => {
+    const more = seen.size - warnings.length;
+    if (more > 0) warnings.push(`…and ${more} more ${more === 1 ? 'change' : 'changes'}.`);
+    return { program, warnings };
   };
   try {
     if (!isRecord(input)) {
       warn(`Expected a light program but got ${describe(input)}; using plain warm white.`);
-      return { program: defaultProgram(), warnings };
+      return done(defaultProgram());
     }
-    return { program: normalizeSpec(input, warn), warnings };
+    return done(normalizeSpec(input, warn));
   } catch {
-    warn('Could not read the program; using plain warm white.');
-    return { program: defaultProgram(), warnings };
+    // The warnings so far were about a program that is no longer used.
+    return { program: defaultProgram(), warnings: ['Could not read the program; using plain warm white.'] };
   }
 }
 
@@ -158,7 +186,7 @@ function normalizeSpec(input: Record<string, unknown>, warn: Warn): ProgramSpec 
   }
 
   const program: ProgramSpec = { ...meta, name: normalizeName(input.name, warn), kind, layers };
-  const emoji = optionalText(input.emoji, 'Emoji', Infinity, warn);
+  const emoji = normalizeEmoji(input.emoji, warn);
   if (emoji !== undefined) program.emoji = emoji;
   const description = optionalText(input.description, 'Description', MAX_DESCRIPTION, warn);
   if (description !== undefined) program.description = description;
@@ -214,26 +242,89 @@ function normalizeName(value: unknown, warn: Warn): string {
   return optionalText(value, 'Name', MAX_NAME, warn) ?? DEFAULT_NAME;
 }
 
+/** Text of at most `max` characters (code points), or undefined when absent or not text. */
 function optionalText(value: unknown, what: string, max: number, warn: Warn): string | undefined {
   if (value == null) return undefined;
   if (typeof value !== 'string') {
     warn(`${what} ${describe(value)} is not text; removed.`);
     return undefined;
   }
-  const chars = Array.from(value);
-  if (chars.length <= max) return value;
+  const short = cut(value, max);
+  if (short === null) return value;
   warn(`${what} shortened to ${max} characters.`);
-  return chars.slice(0, max).join('');
+  return short;
 }
 
+/** At most 16 UTF-16 units; a longer text keeps its first emoji (ZWJ sequences, flags and skin tones stay whole). */
+function normalizeEmoji(value: unknown, warn: Warn): string | undefined {
+  const text = optionalText(value, 'Emoji', Infinity, warn);
+  if (text === undefined || text.length <= MAX_EMOJI_UNITS) return text;
+  const emoji = firstEmoji(text);
+  warn(`Emoji ${describe(text)} is too long; kept ${describe(emoji)}.`);
+  return emoji;
+}
+
+/**
+ * The first emoji of a text: its first code point plus what joins it (variation selectors, skin
+ * tones, keycaps, flag tags, combining marks, a zero-width joiner U+200D with the part after it,
+ * a flag's second letter), at most MAX_EMOJI_UNITS units. Hermes has no Intl.Segmenter for this.
+ */
+function firstEmoji(text: string): string {
+  const points = Array.from(text.slice(0, MAX_EMOJI_UNITS + 1));
+  let emoji = points[0] ?? '';
+  const flag = isRegionalIndicator(emoji.codePointAt(0) ?? 0);
+  for (let i = 1; i < points.length; i++) {
+    const code = points[i].codePointAt(0) ?? 0;
+    let part = points[i];
+    if (code === ZWJ && i + 1 < points.length) {
+      i++;
+      part += points[i];
+    } else if (!joinsPrevious(code) && !(flag && i === 1 && isRegionalIndicator(code))) break;
+    if (emoji.length + part.length > MAX_EMOJI_UNITS) break;
+    emoji += part;
+  }
+  return emoji;
+}
+
+function joinsPrevious(code: number): boolean {
+  return (
+    (code >= 0xfe00 && code <= 0xfe0f) || // variation selectors (text / emoji style)
+    (code >= 0x1f3fb && code <= 0x1f3ff) || // skin tones
+    code === 0x20e3 || // keycap
+    (code >= 0xe0020 && code <= 0xe007f) || // tags (flags of England, Scotland, Wales)
+    (code >= 0x0300 && code <= 0x036f) // combining marks
+  );
+}
+
+function isRegionalIndicator(code: number): boolean {
+  return code >= 0x1f1e6 && code <= 0x1f1ff;
+}
+
+/** At most 10 tags of at most 24 characters, text only; one warning for everything changed. */
 function normalizeTags(value: unknown, warn: Warn): string[] | undefined {
   if (value == null) return undefined;
   if (!Array.isArray(value)) {
     warn('Tags must be a list of words; removed.');
     return undefined;
   }
-  const tags = value.filter((t): t is string => typeof t === 'string');
-  if (tags.length !== value.length) warn('Removed tags that are not text.');
+  const tags: string[] = [];
+  let notText = 0;
+  let extra = 0;
+  let shortened = 0;
+  for (const tag of value) {
+    if (typeof tag !== 'string') notText++;
+    else if (tags.length === MAX_TAGS) extra++;
+    else {
+      const short = cut(tag, MAX_TAG);
+      if (short !== null) shortened++;
+      tags.push(short ?? tag);
+    }
+  }
+  const notes: string[] = [];
+  if (notText > 0) notes.push(`removed ${notText} that ${notText === 1 ? 'is' : 'are'} not text`);
+  if (extra > 0) notes.push(`kept the first ${MAX_TAGS} of ${MAX_TAGS + extra}`);
+  if (shortened > 0) notes.push(`shortened ${shortened} to ${MAX_TAG} characters`);
+  if (notes.length > 0) warn(`Tags: ${notes.join('; ')}.`);
   return tags;
 }
 
@@ -246,17 +337,14 @@ function normalizeParams(value: unknown, warn: Warn): ParamDef[] | undefined {
     warn(`Params must be a list; ignored ${describe(value)}.`);
     return undefined;
   }
+  if (value.length > MAX_PARAMS) warn(`Only the first ${MAX_PARAMS} of ${value.length} params are kept.`);
   const out: ParamDef[] = [];
-  value.forEach((raw, i) => {
+  value.slice(0, MAX_PARAMS).forEach((raw, i) => {
     const def = normalizeParam(raw, i, warn);
     if (!def) return;
-    if (out.some((p) => p.key === def.key)) warn(`Param "${def.key}" is defined twice; kept the first.`);
+    if (out.some((p) => p.key === def.key)) warn(`Param ${describe(def.key)} is defined twice; kept the first.`);
     else out.push(def);
   });
-  if (out.length > MAX_PARAMS) {
-    warn(`Only the first ${MAX_PARAMS} of ${out.length} params are kept.`);
-    out.length = MAX_PARAMS;
-  }
   return out;
 }
 
@@ -265,17 +353,14 @@ function normalizeParam(raw: unknown, index: number, warn: Warn): ParamDef | nul
     warn(`Param ${index + 1} (${describe(raw)}) is not a parameter; removed.`);
     return null;
   }
-  let key = typeof raw.key === 'string' ? raw.key : '';
-  if (key.startsWith('$')) {
-    const bare = key.replace(/^\$+/, '');
-    warn(`Param "${key}": keys are written without "$"; using "${bare}".`);
-    key = bare;
-  }
+  const written = typeof raw.key === 'string' ? raw.key : '';
+  const key = written.replace(/^\$+/, '');
   if (key === '') {
     warn(`Param ${index + 1} has no key; removed.`);
     return null;
   }
-  const where = `Param "${key}"`;
+  if (key !== written) warn(`Param ${describe(written)}: keys are written without "$"; using ${describe(key)}.`);
+  const where = `Param ${describe(key)}`;
   ignoreUnknownKeys(raw, PARAM_KEYS, where, warn);
 
   let type = raw.type as ParamDef['type'];
@@ -291,7 +376,7 @@ function normalizeParam(raw: unknown, index: number, warn: Warn): ParamDef | nul
 
   let label = raw.label;
   if (typeof label !== 'string' || label.trim() === '') {
-    warn(`${where}: missing label; using "${key}".`);
+    warn(`${where}: missing label; using ${describe(key)}.`);
     label = key;
   }
 
@@ -336,10 +421,13 @@ function coerceDefault(
     return coerced;
   }
   if (type === 'color') {
-    const result = normalizeColor(value, null, `${where}: default`, warn);
-    if ('color' in result) return result.color;
-    warn(`${where}: default ${result.problem}; using "${FALLBACK_COLOR}".`);
-    return FALLBACK_COLOR;
+    const result = normalizeColor(value, null);
+    if (!('color' in result)) {
+      warn(`${where}: default ${result.value} is ${result.reason}; using "${FALLBACK_COLOR}".`);
+      return FALLBACK_COLOR;
+    }
+    if (result.clampedFrom !== undefined) warn(`${where}: default ${clampedText(result.clampedFrom, result.color)}.`);
+    return result.color;
   }
   const lo = range.min ?? -Infinity;
   const hi = range.max ?? Infinity;
@@ -349,9 +437,9 @@ function coerceDefault(
     warn(`${where}: default ${describe(value)} is not a number; using ${fallback}.`);
     return fallback;
   }
-  if (typeof value !== 'number') warn(`${where}: default ${describe(value)} changed to the number ${n}.`);
   const clamped = clamp(n, lo, hi);
-  if (clamped !== n) warn(`${where}: default ${n} moved into its range (${clamped}).`);
+  if (typeof value !== 'number') warn(`${where}: default ${describe(value)} changed to ${clamped}.`);
+  else if (clamped !== n) warn(`${where}: default ${n} moved into its range (${clamped}).`);
   return clamped;
 }
 
@@ -384,7 +472,9 @@ function normalizeLayer(raw: unknown, where: string, refs: Refs, warn: Warn): La
   if (EFFECTS.has(raw.effect)) effect = raw.effect as EffectType;
   else warn(`${where}: unknown effect ${describe(raw.effect)}; using "solid".`);
 
-  const segments = normalizeSegments(raw.segments, where, warn);
+  // The segments effect puts colors[j] on segments[j]: a removed index takes its color with it.
+  const positional = effect === 'segments';
+  const segments = normalizeSegments(raw.segments, where, positional, warn);
   if (segments === null) return null;
 
   let keyframes = normalizeKeyframes(raw.keyframes, where, refs, warn);
@@ -394,11 +484,12 @@ function normalizeLayer(raw: unknown, where: string, refs: Refs, warn: Warn): La
     warn(`${where}: effect "keyframes" has no usable keyframes; using "colorCycle".`);
   }
 
-  let colors = normalizeColors(raw.colors, where, refs, warn, effect === 'segments');
+  const { colors, notes } = normalizeColors(raw.colors, refs, positional, positional ? segments?.removed : undefined);
   if (colors.length === 0 && effectNeedsColors(effect)) {
-    colors = [FALLBACK_COLOR];
-    warn(`${where}: no usable colors for "${effect}"; using warm white.`);
+    colors.push(FALLBACK_COLOR);
+    notes.push(`no usable color for "${effect}"; using warm white`);
   }
+  if (notes.length > 0) warn(`${where}: colors: ${notes.join('; ')}.`);
 
   const layer: Layer = { effect, colors };
   for (const field of ['speed', 'intensity', 'opacity'] as const) {
@@ -409,7 +500,7 @@ function normalizeLayer(raw: unknown, where: string, refs: Refs, warn: Warn): La
     if (DIRECTIONS.has(raw.direction)) layer.direction = raw.direction as Layer['direction'];
     else warn(`${where}: direction ${describe(raw.direction)} is unknown; using "up".`);
   }
-  if (segments) layer.segments = segments;
+  if (segments) layer.segments = segments.kept;
   if (raw.blend != null) {
     if (BLENDS.has(raw.blend)) layer.blend = raw.blend as Layer['blend'];
     else warn(`${where}: blend ${describe(raw.blend)} is unknown; using "normal".`);
@@ -422,28 +513,46 @@ function normalizeLayer(raw: unknown, where: string, refs: Refs, warn: Warn): La
   return layer;
 }
 
-/** Valid indexes in order (undefined = whole lamp), or null when none is valid (the layer is removed). */
-function normalizeSegments(value: unknown, where: string, warn: Warn): number[] | undefined | null {
+/**
+ * The usable indexes in their order, and the list positions removed (outside the lamp, not whole
+ * numbers, or repeats: the first one stays). undefined = the whole lamp; null = no usable index,
+ * so the layer is removed.
+ */
+function normalizeSegments(
+  value: unknown,
+  where: string,
+  positional: boolean,
+  warn: Warn,
+): { kept: number[]; removed: Set<number> } | undefined | null {
   if (value == null) return undefined;
   if (!Array.isArray(value)) {
     warn(`${where}: segments must be a list of indexes; using the whole lamp.`);
     return undefined;
   }
   const kept: number[] = [];
-  const outside: string[] = [];
-  let repeated = false;
-  for (const v of value) {
-    if (!Number.isInteger(v) || v < 0 || v >= SEGMENTS) outside.push(describe(v));
-    else if (kept.includes(v)) repeated = true;
-    else kept.push(v);
+  const removed = new Set<number>();
+  const unusable = new Set<string>();
+  for (let i = 0; i < value.length; i++) {
+    const v: unknown = value[i];
+    if (isSegmentIndex(v) && !kept.includes(v)) kept.push(v);
+    else {
+      removed.add(i);
+      unusable.add(describe(v));
+    }
   }
   if (kept.length === 0) {
     warn(`${where}: covers no segment within 0-${SEGMENTS - 1}; layer removed.`);
     return null;
   }
-  if (outside.length > 0) warn(`${where}: removed segment indexes outside 0-${SEGMENTS - 1}: ${outside.join(', ')}.`);
-  if (repeated) warn(`${where}: removed repeated segment indexes.`);
-  return kept;
+  if (removed.size > 0) {
+    const what = `segment indexes ${listValues([...unusable])} (outside 0-${SEGMENTS - 1} or repeated)`;
+    warn(`${where}: removed ${what}${positional ? ' and their colors' : ''}.`);
+  }
+  return { kept, removed };
+}
+
+function isSegmentIndex(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < SEGMENTS;
 }
 
 function normalizeKeyframes(value: unknown, where: string, refs: Refs, warn: Warn): Keyframe[] | undefined {
@@ -461,16 +570,18 @@ function normalizeKeyframes(value: unknown, where: string, refs: Refs, warn: War
       return;
     }
     ignoreUnknownKeys(raw, KEYFRAME_KEYS, at, warn);
-    const position = normalizeNumber(raw.at, { min: 0, max: 1 }, `${at}: at`, warn);
+    const position = normalizeNumber(raw.at, { min: 0, max: 1 }, `${at}: at`, warn, 'removed the keyframe');
     if (position === undefined) {
-      warn(`${at} has no position ("at" from 0 to 1); removed.`);
+      if (raw.at == null) warn(`${at} has no position ("at" from 0 to 1); removed.`);
       return;
     }
-    const colors = normalizeColors(raw.colors, at, refs, warn, false);
+    const { colors, notes } = normalizeColors(raw.colors, refs, false);
     if (colors.length === 0) {
-      warn(`${at} has no usable colors; removed.`);
+      const why = notes.length > 0 ? `: colors: ${notes.join('; ')}; removed the keyframe.` : ' has no colors; removed.';
+      warn(`${at}${why}`);
       return;
     }
+    if (notes.length > 0) warn(`${at}: colors: ${notes.join('; ')}.`);
     const keyframe: Keyframe = { at: position, colors };
     const brightness = normalizeNumber(raw.brightness, PROGRAM_RANGES.percent, `${at}: brightness`, warn);
     if (brightness !== undefined) keyframe.brightness = brightness;
@@ -494,14 +605,18 @@ function normalizeNative(value: unknown, refs: Refs, warn: Warn): NativeProgram 
   }
   if (value.kind === 'scene') {
     ignoreUnknownKeys(value, SCENE_KEYS, 'Native scene', warn);
-    const code = normalizeNumber(value.code, { min: 0, max: 0xffff }, 'Scene code', warn);
-    if (code === undefined) {
-      warn('The scene has no usable code; removed it.');
+    const n = toNumber(value.code);
+    if (n === null) {
+      warn(
+        value.code == null
+          ? 'The scene has no code; removed it.'
+          : `Scene code ${describe(value.code)} is not a number; removed the scene.`,
+      );
       return undefined;
     }
-    const scene: Extract<NativeProgram, { kind: 'scene' }> = { kind: 'scene', code: Math.round(code) };
-    if (scene.code !== code) warn(`Scene code ${code} rounded to ${scene.code}.`);
-    const name = optionalText(value.name, 'Scene name', Infinity, warn);
+    const scene: Extract<NativeProgram, { kind: 'scene' }> = { kind: 'scene', code: Math.round(clamp(n, 0, 0xffff)) };
+    if (scene.code !== value.code) warn(`Scene code ${describe(value.code)} changed to ${scene.code}.`);
+    const name = optionalText(value.name, 'Scene name', MAX_SCENE_NAME, warn);
     if (name !== undefined) scene.name = name;
     return scene;
   }
@@ -517,9 +632,12 @@ function normalizeNative(value: unknown, refs: Refs, warn: Warn): NativeProgram 
       else warn(`Music autoColor ${describe(value.autoColor)} is not true or false; removed.`);
     }
     if (value.color != null) {
-      const result = normalizeColor(value.color, refs, 'Music color', warn);
-      if ('color' in result) music.color = result.color;
-      else warn(`Music color ${result.problem}; removed.`);
+      const result = normalizeColor(value.color, refs);
+      if (!('color' in result)) warn(`Music color ${result.value} is ${result.reason}; removed.`);
+      else {
+        if (result.clampedFrom !== undefined) warn(`Music color ${clampedText(result.clampedFrom, result.color)}.`);
+        music.color = result.color;
+      }
     }
     return music;
   }
@@ -548,80 +666,101 @@ function normalizeSensitivity(value: unknown, warn: Warn): number {
 // ---------------------------------------------------------------------------------------------
 // Colors and numbers
 
-type ColorResult = { color: string } | { problem: string };
+/** A usable color (clampedFrom: the white it was moved from), or a described unusable value and why. */
+type ColorResult = { color: string; clampedFrom?: string } | { value: string; reason: string };
 
 /**
- * A usable ColorValue (white temperatures clamped to the lamp's range, with a warning) or the
- * reason it is unusable. "$key" must name a color param (refs null: "$key" not allowed).
+ * One color value. White temperatures outside the lamp's range are clamped into it. "$key" must
+ * name a color param (refs null: no "$key" allowed).
  */
-function normalizeColor(value: unknown, refs: Refs | null, what: string, warn: Warn): ColorResult {
-  if (typeof value !== 'string') return { problem: `${describe(value)} is not a color` };
+function normalizeColor(value: unknown, refs: Refs | null): ColorResult {
+  if (typeof value !== 'string') return { value: describe(value), reason: 'not a color' };
   if (value.startsWith('$')) {
-    return refs?.color.has(value.slice(1)) ? { color: value } : { problem: `"${value}" is not a color parameter` };
+    return refs?.color.has(value.slice(1)) ? { color: value } : { value: describe(value), reason: 'not a color parameter' };
   }
   const parsed = parseColorValue(value);
-  if (!parsed) return { problem: `"${value}" is not a color` };
+  if (!parsed) return { value: describe(value), reason: 'not a color' };
   if (parsed.kelvin !== null) {
-    const kelvin = clamp(parsed.kelvin, H8076_PROFILE.kelvin.min, H8076_PROFILE.kelvin.max);
-    if (kelvin !== parsed.kelvin) {
-      const fixed = `kelvin:${kelvin}`;
-      warn(`${what} "${value}" clamped to "${fixed}" (the lamp does ${H8076_PROFILE.kelvin.min}-${H8076_PROFILE.kelvin.max} K).`);
-      return { color: fixed };
-    }
+    const kelvin = clamp(parsed.kelvin, KELVIN.min, KELVIN.max);
+    if (kelvin !== parsed.kelvin) return { color: `kelvin:${kelvin}`, clampedFrom: value };
   }
   return { color: value };
 }
 
+function clampedText(from: string, to: string): string {
+  return `${describe(from)} clamped to "${to}" (${KELVIN_RANGE})`;
+}
+
 /**
- * Usable colors of a list. For the segments effect (positional) "" stays (black), an unusable
- * color becomes "off" so later colors keep their segment, and the list is cut to the lamp's segments.
+ * The usable colors of a list, read up to the lamp's 15 segments, and notes on what changed (the
+ * caller makes them one warning). For the segments effect (positional) "" stays (black), an
+ * unusable color becomes "off" so later colors keep their segment, and `skip` removes the colors
+ * of removed segment indexes.
  */
-function normalizeColors(value: unknown, where: string, refs: Refs, warn: Warn, positional: boolean): string[] {
-  if (value == null) return [];
+function normalizeColors(
+  value: unknown,
+  refs: Refs,
+  positional: boolean,
+  skip?: ReadonlySet<number>,
+): { colors: string[]; notes: string[] } {
+  const colors: string[] = [];
+  const notes: string[] = [];
+  if (value == null) return { colors, notes };
   let list: unknown[];
   if (Array.isArray(value)) list = value;
   else if (typeof value === 'string') {
-    warn(`${where}: colors should be a list; using [${describe(value)}].`);
+    notes.push(`should be a list; read as [${describe(value)}]`);
     list = [value];
   } else {
-    warn(`${where}: colors must be a list; ignored ${describe(value)}.`);
-    return [];
+    notes.push(`must be a list; ignored ${describe(value)}`);
+    return { colors, notes };
   }
-  if (positional && list.length > SEGMENTS) {
-    warn(`${where}: only the first ${SEGMENTS} of ${list.length} segment colors fit the lamp.`);
+  if (skip && skip.size > 0) list = list.filter((_, i) => !skip.has(i));
+  if (list.length > SEGMENTS) {
+    notes.push(`only the first ${SEGMENTS} of ${list.length} are kept`);
     list = list.slice(0, SEGMENTS);
   }
-  const colors: string[] = [];
+  const unusable = new Set<string>();
+  const clamped = new Set<string>();
   for (const c of list) {
     if (positional && c === '') {
       colors.push(c);
       continue;
     }
-    const result = normalizeColor(c, refs, `${where}: color`, warn);
-    if ('color' in result) colors.push(result.color);
-    else if (positional) {
-      warn(`${where}: ${result.problem}; using "off".`);
-      colors.push('off');
-    } else warn(`${where}: ${result.problem}; dropped.`);
+    const result = normalizeColor(c, refs);
+    if ('color' in result) {
+      colors.push(result.color);
+      if (result.clampedFrom !== undefined) clamped.add(`${describe(result.clampedFrom)} to "${result.color}"`);
+    } else {
+      unusable.add(`${result.value} (${result.reason})`);
+      if (positional) colors.push('off');
+    }
   }
-  if (colors.length > SEGMENTS) {
-    warn(`${where}: only the first ${SEGMENTS} of ${colors.length} colors are kept.`);
-    colors.length = SEGMENTS;
-  }
-  return colors;
+  if (unusable.size > 0) notes.push(`${positional ? 'used "off" for' : 'dropped'} ${listValues([...unusable])}`);
+  if (clamped.size > 0) notes.push(`clamped ${listValues([...clamped])} (${KELVIN_RANGE})`);
+  return { colors, notes };
 }
 
-/** A number field: undefined when absent or unusable (with a warning), otherwise clamped into range. */
-function normalizeNumber(value: unknown, range: Range, what: string, warn: Warn): number | undefined {
+/**
+ * A number field: undefined when absent or unusable (with a warning that ends in `unusable`),
+ * otherwise clamped into range. A numeric string or an out-of-range number gets one warning.
+ */
+function normalizeNumber(
+  value: unknown,
+  range: Range,
+  what: string,
+  warn: Warn,
+  unusable = 'using the default',
+): number | undefined {
   if (value == null) return undefined;
   const n = toNumber(value);
   if (n === null) {
-    warn(`${what} ${describe(value)} is not a number; using the default.`);
+    warn(`${what} ${describe(value)} is not a number; ${unusable}.`);
     return undefined;
   }
-  if (typeof value !== 'number') warn(`${what} ${describe(value)} changed to the number ${n}.`);
   const clamped = clamp(n, range.min, range.max);
-  if (clamped !== n) warn(`${what} ${n} clamped to ${clamped}.`);
+  if (typeof value !== 'number') warn(`${what} ${describe(value)} changed to ${clamped}.`);
+  else if (clamped !== n) warn(`${what} ${n} clamped to ${clamped}.`);
   return clamped;
 }
 
@@ -629,7 +768,7 @@ function normalizeNumber(value: unknown, range: Range, what: string, warn: Warn)
 function normalizeNumValue(value: unknown, range: Range, what: string, refs: Refs, warn: Warn): NumValue | undefined {
   if (typeof value === 'string' && value.startsWith('$')) {
     if (refs.number.has(value.slice(1))) return value;
-    warn(`${what} "${value}" is not a number parameter; using the default.`);
+    warn(`${what} ${describe(value)} is not a number parameter; using the default.`);
     return undefined;
   }
   return normalizeNumber(value, range, what, warn);
@@ -655,18 +794,44 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+/** One warning per object, naming its unknown fields. */
 function ignoreUnknownKeys(raw: Record<string, unknown>, known: ReadonlySet<string>, where: string, warn: Warn): void {
-  for (const key of Object.keys(raw)) {
-    if (!known.has(key)) warn(where ? `${where}: ignored unknown field "${key}".` : `Ignored unknown field "${key}".`);
-  }
+  const unknown = Object.keys(raw).filter((key) => !known.has(key));
+  if (unknown.length === 0) return;
+  const fields = `unknown ${unknown.length === 1 ? 'field' : 'fields'} ${listValues(unknown.map(describe))}`;
+  warn(where ? `${where}: ignored ${fields}.` : `Ignored ${fields}.`);
 }
 
-/** Short, safe description of any value for warnings (never throws). */
+/** "a", "a and b", "a, b and c", or "a, b, c and 4 more". */
+function listValues(items: string[]): string {
+  if (items.length <= 1) return items.join('');
+  if (items.length <= MAX_LISTED) return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+  return `${items.slice(0, MAX_LISTED).join(', ')} and ${items.length - MAX_LISTED} more`;
+}
+
+/** Short, safe description of any value for warnings: at most 40 characters of it are quoted (never throws). */
 function describe(value: unknown): string {
-  if (typeof value === 'string') return `"${value.length > 40 ? `${value.slice(0, 40)}…` : value}"`;
-  if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') return String(value);
+  if (typeof value === 'string') return `"${clip(value)}"`;
+  if (typeof value === 'bigint') return clip(String(value));
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
   if (value === null) return 'null';
   if (value === undefined) return 'nothing';
   if (Array.isArray(value)) return 'a list';
   return typeof value === 'object' ? 'an object' : `a ${typeof value}`;
+}
+
+/** The text, or its first QUOTE characters and "…". */
+function clip(text: string): string {
+  const short = cut(text, QUOTE);
+  return short === null ? text : `${short}…`;
+}
+
+/**
+ * The first `max` characters of a text, or null when it is not longer than that. Characters are
+ * code points, so an emoji is never cut in half; a huge text is sliced before it is split.
+ */
+function cut(text: string, max: number): string | null {
+  if (text.length <= max) return null;
+  const chars = Array.from(text.length > 2 * max ? text.slice(0, 2 * max + 1) : text);
+  return chars.length > max ? chars.slice(0, max).join('') : null;
 }
