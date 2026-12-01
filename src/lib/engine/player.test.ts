@@ -1,0 +1,563 @@
+/**
+ * createPlayer with fake deps: a recording lamp, a fake renderer, a fake clock and a manual
+ * interval driver. The `player` singleton wiring is covered by the integration test (Task 15).
+ */
+import { DEMO_CAPABILITIES } from '../govee/demo';
+import { H8076_PROFILE } from '../govee/profile';
+import type { Frame, LampState, LampTransport, MusicOptions, SceneRef } from '../govee/types';
+import { INITIAL_LAMP_STATE } from '../lamp/service';
+import { useAppStore } from '../store/store';
+import { BUILTIN_PROGRAMS } from './builtins';
+import {
+  createPlayer,
+  createProgramRunner,
+  findProgram,
+  IDLE_PLAYER_STATE,
+  type PlayerDeps,
+  type PlayerState,
+} from './player';
+import type { LightProgram, ParamDef, ParamValues, ProgramSpec } from './program';
+
+const LEVEL_PARAM: ParamDef = { key: 'level', label: 'Level', type: 'number', default: 2 };
+
+const STATIC: LightProgram = {
+  id: 'p-static',
+  name: 'Static',
+  kind: 'static',
+  layers: [{ effect: 'solid', colors: ['#ff0000'] }],
+};
+const ANIMATED: LightProgram = {
+  id: 'p-anim',
+  name: 'Animated',
+  kind: 'animated',
+  layers: [{ effect: 'rainbow', colors: [] }],
+  params: [{ key: 'level', label: 'Level', type: 'number', default: 1 }],
+};
+const SCENE: LightProgram = {
+  id: 'p-scene',
+  name: 'Scene',
+  kind: 'native',
+  layers: [],
+  native: { kind: 'scene', code: 22, name: 'Rainbow' },
+};
+const MUSIC: LightProgram = {
+  id: 'p-music',
+  name: 'Music',
+  kind: 'native',
+  layers: [],
+  native: { kind: 'music', mode: 2, sensitivity: 70, autoColor: false, color: '#00ff00' },
+};
+
+/** Lets pending promise callbacks (send completions) run. */
+const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/**
+ * The fake renderer's frame: every segment is { r: tMs / 100, g: params.level, b: 0 }; brightness
+ * follows renderFrame's contract (the program's own brightness, else 100).
+ */
+function fakeFrame(program: ProgramSpec, tMs: number, params: ParamValues, segmentCount: number): Frame {
+  const level = typeof params.level === 'number' ? params.level : 0;
+  const color = { r: Math.floor(tMs / 100) % 256, g: level, b: 0 };
+  return {
+    colors: Array.from({ length: segmentCount }, () => color),
+    brightness: typeof program.brightness === 'number' ? program.brightness : 100,
+    kelvin: null,
+  };
+}
+
+function fakeTransport(maxFps: number): LampTransport {
+  const ok = async () => {};
+  return {
+    kind: 'demo',
+    capabilities: { ...DEMO_CAPABILITIES, maxFps },
+    connect: ok,
+    disconnect: ok,
+    isConnected: () => true,
+    power: ok,
+    brightness: ok,
+    color: ok,
+    white: ok,
+    segmentColors: ok,
+    segmentBrightness: ok,
+    scene: ok,
+    music: ok,
+    gradient: ok,
+    queryState: async () => null,
+  };
+}
+
+interface SetupOptions {
+  /** settings.maxFps */
+  maxFps?: number;
+  /** null = no lamp connected */
+  transportMaxFps?: number | null;
+  lampBrightness?: number;
+  /** false = a lamp with only the PlayerDeps methods (no getState) */
+  lampReportsState?: boolean;
+  /** sendFrame promises stay pending until releaseSends() */
+  holdSends?: boolean;
+}
+
+function setup(opts: SetupOptions = {}) {
+  let lampState: LampState = { ...INITIAL_LAMP_STATE, brightness: opts.lampBrightness ?? 80 };
+  const transport = opts.transportMaxFps === null ? null : fakeTransport(opts.transportMaxFps ?? 30);
+  const sent: Frame[] = [];
+  const scenes: SceneRef[] = [];
+  const music: MusicOptions[] = [];
+  const heldSends: (() => void)[] = [];
+  const renders: { name: string; tMs: number; params: ParamValues; segmentCount: number }[] = [];
+  const intervals = new Map<number, { fn: () => void; ms: number }>();
+  let nextHandle = 1;
+  let now = 1_000;
+  const keepAwake: boolean[] = [];
+  const backgroundListeners = new Set<() => void>();
+
+  // Like the app's lamp service, the fake lamp can also report its state (unless told not to).
+  const lamp = {
+    ...(opts.lampReportsState === false ? {} : { getState: () => lampState }),
+    profile: H8076_PROFILE,
+    getTransport: () => transport,
+    sendFrame: (frame: Frame) => {
+      sent.push(frame);
+      return opts.holdSends ? new Promise<void>((resolve) => heldSends.push(resolve)) : Promise.resolve();
+    },
+    playScene: async (scene: SceneRef) => {
+      scenes.push(scene);
+    },
+    setMusic: async (options: MusicOptions) => {
+      music.push(options);
+    },
+  };
+
+  const deps: PlayerDeps = {
+    lamp,
+    getMaxFps: () => opts.maxFps ?? 30,
+    render: (program, tMs, params, segmentCount) => {
+      renders.push({ name: program.name, tMs, params: { ...params }, segmentCount });
+      return fakeFrame(program, tMs, params, segmentCount);
+    },
+    defaults: (program) => Object.fromEntries((program.params ?? []).map((d) => [d.key, d.default])),
+    now: () => now,
+    setInterval: (fn, ms) => {
+      const handle = nextHandle++;
+      intervals.set(handle, { fn, ms });
+      return handle;
+    },
+    clearInterval: (handle) => {
+      intervals.delete(handle as number);
+    },
+    keepAwake: (on) => {
+      keepAwake.push(on);
+    },
+    onBackground: (fn) => {
+      backgroundListeners.add(fn);
+      return () => {
+        backgroundListeners.delete(fn);
+      };
+    },
+  };
+
+  return {
+    player: createPlayer(deps),
+    sent,
+    scenes,
+    music,
+    renders,
+    keepAwake,
+    /** Active interval periods in ms. */
+    intervalPeriods: () => [...intervals.values()].map((t) => t.ms),
+    /** Advances the fake clock, then fires every active interval once. */
+    tick(ms: number) {
+      now += ms;
+      for (const t of [...intervals.values()]) t.fn();
+    },
+    /** The user moves the lamp's brightness slider. */
+    setLampBrightness(brightness: number) {
+      lampState = { ...lampState, brightness };
+    },
+    async releaseSends() {
+      heldSends.splice(0).forEach((resolve) => resolve());
+      await flush();
+    },
+    goBackground() {
+      for (const fn of [...backgroundListeners]) fn();
+    },
+    backgroundListenerCount: () => backgroundListeners.size,
+  };
+}
+
+test('static: renders once at t=0, sends one frame, state {programId, playing:false}', async () => {
+  const h = setup();
+  const frames: Frame[] = [];
+  h.player.onFrame((f) => frames.push(f));
+
+  await h.player.play(STATIC);
+
+  expect(h.renders).toEqual([{ name: 'Static', tMs: 0, params: {}, segmentCount: 15 }]);
+  expect(h.sent).toHaveLength(1);
+  expect(h.sent[0].colors).toHaveLength(15);
+  expect(frames).toEqual(h.sent);
+  expect(h.player.getState()).toEqual({
+    programId: 'p-static',
+    program: STATIC,
+    playing: false,
+    params: {},
+    startedAt: 1_000,
+    fps: 0,
+  });
+
+  // nothing ticks afterwards
+  expect(h.intervalPeriods()).toEqual([]);
+  h.tick(5_000);
+  expect(h.renders).toHaveLength(1);
+  expect(h.sent).toHaveLength(1);
+});
+
+test('native scene -> lamp.playScene({code,name}); native music -> lamp.setMusic with parsed rgb', async () => {
+  const h = setup();
+
+  await h.player.play(SCENE);
+  expect(h.scenes).toEqual([{ code: 22, name: 'Rainbow' }]);
+  expect(h.player.getState()).toMatchObject({ programId: 'p-scene', playing: false, fps: 0 });
+
+  await h.player.play(MUSIC);
+  expect(h.music).toEqual([{ mode: 2, sensitivity: 70, autoColor: false, rgb: { r: 0, g: 255, b: 0 } }]);
+  expect(h.player.getState()).toMatchObject({ programId: 'p-music', playing: false, fps: 0 });
+
+  // named colors parse too; an unparseable color is left to the lamp
+  await h.player.play({ ...MUSIC, id: 'p-red', native: { kind: 'music', mode: 1, sensitivity: 50, color: 'red' } });
+  await h.player.play({ ...MUSIC, id: 'p-bad', native: { kind: 'music', mode: 1, sensitivity: 50, color: 'banana' } });
+  expect(h.music.slice(1)).toEqual([
+    { mode: 1, sensitivity: 50, rgb: { r: 255, g: 0, b: 0 } },
+    { mode: 1, sensitivity: 50 },
+  ]);
+
+  // the lamp plays native programs by itself: no frames
+  expect(h.renders).toEqual([]);
+  expect(h.sent).toEqual([]);
+});
+
+test('animated: fps = min(program.fps ?? 10, maxFps, transport maxFps); interval ms = round(1000/fps)', async () => {
+  const cases = [
+    // program.fps, settings.maxFps, transport maxFps (null = no lamp), expected fps, expected interval ms
+    [undefined, 30, 30, 10, 100],
+    [24, 12, 30, 12, 83],
+    [24, 30, 7, 7, 143],
+    [24, 30, null, 24, 42],
+  ] as const;
+  for (const [programFps, maxFps, transportMaxFps, fps, ms] of cases) {
+    const h = setup({ maxFps, transportMaxFps });
+    await h.player.play({ ...ANIMATED, fps: programFps });
+    const state = h.player.getState();
+    expect({ programFps, maxFps, transportMaxFps, playing: state.playing, fps: state.fps, ms: h.intervalPeriods() }).toEqual({
+      programFps,
+      maxFps,
+      transportMaxFps,
+      playing: true,
+      fps,
+      ms: [ms],
+    });
+  }
+});
+
+test('animated: each tick emits onFrame; sends only when the previous send resolved (dropped otherwise)', async () => {
+  const h = setup({ holdSends: true });
+  const frames: Frame[] = [];
+  const unsubscribe = h.player.onFrame((f) => frames.push(f));
+
+  await h.player.play(ANIMATED); // t=0: emitted and sent (the send stays in flight)
+  h.tick(100); // t=100: emitted, dropped
+  h.tick(100); // t=200: emitted, dropped
+  expect(h.renders.map((r) => r.tMs)).toEqual([0, 100, 200]);
+  expect(frames).toHaveLength(3);
+  expect(h.sent).toEqual([frames[0]]);
+
+  await h.releaseSends(); // dropped frames are not sent later
+  expect(h.sent).toHaveLength(1);
+
+  h.tick(100); // t=300: emitted and sent
+  expect(h.sent).toEqual([frames[0], frames[3]]);
+
+  unsubscribe();
+  h.tick(100);
+  expect(frames).toHaveLength(4);
+  expect(h.renders).toHaveLength(5);
+});
+
+test('frames keep the lamp brightness when program.brightness is unset', async () => {
+  const h = setup({ lampBrightness: 35 });
+
+  await h.player.play(STATIC); // the renderer says 100 for "unset"
+  await h.player.play({ ...STATIC, id: 'p-dim', brightness: 60 }); // the program's own brightness wins
+  await h.player.play(ANIMATED);
+  h.setLampBrightness(20); // the user drags the brightness slider during the animation
+  h.tick(100);
+
+  expect(h.sent.map((f) => f.brightness)).toEqual([35, 60, 35, 20]);
+});
+
+test('setParam on animated changes later frames; on static re-renders and re-sends immediately', async () => {
+  const h = setup();
+
+  await h.player.play(ANIMATED); // level defaults to 1
+  h.player.setParam('level', 7);
+  expect(h.player.getState().params).toEqual({ level: 7 });
+  expect(h.renders).toHaveLength(1);
+  h.tick(100);
+  expect(h.renders[1]).toMatchObject({ tMs: 100, params: { level: 7 } });
+  expect(h.sent[1].colors[0].g).toBe(7);
+
+  await h.player.play({ ...STATIC, params: [LEVEL_PARAM] }); // level defaults to 2
+  await flush();
+  h.player.setParam('level', 9);
+  expect(h.player.getState().params).toEqual({ level: 9 });
+  expect(h.renders.slice(2).map((r) => [r.tMs, r.params])).toEqual([
+    [0, { level: 2 }],
+    [0, { level: 9 }],
+  ]);
+  expect(h.sent.slice(2).map((f) => f.colors[0].g)).toEqual([2, 9]);
+});
+
+test('static setParam while a send is in flight: the lamp ends on the last value, no queue', async () => {
+  const h = setup({ holdSends: true });
+
+  await h.player.play({ ...STATIC, params: [LEVEL_PARAM] }); // first send stays in flight
+  for (let level = 1; level <= 20; level++) h.player.setParam('level', level); // a fast slider drag
+  expect(h.sent).toHaveLength(1);
+
+  await h.releaseSends();
+  expect(h.sent.map((f) => f.colors[0].g)).toEqual([2, 20]);
+  await h.releaseSends();
+  expect(h.sent).toHaveLength(2);
+});
+
+test('stop() or a new program drops a waiting static frame', async () => {
+  const h = setup({ holdSends: true });
+
+  await h.player.play({ ...STATIC, params: [LEVEL_PARAM] });
+  h.player.setParam('level', 5); // waits for the send in flight
+  h.player.stop(); // e.g. the user picked a color by hand
+  await h.releaseSends();
+  expect(h.sent.map((f) => f.colors[0].g)).toEqual([2]);
+
+  await h.player.play({ ...STATIC, params: [LEVEL_PARAM] });
+  h.player.setParam('level', 6); // waits
+  await h.player.play(ANIMATED); // takes over; its first frame is dropped while the lamp is busy
+  await h.releaseSends();
+  expect(h.sent.map((f) => f.colors[0].g)).toEqual([2, 2]);
+});
+
+test('a native program without its native part plays like a static one', async () => {
+  const h = setup();
+
+  await h.player.play({ ...STATIC, id: 'p-broken', kind: 'native' });
+
+  expect(h.renders).toHaveLength(1);
+  expect(h.sent).toHaveLength(1);
+  expect(h.scenes).toEqual([]);
+  expect(h.music).toEqual([]);
+  expect(h.player.getState()).toMatchObject({ programId: 'p-broken', playing: false });
+});
+
+test('setParam on native music re-sends setMusic with the "$param" color; a scene is not restarted', async () => {
+  const h = setup();
+
+  await h.player.play({
+    ...MUSIC,
+    native: { kind: 'music', mode: 3, sensitivity: 40, color: '$tint' },
+    params: [{ key: 'tint', label: 'Color', type: 'color', default: '#0000ff' }],
+  });
+  h.player.setParam('tint', '#ff0000');
+  expect(h.music.map((m) => m.rgb)).toEqual([
+    { r: 0, g: 0, b: 255 },
+    { r: 255, g: 0, b: 0 },
+  ]);
+
+  await h.player.play(SCENE);
+  h.player.setParam('level', 3);
+  expect(h.scenes).toHaveLength(1);
+  expect(h.player.getState().params).toEqual({ level: 3 });
+});
+
+test('a lamp that cannot report its state gets the rendered brightness', async () => {
+  const h = setup({ lampReportsState: false });
+
+  await h.player.play(STATIC);
+
+  expect(h.sent[0].brightness).toBe(100);
+});
+
+test('fps below 1 falls back to 1 fps (never a tight timer loop)', async () => {
+  const cases = [
+    // program.fps, settings.maxFps
+    [24, 0],
+    [-5, 30],
+  ] as const;
+  for (const [programFps, maxFps] of cases) {
+    const h = setup({ maxFps });
+    await h.player.play({ ...ANIMATED, fps: programFps });
+    expect({ programFps, maxFps, fps: h.player.getState().fps, ms: h.intervalPeriods() }).toEqual({
+      programFps,
+      maxFps,
+      fps: 1,
+      ms: [1000],
+    });
+  }
+});
+
+test('stop(): clears interval, keepAwake(false), state IDLE; play() while playing replaces the program', async () => {
+  const h = setup();
+  const states: PlayerState[] = [];
+  h.player.subscribe((s) => states.push(s));
+
+  await h.player.play(ANIMATED);
+  expect(h.intervalPeriods()).toHaveLength(1);
+  h.player.stop();
+  expect(h.intervalPeriods()).toEqual([]);
+  expect(h.keepAwake).toEqual([true, false]);
+  expect(h.player.getState()).toEqual(IDLE_PLAYER_STATE);
+  expect(states[states.length - 1]).toEqual(IDLE_PLAYER_STATE);
+
+  // a new animation replaces the old one: only the new program ticks
+  await h.player.play(ANIMATED);
+  await h.player.play({ ...ANIMATED, id: 'p-anim-2', name: 'Animated 2' });
+  expect(h.intervalPeriods()).toHaveLength(1);
+  expect(h.player.getState().programId).toBe('p-anim-2');
+  const rendered = h.renders.length;
+  h.tick(100);
+  expect(h.renders.slice(rendered).map((r) => r.name)).toEqual(['Animated 2']);
+
+  // a static program replaces the animation: no more ticking, screen may sleep
+  await h.player.play(STATIC);
+  expect(h.intervalPeriods()).toEqual([]);
+  expect(h.player.getState()).toMatchObject({ programId: 'p-static', playing: false });
+  expect(h.keepAwake).toEqual([true, false, true, false]);
+});
+
+test('keepAwake(true) while animated playing', async () => {
+  const h = setup();
+
+  await h.player.play(STATIC);
+  await h.player.play(SCENE);
+  expect(h.keepAwake).toEqual([]);
+
+  await h.player.play(ANIMATED);
+  h.tick(100);
+  h.tick(100);
+  expect(h.keepAwake).toEqual([true]);
+});
+
+test('background -> stop, keepAwake(false), no frames sent after; returning does not replay missed ticks', async () => {
+  const h = setup();
+  const frames: Frame[] = [];
+  h.player.onFrame((f) => frames.push(f));
+
+  await h.player.play(ANIMATED);
+  h.tick(100);
+  await flush();
+  expect(h.sent).toHaveLength(2);
+
+  h.goBackground();
+  expect(h.player.getState()).toEqual(IDLE_PLAYER_STATE);
+  expect(h.keepAwake).toEqual([true, false]);
+  expect(h.intervalPeriods()).toEqual([]);
+  expect(h.backgroundListenerCount()).toBe(0);
+
+  // a minute later the app is back: nothing catches up
+  h.tick(60_000);
+  await flush();
+  expect(h.sent).toHaveLength(2);
+  expect(frames).toHaveLength(2);
+
+  // playing again starts fresh at t=0 with a single frame
+  await h.player.play(ANIMATED);
+  expect(h.renders.map((r) => r.tMs)).toEqual([0, 100, 0]);
+  expect(h.sent).toHaveLength(3);
+});
+
+test('a late tick after a long pause renders the current time once (no burst of missed frames)', async () => {
+  const h = setup();
+
+  await h.player.play(ANIMATED); // 10 fps
+  h.tick(5_000); // timers were frozen, e.g. the phone locked before the app heard about it
+
+  expect(h.renders.map((r) => r.tMs)).toEqual([0, 5_000]);
+  expect(h.sent).toHaveLength(2);
+});
+
+test('background leaves a static or native program active (the lamp keeps showing it)', async () => {
+  const h = setup();
+
+  await h.player.play(STATIC);
+  h.goBackground();
+  expect(h.player.getState().programId).toBe('p-static');
+
+  await h.player.play(SCENE);
+  h.goBackground();
+  expect(h.player.getState().programId).toBe('p-scene');
+});
+
+test('runner.isPlaying() true for an active static/native/animated program until stop()', async () => {
+  const h = setup();
+  const programs = [STATIC, SCENE, MUSIC, ANIMATED];
+  const runner = createProgramRunner(h.player, (id) => programs.find((p) => p.id === id), {
+    setStatus: () => {},
+  });
+  expect(runner.isPlaying()).toBe(false);
+
+  for (const p of programs) {
+    await runner.play(p.id);
+    expect({ id: p.id, playing: runner.isPlaying() }).toEqual({ id: p.id, playing: true });
+    runner.stop();
+    expect({ id: p.id, playing: runner.isPlaying() }).toEqual({ id: p.id, playing: false });
+  }
+});
+
+test('runner.play passes params; an unknown id sets status "Program not found." and keeps the current program', async () => {
+  const h = setup();
+  const statuses: unknown[] = [];
+  const runner = createProgramRunner(h.player, (id) => (id === ANIMATED.id ? ANIMATED : undefined), {
+    setStatus: (patch) => {
+      statuses.push(patch);
+    },
+  });
+
+  await runner.play(ANIMATED.id, { level: 5 });
+  expect(h.player.getState().params).toEqual({ level: 5 });
+
+  await runner.play('nope');
+  expect(statuses).toEqual([{ error: 'Program not found.' }]);
+  expect(h.player.getState().programId).toBe(ANIMATED.id);
+});
+
+describe('findProgram', () => {
+  const BUILTIN: LightProgram = {
+    id: 'builtin-test',
+    name: 'Builtin',
+    kind: 'static',
+    layers: [{ effect: 'solid', colors: ['#0000ff'] }],
+    createdBy: 'builtin',
+  };
+
+  beforeEach(() => {
+    BUILTIN_PROGRAMS.push(BUILTIN);
+  });
+
+  afterEach(() => {
+    const i = BUILTIN_PROGRAMS.indexOf(BUILTIN);
+    if (i >= 0) BUILTIN_PROGRAMS.splice(i, 1);
+    useAppStore.setState({ programs: [] });
+  });
+
+  test('findProgram prefers a store program over a builtin with the same id', () => {
+    useAppStore.setState({ programs: [{ ...BUILTIN, name: 'Mine', createdBy: 'user' }] });
+    expect(findProgram('builtin-test')?.name).toBe('Mine');
+  });
+
+  test('findProgram falls back to the built-ins; unknown ids are undefined', () => {
+    useAppStore.setState({ programs: [STATIC] });
+    expect(findProgram('p-static')).toBe(STATIC);
+    expect(findProgram('builtin-test')).toBe(BUILTIN);
+    expect(findProgram('nope')).toBeUndefined();
+  });
+});
