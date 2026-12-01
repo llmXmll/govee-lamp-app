@@ -378,9 +378,40 @@ test('one failing action does not stop the next ones', async () => {
   expect(store.data.ideas).toHaveLength(1);
 });
 
-test('lamp or player work that never settles does not hold up the rest of the turn', async () => {
-  jest.useFakeTimers();
-  try {
+describe('lamp and player calls', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  const FLASHES: Action = {
+    kind: 'sequence',
+    steps: [
+      { kind: 'color', color: '#ff0000' },
+      { kind: 'wait', ms: 500 },
+      { kind: 'power', on: false },
+      { kind: 'wait', ms: 500 },
+    ],
+    repeat: 3,
+  };
+  const WHITE: Action = { kind: 'white', kelvin: 2700 };
+
+  /** Fake lamp that logs its calls: a sequence takes 3 s (then fails when asked to), anything else settles at once. */
+  function slowSequenceLamp(log: string[], sequenceFails = false) {
+    return {
+      run: (action: Action) => {
+        log.push(`start ${action.kind}`);
+        if (action.kind !== 'sequence') return Promise.resolve();
+        return new Promise<void>((resolve, reject) => {
+          setTimeout(() => {
+            log.push(sequenceFails ? 'sequence failed' : 'sequence done');
+            if (sequenceFails) reject(new Error('Lamp dropped off Wi-Fi'));
+            else resolve();
+          }, 3000);
+        });
+      },
+    };
+  }
+
+  test('lamp or player work that never settles does not hold up the rest of the turn', async () => {
     const store = createFakeStore();
     const never = () => new Promise<void>(() => {});
     const { deps } = createDeps(store, { lamp: { run: never }, player: { play: never } });
@@ -401,7 +432,98 @@ test('lamp or player work that never settles does not hold up the rest of the tu
       { type: 'saveFavorite', label: 'Saved favorite Red', ok: true, refId: 'fav-1' },
     ]);
     expect(store.data.favorites).toHaveLength(1);
-  } finally {
-    jest.useRealTimers();
-  }
+  });
+
+  test('[3 s sequence, white] -> white starts only after the sequence settled; the turn still resolves within 2 s per lamp action', async () => {
+    const log: string[] = [];
+    const { deps } = createDeps(undefined, { lamp: slowSequenceLamp(log) });
+    let resolved = false;
+
+    const pending = executeAssistantTurn(
+      turn(
+        { type: 'applyNow', label: 'Red flashes', action: FLASHES },
+        { type: 'applyNow', label: 'Warm white', action: WHITE },
+      ),
+      deps,
+    ).finally(() => {
+      resolved = true;
+    });
+
+    await jest.advanceTimersByTimeAsync(2000);
+    expect(log).toEqual(['start sequence']);
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(log).toEqual(['start sequence', 'sequence done', 'start white']);
+    await jest.advanceTimersByTimeAsync(1000); // 2 lamp actions x 2 s
+    expect(resolved).toBe(true);
+    await expect(pending).resolves.toEqual([
+      { type: 'applyNow', label: 'Red flashes', ok: true },
+      { type: 'applyNow', label: 'Warm white', ok: true },
+    ]);
+  });
+
+  test('[3 s sequence, saveProgram runNow] -> the program is saved at once but plays only after the sequence settled', async () => {
+    const log: string[] = [];
+    const store = createFakeStore();
+    const play = async (program: LightProgram) => {
+      log.push(`play ${program.name}`);
+    };
+    const { deps } = createDeps(store, { lamp: slowSequenceLamp(log), player: { play } });
+
+    const pending = executeAssistantTurn(
+      turn(
+        { type: 'applyNow', label: 'Red flashes', action: FLASHES },
+        { type: 'saveProgram', program: SPEC, runNow: true },
+      ),
+      deps,
+    );
+
+    await jest.advanceTimersByTimeAsync(2000);
+    expect(store.data.programs.map((p) => p.id)).toEqual(['prog-1']);
+    expect(log).toEqual(['start sequence']);
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(log).toEqual(['start sequence', 'sequence done', 'play Sunset Drift']);
+    await expect(pending).resolves.toHaveLength(2);
+  });
+
+  test('a lamp call that fails does not stop the later ones, which still run in order (no unhandled rejection)', async () => {
+    // Jest fails a test when a promise rejection goes unhandled, so passing also proves there is none.
+    const log: string[] = [];
+    const { deps } = createDeps(undefined, { lamp: slowSequenceLamp(log, true) });
+
+    const pending = executeAssistantTurn(
+      turn(
+        { type: 'applyNow', label: 'Red', action: RED },
+        { type: 'applyNow', label: 'Red flashes', action: FLASHES },
+        { type: 'applyNow', label: 'Warm white', action: WHITE },
+      ),
+      deps,
+    );
+    await jest.advanceTimersByTimeAsync(6000);
+
+    expect(log).toEqual(['start color', 'start sequence', 'sequence failed', 'start white']);
+    await expect(pending).resolves.toEqual([
+      { type: 'applyNow', label: 'Red', ok: true },
+      // Still running when reported (after 2 s); its later failure is the lamp service's to show.
+      { type: 'applyNow', label: 'Red flashes', ok: true },
+      { type: 'applyNow', label: 'Warm white', ok: true },
+    ]);
+  });
+
+  test('each turn has its own queue: a call still hanging from an earlier turn does not block the next turn', async () => {
+    const log: string[] = [];
+    const run = (action: Action) => {
+      log.push(`start ${action.kind}`);
+      return action.kind === 'sequence' ? new Promise<void>(() => {}) : Promise.resolve();
+    };
+    const { deps } = createDeps(undefined, { lamp: { run } });
+
+    const first = executeAssistantTurn(turn({ type: 'applyNow', label: 'Red flashes', action: FLASHES }), deps);
+    await jest.advanceTimersByTimeAsync(2000);
+    await first;
+    const second = executeAssistantTurn(turn({ type: 'applyNow', label: 'Warm white', action: WHITE }), deps);
+    await jest.advanceTimersByTimeAsync(2000);
+
+    expect(log).toEqual(['start sequence', 'start white']);
+    await expect(second).resolves.toEqual([{ type: 'applyNow', label: 'Warm white', ok: true }]);
+  });
 });

@@ -1,6 +1,7 @@
 /**
  * Executes the actions of an AssistantTurn in order and reports one result per action.
  * Never throws: a failing action becomes { ok: false, error } and the next actions still run.
+ * The turn's lamp and player calls run one after another, never overlapping (see lampQueue).
  */
 import { normalizeProgram } from '../engine/normalize';
 import { player, type Player } from '../engine/player';
@@ -26,22 +27,27 @@ export interface ExecutorDeps {
 const BUILTIN_PREFIX = 'builtin-';
 
 /**
- * Longest a turn waits for one lamp or player call. Longer work (a long sequence, a lamp that stopped
- * answering) keeps running in the background and the lamp service reports its errors in the status.
+ * Longest a turn waits for one lamp or player call (counted from when the call is queued). Longer work
+ * (a long sequence, a lamp that stopped answering) keeps running in the background and the lamp
+ * service reports its errors in the status.
  */
 const LAMP_WAIT_MS = 2000;
 
 type ActionOf<T extends AssistantAction['type']> = Extract<AssistantAction, { type: T }>;
+
+/** Queues a lamp or player call; resolves when it settled, or after LAMP_WAIT_MS at the latest. */
+type LampQueue = (call: () => Promise<void>) => Promise<void>;
 
 /** deps defaults to the app singletons. */
 export async function executeAssistantTurn(
   turn: AssistantTurn,
   deps: ExecutorDeps = appDeps(),
 ): Promise<ChatActionResult[]> {
+  const queue = lampQueue();
   const results: ChatActionResult[] = [];
   for (const action of turn.actions) {
     try {
-      results.push(await execute(action, deps));
+      results.push(await execute(action, deps, queue));
     } catch (e) {
       results.push(failed(action, e instanceof Error ? e.message : String(e)));
     }
@@ -61,13 +67,13 @@ function appDeps(): ExecutorDeps {
   };
 }
 
-async function execute(a: AssistantAction, deps: ExecutorDeps): Promise<ChatActionResult> {
+async function execute(a: AssistantAction, deps: ExecutorDeps, queue: LampQueue): Promise<ChatActionResult> {
   switch (a.type) {
     case 'applyNow':
-      await waitBriefly(deps.lamp.run(a.action));
+      await queue(() => deps.lamp.run(a.action));
       return { type: a.type, label: applyLabel(a), ok: true };
     case 'saveProgram':
-      return saveProgram(a, deps);
+      return saveProgram(a, deps, queue);
     case 'savePanel':
       return savePanel(a, deps);
     case 'saveFavorite': {
@@ -87,14 +93,18 @@ async function execute(a: AssistantAction, deps: ExecutorDeps): Promise<ChatActi
   }
 }
 
-async function saveProgram(a: ActionOf<'saveProgram'>, deps: ExecutorDeps): Promise<ChatActionResult> {
+async function saveProgram(
+  a: ActionOf<'saveProgram'>,
+  deps: ExecutorDeps,
+  queue: LampQueue,
+): Promise<ChatActionResult> {
   const { program: spec } = deps.normalize(a.program);
   const replaced = isBuiltinId(a.replacesProgramId)
     ? undefined
     : deps.getStore().programs.find((p) => p.id === a.replacesProgramId);
   const program: LightProgram = { ...spec, ...stamp(replaced, 'prog', deps) };
   deps.getStore().addProgram(program);
-  if (a.runNow) await waitBriefly(deps.player.play(program));
+  if (a.runNow) await queue(() => deps.player.play(program));
   return { type: a.type, label: `Saved program ${program.name}`, ok: true, refId: program.id };
 }
 
@@ -170,6 +180,20 @@ function failedLabel(a: AssistantAction): string {
     case 'deleteItem':
       return `Delete ${a.itemType}`;
   }
+}
+
+/**
+ * One queue per turn: call k+1 starts only after call k settled (resolved or rejected), so a long
+ * sequence is never overlapped by the next action's lamp change or program start. Each caller still
+ * waits for its own call at most LAMP_WAIT_MS, so a hung lamp never holds up the turn.
+ */
+function lampQueue(): LampQueue {
+  let previous: Promise<void> = Promise.resolve();
+  return (call) => {
+    const work = previous.then(call);
+    previous = work.catch(() => {}); // later calls run even when this one fails
+    return waitBriefly(work);
+  };
 }
 
 /**
