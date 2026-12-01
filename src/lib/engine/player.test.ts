@@ -120,6 +120,7 @@ function setup(opts: SetupOptions = {}) {
   const brightness: number[] = [];
   /** Lamp calls in order: cancelSequence, frame, scene, music and brightness. */
   const commands: string[] = [];
+  let cancelNatives = 0;
   const heldSends: (() => void)[] = [];
   const dueSends: { due: number; resolve: () => void }[] = [];
   const heldCommands: (() => void)[] = [];
@@ -142,6 +143,9 @@ function setup(opts: SetupOptions = {}) {
     getTransport: () => transport,
     cancelSequence: () => {
       commands.push('cancelSequence');
+    },
+    cancelNative: () => {
+      cancelNatives++;
     },
     sendFrame: (frame) => {
       commands.push('frame');
@@ -204,6 +208,9 @@ function setup(opts: SetupOptions = {}) {
   const created = createPlayer(deps);
   return {
     player: created,
+    get cancelNatives() {
+      return cancelNatives;
+    },
     sent,
     sentAt,
     now: () => now,
@@ -519,6 +526,19 @@ test('a brightness param changed while the scene command is in flight wins over 
 
   expect(h.player.getState().params).toEqual({ b: 40 });
   expect(h.brightness.slice(-1)).toEqual([40]); // the lamp ends on the latest value
+});
+
+test('play() and stop() tell the lamp to forget a native start still waiting or in flight (lamp.cancelNative), before anything else', async () => {
+  const h = setup();
+  await h.player.play(SCENE);
+  expect(h.cancelNatives).toBe(1); // before its own playNative
+  expect(h.commands.filter((c) => c !== 'cancelSequence')).toEqual(['scene']);
+  h.player.stop();
+  expect(h.cancelNatives).toBe(2);
+  await h.player.play(ANIMATED);
+  expect(h.cancelNatives).toBe(3);
+  h.player.setParam('level', 2); // no program switch: nothing to forget
+  expect(h.cancelNatives).toBe(3);
 });
 
 test("a native program stays the active program after its own lamp.playNative (the service does not take over for it)", async () => {
@@ -1036,6 +1056,7 @@ describe('flash limiter', () => {
           getState: () => INITIAL_LAMP_STATE,
           getTransport: () => null,
           cancelSequence: () => {},
+          cancelNative: () => {},
           sendFrame: async (f) => {
             sent.push(f);
           },
@@ -1086,12 +1107,16 @@ describe('flash limiter', () => {
     const worst = (samples: { t: number; v: Levels }[]) =>
       Math.max(...(['r', 'g', 'b'] as const).map((ch) => maxSwingsInWindow(samples.map((s) => ({ t: s.t, v: s.v[ch] })))));
 
-    async function e2e(segments = 15, programs: LightProgram[] = [oddMask, BLACK_STATIC]) {
+    async function e2e(segments = 15, programs: LightProgram[] = [oddMask, BLACK_STATIC], latencyMs = 0) {
       jest.useFakeTimers();
       const svc = createLampService({ ...H8076_PROFILE, segments });
-      const demo = createDemoTransport({ latencyMs: 0 });
-      await demo.connect();
-      await svc.setTransport(demo);
+      const demo = createDemoTransport({ latencyMs });
+      const connecting = demo.connect();
+      await jest.advanceTimersByTimeAsync(latencyMs + 1);
+      await connecting;
+      const setting = svc.setTransport(demo);
+      await jest.advanceTimersByTimeAsync(2 * latencyMs + 5);
+      await setting;
       expect(svc.getState().brightness).toBe(80);
       const sent: { t: number; v: Levels }[] = [];
       const shown: Frame[] = [];
@@ -1134,6 +1159,7 @@ describe('flash limiter', () => {
             }
           }
           seen = demo.log.length;
+          if (latencyMs > 0) continue; // the demo answers queryState after its latency: sample the log instead
           const st = await demo.queryState();
           if (st) transport.push({ t: monotonicNow(), v: lampLevelsOfState({ ...INITIAL_LAMP_STATE, ...st }, segments, segmentBrightness) });
         }
@@ -1280,6 +1306,111 @@ describe('flash limiter', () => {
       expect(recorded).toBeGreaterThanOrEqual(scenes); // every native start went through the limiter
       expect(worst(looks)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
       expect(worst(h.transport)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+    });
+
+    test.each([7, 14, 15])('[runProgram native scene at brightness 100, color black, runProgram odd-mask at brightness 100] x 15 at %i segments: transport, state and the limiter\'s history stay within FLASH_RULE, and the history is the real count', async (segments) => {
+      const bright: LightProgram = { id: 'p-bright', name: 'Bright scene', kind: 'native', layers: [], native: { kind: 'scene', code: 22 }, brightness: 100 };
+      const odd: LightProgram = { ...oddMaskFor(segments), id: 'p-odd100', brightness: 100 };
+      const h = await e2e(segments, [bright, odd]);
+      const looks: { t: number; v: Levels }[] = [];
+      h.svc.subscribe(() => looks.push({ t: monotonicNow(), v: lookLevels(h.svc.getLook(), segments) }));
+      // the limiter's history: the time of every swing it recorded (an opaque look is one, and the next level another)
+      const history: { t: number; v: number }[] = [];
+      let flip = 0;
+      const limiter = h.svc.flashLimiter;
+      const origLevels = limiter.admitLevels;
+      const origOpaque = limiter.admitOpaque;
+      limiter.admitLevels = (levels, t, force) => {
+        const swing = limiter.wouldSwing(levels);
+        const ok = origLevels(levels, t, force);
+        if (swing && (ok || force)) history.push({ t, v: (flip = 1 - flip) });
+        return ok;
+      };
+      limiter.admitOpaque = (t, force) => {
+        const ok = origOpaque(t, force);
+        if (ok || force) history.push({ t, v: (flip = 1 - flip) });
+        return ok;
+      };
+      const run = h.svc.run({
+        kind: 'sequence',
+        repeat: 15,
+        steps: [
+          { kind: 'runProgram', programId: bright.id },
+          { kind: 'color', color: '#000000' },
+          { kind: 'runProgram', programId: odd.id },
+        ],
+      });
+      await h.runFor(25_000);
+      await run;
+      h.p.stop();
+      expect(h.demo.log.filter((e) => e.cmd === 'scene')).toHaveLength(15);
+      const historyMax = maxSwingsInWindow(history); // every recorded swing is a full flip of this series
+      expect(historyMax).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+      expect(worst(h.transport)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+      expect(worst(looks)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+      expect(worst(h.transport)).toBeLessThanOrEqual(historyMax); // the limiter never believes fewer swings than the lamp showed
+    });
+
+    describe('a stale native start never lands on the lamp', () => {
+      const dim: LightProgram = { id: 'p-dim', name: 'Dim scene', kind: 'native', layers: [], native: { kind: 'scene', code: 22 }, brightness: 1 };
+      const black: Frame = { colors: Array.from({ length: 15 }, () => BLACK), brightness: 100, kelvin: null };
+      const white: Frame = { colors: Array.from({ length: 15 }, () => ({ r: 255, g: 255, b: 255 })), brightness: 100, kelvin: null };
+      /** Fills the limiter's window through the player's path. */
+      async function fillWindow(h: Awaited<ReturnType<typeof e2e>>) {
+        for (let i = 0; i < 7; i++) {
+          const f = h.svc.admitFrame(i % 2 ? black : white);
+          if (f) await h.svc.sendFrame(f);
+          await jest.advanceTimersByTimeAsync(20);
+        }
+      }
+
+      test('(a) a tap during the lamp\'s 300 ms latency: the lamp ends on the tap, and the start\'s brightness and scene never land after it', async () => {
+        const h = await e2e(15, [dim], 300);
+        const before = h.demo.log.length;
+        void h.p.play(dim);
+        await h.runFor(50);
+        void h.svc.setColor(RED);
+        await h.runFor(1500);
+        const after = h.demo.log.slice(before).map((e) => e.cmd);
+        expect(after.slice(-1)).toEqual(['color']);
+        expect(after.indexOf('color')).toBeGreaterThan(after.lastIndexOf('scene')); // nothing of the start after the tap
+        expect(after.indexOf('color')).toBeGreaterThan(after.lastIndexOf('brightness'));
+        expect(h.svc.getState()).toMatchObject({ scene: null, color: RED });
+        expect(h.p.getState().programId).toBeNull(); // the tap took over
+      });
+
+      test('(b) Stop while the start waits for the limiter: nothing goes out, nothing is recorded, the player is idle', async () => {
+        const h = await e2e(15, [dim]);
+        await fillWindow(h);
+        const opaque = jest.spyOn(h.svc.flashLimiter, 'admitOpaque');
+        const before = h.demo.log.length;
+        void h.p.play(dim);
+        await h.runFor(100);
+        expect(h.demo.log.slice(before)).toEqual([]);
+        h.p.stop();
+        await h.runFor(1500);
+        expect(h.demo.log.slice(before)).toEqual([]);
+        expect(opaque.mock.results.filter((r) => r.value === true)).toHaveLength(0);
+        expect(h.p.getState().programId).toBeNull();
+        expect(h.svc.getState().scene).toBeNull();
+      });
+
+      test('(c) a new animated program while the start waits: no stale brightness or scene, before or between its frames', async () => {
+        const odd: LightProgram = { ...oddMask, id: 'p-odd100', brightness: 100 };
+        const h = await e2e(15, [dim, odd]);
+        await fillWindow(h);
+        const before = h.demo.log.length;
+        void h.p.play(dim);
+        await h.runFor(100);
+        void h.p.play(odd);
+        await h.runFor(2000);
+        const after = h.demo.log.slice(before).map((e) => e.cmd);
+        expect(after).not.toContain('scene');
+        expect(after).not.toContain('brightness');
+        expect(after.filter((c) => c === 'frame').length).toBeGreaterThan(5);
+        expect(h.p.getState().programId).toBe('p-odd100');
+        expect(h.svc.getState().scene).toBeNull();
+      });
     });
 
     test("the player's judged frame is what reached the lamp: the brightness slider moved mid-program", async () => {

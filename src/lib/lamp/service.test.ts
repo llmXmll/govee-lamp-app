@@ -1994,4 +1994,43 @@ describe('native programs judged, manual taps recorded, waiting steps first (fix
     await running;
     expect(svc.getState().brightness).toBe(10);
   });
+
+  test('cancelNative() makes a native start still waiting moot: nothing is sent and nothing is recorded', async () => {
+    jest.useFakeTimers();
+    const { svc, log } = await lampWith();
+    await svc.setColor(red);
+    useBudget(svc);
+    log.length = 0;
+    const opaque = jest.spyOn(svc.flashLimiter, 'admitOpaque');
+    const waiting = svc.playNative(dimStart);
+    await jest.advanceTimersByTimeAsync(100);
+    svc.cancelNative(); // the player stopped or started something else
+    await jest.advanceTimersByTimeAsync(2 * FLASH_RULE.windowMs);
+    await waiting;
+    expect(cmds(log)).toEqual([]);
+    expect(opaque.mock.results.filter((r) => r.value === true)).toHaveLength(0);
+    expect(svc.getState().scene).toBeNull();
+  });
+
+  test('a native start hands its brightness and its look to the lamp together, at admission: a tap during the lamp\'s latency lands after both, never between them', async () => {
+    jest.useFakeTimers();
+    const demo = createDemoTransport({ latencyMs: 300 });
+    const connecting = demo.connect();
+    await jest.advanceTimersByTimeAsync(301);
+    await connecting;
+    const svc = createLampService();
+    const setting = svc.setTransport(demo, 'Test lamp');
+    await jest.advanceTimersByTimeAsync(605);
+    await setting;
+    const log = demo.log;
+    log.length = 0;
+    const started = svc.playNative(dimStart);
+    await jest.advanceTimersByTimeAsync(50);
+    const tap = svc.setColor(red);
+    await jest.advanceTimersByTimeAsync(1500);
+    await started;
+    await tap;
+    expect(cmds(log).map((c) => c[0])).toEqual(['brightness', 'scene', 'color']);
+    expect(svc.getState()).toMatchObject({ scene: null, color: red, brightness: 1 });
+  });
 });

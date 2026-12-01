@@ -44,6 +44,7 @@ function fakeLamp(initial: Partial<LampState>) {
     getTransport: () => null,
     admitFrame: (frame: Frame) => frame,
     cancelSequence: () => {},
+    cancelNative: () => {},
     sendFrame: async () => {},
     playNative: async () => {},
     set(patch: Partial<LampState>) {

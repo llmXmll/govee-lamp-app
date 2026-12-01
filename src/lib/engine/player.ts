@@ -3,6 +3,7 @@
  * - static: render once at t=0 and send.
  * - native: lamp.playNative (the scene or music and the program's own brightness, judged by the
  *   lamp's flash limiter as one look and delayed while the window is full; never the manual controls).
+ *   stop() and play() call lamp.cancelNative() first: a start still waiting is moot, nothing of it lands.
  * - animated: tick at min(program.fps ?? 10, settings.maxFps, transport.capabilities.maxFps),
  *   drop a frame if the previous send has not finished, keep the screen awake while playing,
  *   stop when the app goes to the background.
@@ -74,6 +75,7 @@ export interface PlayerDeps {
     | 'profile'
     | 'sendFrame'
     | 'playNative'
+    | 'cancelNative'
     | 'getTransport'
     | 'getState'
     | 'cancelSequence'
@@ -209,10 +211,14 @@ export function createPlayer(deps: PlayerDeps): Player {
     return { native: nativeChange(program.native, merged), brightness: ownBrightness(program.brightness, merged) };
   }
 
-  /** Ends whatever is playing (ticks, background watch, a waiting static frame), then commits `next`. */
+  /**
+   * Ends whatever is playing (ticks, background watch, a waiting static frame, a native start still
+   * waiting for the lamp's flash limiter), then commits `next`.
+   */
   function switchTo(next: PlayerState) {
     if (interval !== null) deps.clearInterval(interval);
     interval = null;
+    deps.lamp.cancelNative();
     stopWatchingBackground?.();
     stopWatchingBackground = null;
     dropWaiting();

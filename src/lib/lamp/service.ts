@@ -127,6 +127,11 @@ export interface LampService {
    */
   playNative(start: Partial<NativeStart>): Promise<void>;
   /**
+   * Used by the player when it stops or starts a program: a native start still waiting for the flash
+   * limiter (or not yet handed to the lamp) is moot from now on: nothing of it is sent or recorded.
+   */
+  cancelNative(): void;
+  /**
    * Used by the player. transport.frame() when capabilities.frameStreaming, else a uniform frame
    * becomes color() (or white() when frame.kelvin), else only the segments that changed since the
    * last frame are sent with segmentColors(). Never stops the player; errors go to status.
@@ -478,15 +483,21 @@ class LampServiceImpl implements LampService {
     if (this.ownStep === 0 && !this.admitLook(after(), false)) {
       if (!(await this.awaitLook(after, sleep, () => this.lookEpoch !== epoch))) return;
     }
-    for (const change of changes) {
+    // Admitted (recorded) now: both parts are handed to their lanes at once, the brightness first, with
+    // no await in between, so nothing of the start can land after a tap or a stop that comes later.
+    const sends = changes.map((change) => {
       if (change.kind === 'brightness') {
         const next = this.commitChange(change, false);
-        await this.send('brightness', (t) => t.brightness(next.state.brightness));
-      } else if (change.kind === 'scene' || change.kind === 'music') {
-        await this.show(change, lookCommandFor(change), false, false);
+        return this.send('brightness', (t) => t.brightness(next.state.brightness));
       }
-    }
+      return change.kind === 'scene' || change.kind === 'music' ? this.show(change, lookCommandFor(change), false, false) : undefined;
+    });
+    await Promise.all(sends);
   });
+
+  cancelNative = (): void => {
+    this.lookEpoch++;
+  };
 
   /**
    * The optimistic look after `change`, committed to the state (what the UI shows at once). With

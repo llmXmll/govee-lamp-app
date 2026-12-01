@@ -130,6 +130,8 @@ function swingEnds(values: number[], threshold: number): number[] {
 interface Run {
   /** A finite value seen. */
   started: boolean;
+  /** After a look of unknown level (a scene, music): the next value completes a swing and starts a fresh run. */
+  unknown?: boolean;
   /** +1 rising, -1 falling, 0 not known yet (no threshold-sized change from the first value). */
   direction: number;
   low: number;
@@ -139,17 +141,21 @@ interface Run {
 }
 
 const NO_RUN: Run = { started: false, direction: 0, low: 0, high: 0, extreme: 0 };
-/** After a look of unknown level: whatever comes next is a change, i.e. completes a swing. */
-const UNKNOWN_RUN: Run = { started: true, direction: 0, low: -Infinity, high: Infinity, extreme: 0 };
+/** After a look of unknown level: whatever comes next is a change, i.e. completes a swing, and starts a fresh run there. */
+const UNKNOWN_RUN: Run = { started: true, unknown: true, direction: 0, low: 0, high: 0, extreme: 0 };
 
 /**
  * Feeds one value to the swing detector: the run after it, and whether it completed a swing (the
  * run first reached `threshold` away from its start). A value that is not finite leaves the run as is.
+ * The first value after an unknown look is a full swing from it and begins a fresh run at that value
+ * (direction not known yet, bounds at the value): no run ever carries bounds it did not sample.
  */
 function stepRun(run: Run, v: number, threshold: number): { run: Run; swing: boolean } {
   const size = threshold - EPSILON;
   if (!Number.isFinite(v)) return { run, swing: false };
-  if (!run.started) return { run: { started: true, direction: 0, low: v, high: v, extreme: v }, swing: false };
+  if (!run.started || run.unknown) {
+    return { run: { started: true, direction: 0, low: v, high: v, extreme: v }, swing: run.unknown === true };
+  }
   if (run.direction === 0) {
     const low = Math.min(run.low, v);
     const high = Math.max(run.high, v);

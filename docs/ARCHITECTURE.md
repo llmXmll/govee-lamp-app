@@ -81,6 +81,7 @@ export interface LampService {
   playNative(start: Partial<NativeStart>): Promise<void>;  // used by the player for a native program: scene/music
                                               // and its own brightness, judged by the limiter as one look
                                               // (brightness first), delayed while the window is full (Task 18)
+  cancelNative(): void;                       // the player's stop()/play(): a native start still waiting is moot
   sendFrame(frame: Frame): Promise<void>;     // used by the player: transport.frame() if available,
                                               // else uniform -> color/white, else diff + segmentColors
   run(action: Action): Promise<void>;         // executes any Action incl. sequence/runProgram/stopProgram
@@ -124,7 +125,11 @@ taps can keep the window full). A `runProgram` step of a native program is judge
 (`ProgramRunner.nativeStart` -> `nativeChanges`: the scene or music at the program's brightness, an opaque
 look; the same scene or music at another brightness is judged by that brightness), and the player's native
 start then runs through `playNative` without being judged twice; a native program started from the UI is
-judged and delayed by `playNative` itself. Manual controls from the UI (top-level, not sequences) are
+judged and delayed by `playNative` itself. Once admitted, both parts of the start are handed to their lanes
+at once (no await between admission and the sends), and the player's `stop()`/`play()` call `cancelNative()`,
+so a start still waiting is moot: nothing of a stale start is sent or recorded. In the limiter, the first
+level after an opaque look is a full swing and begins a fresh run at that value (no run carries bounds it did
+not sample). Manual controls from the UI (top-level, not sequences) are
 human-paced: never delayed, but recorded in the limiter (as a forced record), so its history is what the
 lamp really showed and the next program or step is judged against it; they already cancel sequences.
 

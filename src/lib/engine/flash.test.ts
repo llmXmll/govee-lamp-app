@@ -356,4 +356,104 @@ describe('createFlashLimiter: levels, opaque looks and forced records', () => {
     expect(limiter.admitOpaque(10)).toBe(true);
     expect(limiter.wouldSwing({ r: 0.8, g: 0, b: 0 })).toBe(true); // anything after an opaque look
   });
+
+  test('after an opaque look the next level is a full swing and starts a fresh run there: a dark value then a rise are two swings', () => {
+    const limiter = createFlashLimiter();
+    const L = (v: number) => ({ r: v, g: v, b: v });
+    expect(limiter.admitLevels(L(1), 0)).toBe(true);
+    expect(limiter.admitOpaque(100)).toBe(true); // 1
+    expect(limiter.wouldSwing(L(0))).toBe(true);
+    expect(limiter.admitLevels(L(0), 200)).toBe(true); // 2: dark after the opaque look
+    expect(limiter.wouldSwing(L(0.6))).toBe(true); // 0 -> 0.6 is a rise of 0.6, not the tail of an infinite run
+    expect(limiter.wouldSwing(L(0.2))).toBe(false);
+    const tail: boolean[] = [];
+    for (const [v, t] of [
+      [0.6, 300], // 3
+      [0, 400], // 4
+      [0.6, 500], // 5
+      [0, 600], // 6
+      [0.6, 700], // a 7th: rejected
+    ] as const) {
+      tail.push(limiter.admitLevels(L(v), t));
+    }
+    expect(tail).toEqual([true, true, true, true, false]);
+  });
+
+  test('property: the limiter counts exactly the reversals a brute-force count finds, opaque looks included, and never fewer than the lamp physically shows', () => {
+    const THRESHOLD = FLASH_RULE.threshold;
+    type Sample = number | { opaque: number };
+    /** An independent reversal counter: runs of >= threshold between reversals; an opaque look is one swing and the next value another, starting a fresh run. */
+    const bruteForce = (samples: Sample[]): number => {
+      let count = 0;
+      let unknown = false;
+      let seen = false;
+      let low = 0;
+      let high = 0;
+      let direction = 0;
+      let extreme = 0;
+      for (const sample of samples) {
+        if (typeof sample !== 'number') {
+          count++;
+          unknown = true;
+          continue;
+        }
+        const v = sample;
+        if (unknown) {
+          count++;
+          unknown = false;
+          seen = true;
+          low = high = extreme = v;
+          direction = 0;
+          continue;
+        }
+        if (!seen) {
+          seen = true;
+          low = high = extreme = v;
+          continue;
+        }
+        if (direction === 0) {
+          low = Math.min(low, v);
+          high = Math.max(high, v);
+          if (v - low >= THRESHOLD - 1e-9) direction = 1;
+          else if (high - v >= THRESHOLD - 1e-9) direction = -1;
+          if (direction !== 0) count++;
+          extreme = v;
+          continue;
+        }
+        if (direction > 0 ? v >= extreme : v <= extreme) {
+          extreme = v;
+        } else if (Math.abs(extreme - v) >= THRESHOLD - 1e-9) {
+          count++;
+          direction = -direction;
+          extreme = v;
+        }
+      }
+      return count;
+    };
+    /** The same count as the lamp physically shows it: an opaque look is a lamp at brightness/100. */
+    const physical = (samples: Sample[]) => bruteForce(samples.map((x) => (typeof x === 'number' ? x : x.opaque)));
+    let seed = 2024;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    for (let round = 0; round < 400; round++) {
+      const samples: Sample[] = [];
+      const n = 5 + Math.floor(rnd() * 40);
+      for (let i = 0; i < n; i++) samples.push(rnd() < 0.15 ? { opaque: Math.round(rnd() * 10) / 10 } : Math.round(rnd() * 10) / 10);
+      const limiter = createFlashLimiter({ windowMs: 1e9, maxSwings: 1e9, threshold: THRESHOLD }); // a rule that never blocks: counting only
+      let counted = 0;
+      samples.forEach((sample, i) => {
+        const t = i * 10;
+        if (typeof sample !== 'number') {
+          limiter.admitOpaque(t);
+          counted++;
+          return;
+        }
+        const levels = { r: sample, g: sample, b: sample };
+        if (limiter.wouldSwing(levels)) counted++;
+        limiter.admitLevels(levels, t);
+      });
+      expect([round, counted]).toEqual([round, bruteForce(samples)]);
+      expect(counted).toBeGreaterThanOrEqual(physical(samples));
+      if (samples.every((x) => typeof x === 'number')) expect(counted).toBe(countSwings(samples as number[]));
+    }
+  });
 });
