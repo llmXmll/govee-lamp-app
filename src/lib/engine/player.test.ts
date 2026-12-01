@@ -1326,8 +1326,8 @@ describe('flash limiter', () => {
         if (swing && (ok || force)) history.push({ t, v: (flip = 1 - flip) });
         return ok;
       };
-      limiter.admitOpaque = (t, force) => {
-        const ok = origOpaque(t, force);
+      limiter.admitOpaque = (level, t, force) => {
+        const ok = origOpaque(level, t, force);
         if (ok || force) history.push({ t, v: (flip = 1 - flip) });
         return ok;
       };
@@ -1349,6 +1349,38 @@ describe('flash limiter', () => {
       expect(worst(h.transport)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
       expect(worst(looks)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
       expect(worst(h.transport)).toBeLessThanOrEqual(historyMax); // the limiter never believes fewer swings than the lamp showed
+    });
+
+    test.each([7, 14, 15])('a scene at brightness 30 (opaque at 0.3), then frames as the player sends them (0.5, 0.7 a second later, 0/0.7 every 100 ms) at %i segments: transport and state stay within FLASH_RULE', async (segments) => {
+      const h = await e2e(segments, []);
+      const looks: { t: number; v: Levels }[] = [];
+      h.svc.subscribe(() => looks.push({ t: monotonicNow(), v: lookLevels(h.svc.getLook(), segments) }));
+      await h.svc.setColor({ r: 255, g: 255, b: 255 });
+      await h.svc.setBrightness(30);
+      await h.runFor(1500);
+      void h.svc.run({ kind: 'sequence', steps: [{ kind: 'scene', code: 22 }] }); // opaque at level 0.3
+      await h.runFor(400);
+      const gray = (v: number): Frame => {
+        const c = Math.round(v * 255);
+        return { colors: Array.from({ length: segments }, () => ({ r: c, g: c, b: c })), brightness: 100, kelvin: null };
+      };
+      const results: boolean[] = [];
+      const send = (v: number) => {
+        const f = h.svc.admitFrame(gray(v));
+        results.push(f !== null);
+        if (f) void h.svc.sendFrame(f);
+      };
+      send(0.5); // 0.3 -> 0.5: the swing out of the scene is not complete yet
+      await h.runFor(1050);
+      send(0.7); // ... it completes here, a second later
+      for (let i = 0; i < 6; i++) {
+        await h.runFor(100);
+        send(i % 2 ? 0.7 : 0);
+      }
+      await h.runFor(1500);
+      expect(results.filter(Boolean).length).toBeLessThan(results.length); // the limiter held at least one of the 0/0.7 flips
+      expect(worst(h.transport)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+      expect(worst(looks)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
     });
 
     describe('a stale native start never lands on the lamp', () => {

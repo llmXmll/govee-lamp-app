@@ -545,7 +545,7 @@ class LampServiceImpl implements LampService {
     const t = monotonicNow();
     const current = this.getLook();
     if (looksOpaque(after)) {
-      if (!sameOpaqueLook(current, after)) return this.flashLimiter.admitOpaque(t, force);
+      if (!sameOpaqueLook(current, after)) return this.flashLimiter.admitOpaque(after.state.brightness / 100, t, force);
       if (after.state.brightness === current.state.brightness) return true; // the look the lamp shows already
     }
     return this.flashLimiter.admitLevels(lookLevels(after, this.profile.segments), t, force);
