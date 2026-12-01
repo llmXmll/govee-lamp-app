@@ -16,6 +16,8 @@ export interface ChatActionResult {
   error?: string;
   /** id of the program / panel / favorite / idea that was created or changed */
   refId?: string;
+  /** The UI should open this item right away (savePanel with openNow). */
+  autoOpen?: boolean;
 }
 
 export interface ChatMessage {

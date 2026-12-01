@@ -222,3 +222,30 @@ lamp service (optimistic state, frame diffing). `npm run typecheck` must pass.
   GitHub Release. Manual trigger + on tags `v*`.
 - Install guide for the owner: `docs/INSTALL.md` (Sideloadly, free Apple ID, Developer Mode on iPhone,
   trust the developer profile, Local Network permission, LAN Control on in the Govee app, 7-day refresh).
+
+## Addendum: contract details fixed by the v1 plan (2026-12-01)
+
+These were open in the sections above and are now decided. The stub files in `src/lib` carry the exact
+signatures; `docs/superpowers/plans/2026-12-01-lamp-studio-v1.md` says which task implements each.
+
+- **Testability by injection.** `createLampService(profile)`, `createPlayer(deps)`, `createChat(deps)`,
+  `executeAssistantTurn(turn, deps?)` and `askAssistant({..., client?})` are the testable cores; the
+  exported singletons (`lamp`, `player`, `chat`) are wired to the real modules.
+- **Lamp service extras.** `LampService.setStatus(patch)` (used by connection.ts and the player),
+  `registerProgramRunner(runner)` with `ProgramRunner.isPlaying()` = "a program is active" (animated,
+  or a static/native program not yet replaced), `groupSegmentColors(colors)`.
+  Rapid commands are coalesced per command kind (one call in flight + latest pending value), so slider
+  drags never queue up. `setGradient` and `setBrightness` do not stop a running program.
+- **Connection.** `connectLamp()` only reads the store; it never rejects (failures are in the returned
+  status). `AUTO_ORDER = ['lan','cloud','demo']`; `describeTransport(kind, connection)`.
+- **Frames and brightness.** `renderFrame` returns `brightness` = the program's brightness (1-100) or 100
+  when unset; layer/keyframe brightness scales colors. The player sends frames with the lamp's current
+  brightness when `program.brightness` is unset ("leave as is").
+- **Hooks** (`src/hooks`): `useLampState(svc?)`, `useConnectionStatus(svc?)`, `usePlayerState(p?)`,
+  `usePreviewFrame(opts?)` -> `{ colors, brightness, on }`, `useChatStatus(c?)`, `useSecret(name)` ->
+  `{ value, loading, save }`, `useStoreHydrated()`.
+- **Chat.** The AI screen only calls `chat.send(text)` / `chat.cancel()` and reads `useChatStatus()`.
+  Missing key -> status error `no_key` (screen shows the Settings shortcut). `ChatActionResult.autoOpen`
+  tells the screen to open a panel right away.
+- **Tests for UI** use `@testing-library/react-native` 14 (async `render`/`fireEvent`/`renderHook`) and
+  web end-to-end checks (`npm run e2e`: Playwright against `expo export -p web` output).
