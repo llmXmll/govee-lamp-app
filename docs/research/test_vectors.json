@@ -96,6 +96,48 @@
   "base64": "MwUVAf8AAAAAAAAA/38AAAAAAF0="
  },
  {
+  "name": "frame.color.black.all7",
+  "description": "All 7 segments black (colour 000000, mask 7f 00): dark background for the segment-count test (\u00a710.2 L8).",
+  "hex": "3305150100000000000000007f0000000000005d",
+  "base64": "MwUVAQAAAAAAAAAAfwAAAAAAAF0="
+ },
+ {
+  "name": "frame.color.red.seg1",
+  "description": "Segment-count test: red on segment 1 only (mask 02 00).",
+  "hex": "33051501ff0000000000000002000000000000df",
+  "base64": "MwUVAf8AAAAAAAAAAgAAAAAAAN8="
+ },
+ {
+  "name": "frame.color.red.seg2",
+  "description": "Segment-count test: red on segment 2 only (mask 04 00).",
+  "hex": "33051501ff0000000000000004000000000000d9",
+  "base64": "MwUVAf8AAAAAAAAABAAAAAAAANk="
+ },
+ {
+  "name": "frame.color.red.seg3",
+  "description": "Segment-count test: red on segment 3 only (mask 08 00).",
+  "hex": "33051501ff0000000000000008000000000000d5",
+  "base64": "MwUVAf8AAAAAAAAACAAAAAAAANU="
+ },
+ {
+  "name": "frame.color.red.seg4",
+  "description": "Segment-count test: red on segment 4 only (mask 10 00).",
+  "hex": "33051501ff0000000000000010000000000000cd",
+  "base64": "MwUVAf8AAAAAAAAAEAAAAAAAAM0="
+ },
+ {
+  "name": "frame.color.red.seg5",
+  "description": "Segment-count test: red on segment 5 only (mask 20 00).",
+  "hex": "33051501ff0000000000000020000000000000fd",
+  "base64": "MwUVAf8AAAAAAAAAIAAAAAAAAP0="
+ },
+ {
+  "name": "frame.color.red.seg6",
+  "description": "Segment-count test: red on segment 6 only (mask 40 00).",
+  "hex": "33051501ff00000000000000400000000000009d",
+  "base64": "MwUVAf8AAAAAAAAAQAAAAAAAAJ0="
+ },
+ {
   "name": "frame.white.k2200.all7",
   "description": "White 2200 K on all 7 segments: FF FF FF, kelvin u16 BE, companion RGB ff9829, mask 7f 00.",
   "hex": "33051501ffffff0898ff98297f0000000000007c",
@@ -178,6 +220,12 @@
   "description": "Segment brightness 30 % on segments 4-6 (mask 70 00).",
   "hex": "330515021e70000000000000000000000000004f",
   "base64": "MwUVAh5wAAAAAAAAAAAAAAAAAE8="
+ },
+ {
+  "name": "frame.segbright.pct0.seg3",
+  "description": "Segment brightness 0 % on segment 3 (mask 08 00): does level 0 blank a segment? UNKNOWN (\u00a710.2 L12).",
+  "hex": "3305150200080000000000000000000000000029",
+  "base64": "MwUVAgAIAAAAAAAAAAAAAAAAACk="
  },
  {
   "name": "frame.seglevels.ramp7",
@@ -486,6 +534,12 @@
   "base64": "qqUCAAAAAAAAAAAAAAAAAAAAAA0="
  },
  {
+  "name": "frame.read.segments_page3",
+  "description": "BLE read aa a5 03 (reply arrives on notify 2b10; nothing comes back over LAN).",
+  "hex": "aaa503000000000000000000000000000000000c",
+  "base64": "qqUDAAAAAAAAAAAAAAAAAAAAAAw="
+ },
+ {
   "name": "frame.read.segment_count",
   "description": "BLE read aa 0f (reply arrives on notify 2b10; nothing comes back over LAN).",
   "hex": "aa0f0000000000000000000000000000000000a5",
@@ -712,6 +766,84 @@
   "description": "Library scene Movie (2143, 67-byte parameter, sceneType 2). Frame 6 of 6; send all 6 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
   "hex": "3305045f08000000000000000000000000000065",
   "base64": "MwUEXwgAAAAAAAAAAAAAAAAAAGU="
+ },
+ {
+  "name": "a3.scene.new_years_13545.1of13",
+  "description": "Library scene New Years (13545, 196-byte parameter, sceneType 2): the largest H6076 parameter, 12 A3 frames plus the play frame = 13 frames in one datagram (\u00a710.2 L13). Frame 1 of 13; send all 13 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a300010c020529410000030201ff3303f21414fc",
+  "base64": "owABDAIFKUEAAAMCAf8zA/IUFPw="
+ },
+ {
+  "name": "a3.scene.new_years_13545.2of13",
+  "description": "Library scene New Years (13545, 196-byte parameter, sceneType 2): the largest H6076 parameter, 12 A3 frames plus the play frame = 13 frames in one datagram (\u00a710.2 L13). Frame 2 of 13; send all 13 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a30103f41406ff0000ff7f000773ff00ff00ffb3",
+  "base64": "owED9BQG/wAA/38AB3P/AP8A/7M="
+ },
+ {
+  "name": "a3.scene.new_years_13545.3of13",
+  "description": "Library scene New Years (13545, 196-byte parameter, sceneType 2): the largest H6076 parameter, 12 A3 frames plus the play frame = 13 frames in one datagram (\u00a710.2 L13). Frame 3 of 13; send all 13 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3023c07ffff001400f200008005294600000395",
+  "base64": "owI8B///ABQA8gAAgAUpRgAAA5U="
+ },
+ {
+  "name": "a3.scene.new_years_13545.4of13",
+  "description": "Library scene New Years (13545, 196-byte parameter, sceneType 2): the largest H6076 parameter, 12 A3 frames plus the play frame = 13 frames in one datagram (\u00a710.2 L13). Frame 4 of 13; send all 13 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3030201ff3303f2141403f41406ff0000ff7f04",
+  "base64": "owMCAf8zA/IUFAP0FAb/AAD/fwQ="
+ },
+ {
+  "name": "a3.scene.new_years_13545.5of13",
+  "description": "Library scene New Years (13545, 196-byte parameter, sceneType 2): the largest H6076 parameter, 12 A3 frames plus the play frame = 13 frames in one datagram (\u00a710.2 L13). Frame 5 of 13; send all 13 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a304000773ff00ff00ff3c07ffff001400f200f1",
+  "base64": "owQAB3P/AP8A/zwH//8AFADyAPE="
+ },
+ {
+  "name": "a3.scene.new_years_13545.6of13",
+  "description": "Library scene New Years (13545, 196-byte parameter, sceneType 2): the largest H6076 parameter, 12 A3 frames plus the play frame = 13 frames in one datagram (\u00a710.2 L13). Frame 6 of 13; send all 13 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a30500800529500100050201ff3203f214140061",
+  "base64": "owUAgAUpUAEABQIB/zID8hQUAGE="
+ },
+ {
+  "name": "a3.scene.new_years_13545.7of13",
+  "description": "Library scene New Years (13545, 196-byte parameter, sceneType 2): the largest H6076 parameter, 12 A3 frames plus the play frame = 13 frames in one datagram (\u00a710.2 L13). Frame 7 of 13; send all 13 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a306f21406ff0000ffff000000ff8b00ffff7fb1",
+  "base64": "owbyFAb/AAD//wAAAP+LAP//f7E="
+ },
+ {
+  "name": "a3.scene.new_years_13545.8of13",
+  "description": "Library scene New Years (13545, 196-byte parameter, sceneType 2): the largest H6076 parameter, 12 A3 frames plus the play frame = 13 frames in one datagram (\u00a710.2 L13). Frame 8 of 13; send all 13 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a30700ff3c071600f2000080052955010005027b",
+  "base64": "owcA/zwHFgDyAACABSlVAQAFAns="
+ },
+ {
+  "name": "a3.scene.new_years_13545.9of13",
+  "description": "Library scene New Years (13545, 196-byte parameter, sceneType 2): the largest H6076 parameter, 12 A3 frames plus the play frame = 13 frames in one datagram (\u00a710.2 L13). Frame 9 of 13; send all 13 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a30801ff3203f2141400f21406ff0000ffff0089",
+  "base64": "owgB/zID8hQUAPIUBv8AAP//AIk="
+ },
+ {
+  "name": "a3.scene.new_years_13545.10of13",
+  "description": "Library scene New Years (13545, 196-byte parameter, sceneType 2): the largest H6076 parameter, 12 A3 frames plus the play frame = 13 frames in one datagram (\u00a710.2 L13). Frame 10 of 13; send all 13 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3090000ff8b00ffff7f00ff3c071600f2000081",
+  "base64": "owkAAP+LAP//fwD/PAcWAPIAAIE="
+ },
+ {
+  "name": "a3.scene.new_years_13545.11of13",
+  "description": "Library scene New Years (13545, 196-byte parameter, sceneType 2): the largest H6076 parameter, 12 A3 frames plus the play frame = 13 frames in one datagram (\u00a710.2 L13). Frame 11 of 13; send all 13 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a30a80011a000000010001ff3301f7141400fff7",
+  "base64": "owqAARoAAAABAAH/MwH3FBQA//c="
+ },
+ {
+  "name": "a3.scene.new_years_13545.12of13",
+  "description": "Library scene New Years (13545, 196-byte parameter, sceneType 2): the largest H6076 parameter, 12 A3 frames plus the play frame = 13 frames in one datagram (\u00a710.2 L13). Frame 12 of 13; send all 13 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "a3ff1401ff3729000080000080010000000000a9",
+  "base64": "o/8UAf83KQAAgAAAgAEAAAAAAKk="
+ },
+ {
+  "name": "a3.scene.new_years_13545.13of13",
+  "description": "Library scene New Years (13545, 196-byte parameter, sceneType 2): the largest H6076 parameter, 12 A3 frames plus the play frame = 13 frames in one datagram (\u00a710.2 L13). Frame 13 of 13; send all 13 in order in ONE ptReal datagram (LAN) or as consecutive writes (BLE).",
+  "hex": "330504e9340000000000000000000000000000ef",
+  "base64": "MwUE6TQAAAAAAAAAAAAAAAAAAO8="
  },
  {
   "name": "a3.scene.wez_forest_212.1of8",
