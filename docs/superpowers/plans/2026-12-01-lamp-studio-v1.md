@@ -22,6 +22,8 @@
 - H8076: 15 segments, index 0 = bottom; brightness 1-100; white 2000-9000 K; music modes 1 Energic, 2 Rhythm, 3 Bounce, 4 Hopping, 5 Strike, 6 Vibrate.
 - Claude API: model `settings.aiModel` (default `claude-opus-5-5`), `client.beta.messages.parse` + `betaZodOutputFormat(AssistantTurnSchema)` in `output_config.format`, `output_config.effort = settings.aiEffort`, `betas: ['server-side-fallback-2026-07-01']`, `fallbacks: 'default'`, `max_tokens: 16000`, `cache_control` on the system prompt, no `thinking`, no `temperature`; check `stop_reason` (`refusal`, `max_tokens`); on a 400 schema rejection retry once without `output_config.format` and validate with zod. Verify SDK names against `/tmp/claude-0/bundled-skills/2.1.333/8d9f5960909883609a2521d969035788/claude-api/typescript/` before writing code.
 - UX (owner has ADHD): one obvious action per area, big touch targets (min 44 pt), instant visual feedback, no walls of text, progressive disclosure. Use tokens from `src/constants/theme.ts` and the UI kit; no hardcoded colors in screens.
+- **Feel and layout (owner, 2026-12-01: "buttery smooth ... that classy bounce that iOS has ... symmetry and alignment"):** `docs/DESIGN.md` is binding for every UI task: UI-thread motion (Reanimated 4 + gesture-handler 3, never `PanResponder`), the `Motion` springs, `PressableScale` on every tappable, native bounce/large titles/tabs/sheets, haptics through one helper, 4-pt `Spacing` tokens only, a 16/20 pt gutter as the one leading edge, symmetric grids, `borderCurve: 'continuous'`, tabular numbers on live values. Reviewers check its checklist.
+- **Red (owner, 2026-12-01: "I love red"):** the accent is red (`#FF3040`), the AI accent coral (`#FF7A5C`); a featured Red collection of built-in programs leads Home.
 - Tests live next to modules as `*.test.ts(x)`. RNTL 14 `render`, `fireEvent.*`, `renderHook`, `act` are async: always `await` them. `npm run typecheck` and `npm test` must pass.
 - Each task works in its own git worktree/branch, touches only the files its **Files** block lists, and commits only those files.
 
@@ -32,6 +34,7 @@
 3. **Valid-but-nonsense AI output** (unknown programId, kelvin 50000, brightness 500, 40 segment colors, unknown color names, deleting a built-in): each action is clamped or reported on its own and the rest still run. Pinned in Tasks 5 and 8.
 4. **Data from another app version** (persisted or imported: missing new fields, extra fields, wrong types): loads with defaults; a bad import changes nothing. Pinned in Task 3.
 5. **App backgrounded or phone locked during an animation**: player stops, keep-awake released, no burst of queued frames on return. Pinned in Task 6.
+6. **Busy JS thread during a drag** (player ticking at 10 fps + an AI reply landing while a slider, the colour wheel or the segment painter is dragged): the thumb keeps tracking the finger every frame (UI-thread gestures), `onChange` stays throttled to 50 ms, the lamp ends on the exact release value. Pinned in Task 16.
 
 ---
 
@@ -439,9 +442,74 @@ Expected: FAIL (modules missing).
 
 ---
 
-## Wave B: screens (start after Wave A is merged; Tasks 11-14 run in parallel)
+## Wave A+: feel foundation and the Red collection (added 2026-12-01 from the owner's requests)
 
-Common to Tasks 11-14: screens use only hooks, singletons (`lamp`, `player`, `chat`, `useAppStore`, `connectLamp`) and the component library; no protocol code. Each screen gets an e2e spec (`e2e/<screen>.e2e.mjs`) written first, run RED (route missing / testID missing), then GREEN. Run `npm run e2e` (it builds once). Pure helpers extracted from screens get jest tests.
+Task 16 starts when Task 9 is merged; Task 17 when Tasks 5 and 7 are merged. Wave B starts after both.
+
+### Task 16: Feel foundation and red theme
+
+**Files:**
+- Modify: `src/constants/theme.ts`; `src/components/ui/{Button,Card,Chip,ListRow,SwitchRow,SegmentedControl,Sheet,index}.tsx`; `src/components/color/{Slider,ColorWheel,Swatches}.tsx`; `src/components/lamp/{LampPreview,SegmentPainter}.tsx`; `jest.setup.ts` (Reanimated and gesture-handler test setup only)
+- Create: `src/components/ui/PressableScale.tsx` (+ test), `src/lib/haptics.ts` (+ test), `src/constants/design-lint.test.ts`, `src/constants/theme.test.ts`
+- Test: Task 9's component tests stay green (they are the regression suite)
+
+**Interfaces:**
+- Consumes: Task 9 components (props unchanged), `useAppStore` `settings.haptics` (Task 3), `docs/DESIGN.md`.
+- Produces: `Motion: { press; snappy; bouncy; gentle }` (Reanimated duration/dampingRatio spring configs, values in DESIGN.md); `gutter(windowWidth: number): 16 | 20` (20 when width >= 414); `gridItemWidth(containerWidth: number, columns: number, gap: number): number` (floored to 0.5 pt); `PressableScale({ onPress?; onLongPress?; haptic?: HapticKind | false /* default 'light' */; scaleTo?: number /* 0.96 */; disabled?; style?; children; testID?; accessibilityLabel?; accessibilityRole? /* 'button' */ })` with a 44 pt minimum hit area; `type HapticKind = 'selection' | 'light' | 'medium' | 'success' | 'warning' | 'error'`; `haptic(kind: HapticKind): void` (no-op on web or when `settings.haptics` is false). Colours per DESIGN.md (`accent '#FF3040'`, `accentText '#FFFFFF'`, `magic '#FF7A5C'`, `magicText '#1A0A06'`); `Type` on Apple text-style sizes (title 34, h2 22, h3 17 semibold, body 17, callout 16, caption 13, tiny 11).
+
+- [ ] **Step 1: Tests first**
+```
+// design-lint.test.ts: scans src/app/** and src/components/** (*.tsx, *.ts, tests excluded); one test per rule, each listing offending file:line
+'no PanResponder'; 'no bounces={false}'; 'no useNativeDriver: false'
+'no hex colour literals outside src/constants/theme.ts'
+'margin*/padding*/gap/rowGap/columnGap literals are 0 or come from Spacing'
+'every style object with borderRadius also sets borderCurve: "continuous"'
+// theme.test.ts
+'gutter(390) === 16 and gutter(430) === 20'
+'gridItemWidth(358, 6, 8): 6 items + 5 gaps fit in 358 and leave < 3 pt'
+'Motion configs match DESIGN.md'
+// PressableScale.test.tsx
+'press calls onPress once and haptic("light")'; 'haptic={false} -> no haptic'; 'disabled -> no onPress'
+'accessibilityRole defaults to button'; 'small children still get a 44 pt hit area (hitSlop)'
+// haptics.test.ts (expo-haptics mocked)
+'settings.haptics false -> nothing called'; 'selection -> selectionAsync'; 'light -> impactAsync(Light)'
+'success -> notificationAsync(Success)'; 'web -> nothing called'
+// Slider / ColorWheel / SegmentPainter (gesture-handler test utilities, fake timers)   // Review Focus 6
+'a 1 s drag calls onChange at most once per 50 ms and onChangeEnd once with the final value'
+```
+- [ ] **Step 2: Run** `npx jest src/constants src/components src/lib/haptics.test.ts`. Expected: FAIL (lint finds Task 9's PanResponder and literals; new modules missing).
+- [ ] **Step 3: Implement** per `docs/DESIGN.md`: tokens; `PressableScale` on Reanimated (`useSharedValue` scale + `withSpring(Motion.press)`); the haptics helper; Slider, ColorWheel and SegmentPainter on `GestureDetector` with UI-thread thumbs and throttled JS callbacks; every tappable in the kit on `PressableScale`; SegmentedControl thumb on `Motion.snappy`; `Sheet` on `Modal presentationStyle="pageSheet"` (iOS); `borderCurve: 'continuous'` on rounded styles; tabular numbers on live values. For `jest.setup.ts`, use the jest setup the installed `react-native-reanimated` and `react-native-gesture-handler` document in their `node_modules` READMEs/docs.
+- [ ] **Step 4: Run** `npx jest`, `npx tsc --noEmit`, `npm run e2e`. Expected: PASS / exit 0 / PASS.
+- [ ] **Step 5: Commit** `feat(ui): iOS feel foundation (springs, haptics, UI-thread gestures) and red theme`
+
+### Task 17: The Red collection
+
+**Files:**
+- Create: `src/lib/engine/redCollection.ts` (+ `redCollection.test.ts`)
+- Modify: `src/lib/engine/builtins.ts` (append the collection), `src/lib/ai/prompt.ts` (+ `prompt.test.ts`)
+
+**Interfaces:**
+- Consumes: `docs/design/red-collection.json` (the 12 programs from the owner's red preview, tour order), `normalizeProgram`, `renderFrame`, `BUILTIN_PROGRAMS`, `findBuiltin` (Task 5), `buildSystemPrompt` (Task 7).
+- Produces: `RED_COLLECTION: LightProgram[]` (12, tour order, ids `builtin-red-<kebab-name>`, `createdBy: 'builtin'`, tags include `red`); `BUILTIN_PROGRAMS` includes them; the system prompt says the owner's favourite colour is red.
+
+- [ ] **Step 1: Tests first**
+```
+'every Red collection program normalizes with zero warnings'
+'ids are unique, start with builtin-red- and do not collide with other built-ins'
+'red dominates: rendered every 100 ms for 12 s, >= 85% of lit segments (luminance > 8%) have hue 330-30 deg' // the sunrise is exempt in its last third; native programs skipped
+'flash safety: no segment and no whole-lamp mean has more than 3 direction-reversing luminance swings > 25% in any 1 s'
+'findBuiltin("builtin-red-night-red") returns Night Red'
+// prompt.test.ts
+'the system prompt says the owner loves red and stays byte-identical across calls'
+```
+- [ ] **Step 2: Run** `npx jest src/lib/engine src/lib/ai/prompt.test.ts`. Expected: FAIL.
+- [ ] **Step 3: Implement**: the JSON as typed data in `redCollection.ts` (ids re-prefixed `builtin-`), appended to `BUILTIN_PROGRAMS`; prompt line: "The owner's favourite colour is red: when a request names no colour, lean toward reds; the Red collection programs are good starting points." If the real renderer makes a program fail red dominance or flash safety, adjust that program's parameters minimally and say so in the report.
+- [ ] **Step 4: Run** `npx jest` and `npx tsc --noEmit`. Expected: PASS / exit 0.
+- [ ] **Step 5: Commit** `feat(engine): the Red collection built-ins`
+
+## Wave B: screens (start after Wave A and Tasks 16-17 are merged; Tasks 11-14 run in parallel)
+
+Common to Tasks 11-14: screens use only hooks, singletons (`lamp`, `player`, `chat`, `useAppStore`, `connectLamp`) and the component library; no protocol code. Each screen gets an e2e spec (`e2e/<screen>.e2e.mjs`) written first, run RED (route missing / testID missing), then GREEN. Run `npm run e2e` (it builds once). Pure helpers extracted from screens get jest tests. Every screen follows `docs/DESIGN.md` with Task 16's `PressableScale`, `Motion`, `haptic`, `gutter` and `gridItemWidth`: native large-title headers, `formSheet` routes with detents for screen-sized sheets, `FlatList` for long lists, layout animations for inserts/removals.
 
 ### Task 11: Root layout, tabs, Home, connect wizard
 
@@ -450,9 +518,9 @@ Common to Tasks 11-14: screens use only hooks, singletons (`lamp`, `player`, `ch
 - Create: `src/app/(tabs)/_layout.tsx` (+ `_layout.web.tsx` if NativeTabs has no web support in `node_modules/expo-router`), `src/app/(tabs)/index.tsx`, `src/app/connect.tsx`, `src/components/home/*` (sections), `e2e/home.e2e.mjs`, `e2e/connect.e2e.mjs`
 - Tabs: Home (`sf: lamp.floor.fill`), Studio (`slider.horizontal.3`), AI (`sparkles`), Library (`square.stack.fill`), Settings (`gearshape.fill`); route names `index`, `studio`, `ai`, `library`, `settings`. Placeholder `studio.tsx`, `ai.tsx`, `library.tsx`, `settings.tsx` already exist (controller, Task 1); do not modify them (Tasks 12-14 own them).
 
-- [ ] **Step 1: e2e first** — home.e2e: no errors; `connection-banner` shows "Demo lamp"; press `home-power` → all `lamp-preview-seg-*` dark; press again → lit; press `swatch-#ff0000` → `lamp-preview-seg-7` label contains `#ff0000`; `home-brightness` adjustable exists; `home-white` slider exists; a builtin program tile `home-program-builtin-…` starts "Now playing"; `home-ask-ai` navigates to `/ai`. connect.e2e: `/connect` shows "LAN Control" help, `connect-ip` field, `connect-demo` button returns home.
+- [ ] **Step 1: e2e first** — home.e2e: no errors; `connection-banner` shows "Demo lamp"; press `home-power` → all `lamp-preview-seg-*` dark; press again → lit; press `swatch-#ff0000` → `lamp-preview-seg-7` label contains `#ff0000`; `home-brightness` adjustable exists; `home-white` slider exists; a builtin program tile `home-program-builtin-…` starts "Now playing"; `home-ask-ai` navigates to `/ai`. `home-red-row` holds at least 6 `home-program-builtin-red-*` tiles and pressing the first shows Now playing. connect.e2e: `/connect` shows "LAN Control" help, `connect-ip` field, `connect-demo` button returns home.
 - [ ] **Step 2: Run** `npm run e2e`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Root layout: dark navigation theme from tokens; wait for `useStoreHydrated()`; `connectLamp()` once after hydration; `import '@/lib/engine/player'` (registers the runner); Stack screens `(tabs)` (no header), `connect` (modal), `panel/[id]`, `program/[id]`. Home per spec (big `LampPreview` from `usePreviewFrame`, power, brightness via `lamp.setBrightness`, quick colors + recent colors + "More colors" `Sheet` with `ColorWheel`, white slider 2000-9000 with `KELVIN_TRACK`, favorites grid, 6 quick scenes from `SCENE_CATALOG`, built-in programs row with Now playing + Stop, "Ask AI" pill). Connect wizard: LAN Control explanation, "Scan my Wi-Fi" (`discoverLamps`, hidden note on web: "Scanning works in the iPhone app"), manual IP + "Connect" (`probeLamp`; on success `setConnection({ip, device, sku, lastSeenAt})` then `connectLamp()`), Govee cloud key option (`setSecret('goveeApiKey')`), "Use demo lamp for now".
+- [ ] **Step 3: Implement.** Root layout: wrap everything in `GestureHandlerRootView`; dark navigation theme from tokens; wait for `useStoreHydrated()`; `connectLamp()` once after hydration; `import '@/lib/engine/player'` (registers the runner); Stack screens `(tabs)` (no header), `connect` (modal), `panel/[id]`, `program/[id]`. Home per spec, with the Red collection as the first row under the preview (tiles `home-program-builtin-red-*` in tour order; quick colours lead with reds) (big `LampPreview` from `usePreviewFrame`, power, brightness via `lamp.setBrightness`, quick colors + recent colors + "More colors" `Sheet` with `ColorWheel`, white slider 2000-9000 with `KELVIN_TRACK`, favorites grid, 6 quick scenes from `SCENE_CATALOG`, built-in programs row with Now playing + Stop, "Ask AI" pill). Connect wizard: LAN Control explanation, "Scan my Wi-Fi" (`discoverLamps`, hidden note on web: "Scanning works in the iPhone app"), manual IP + "Connect" (`probeLamp`; on success `setConnection({ip, device, sku, lastSeenAt})` then `connectLamp()`), Govee cloud key option (`setSecret('goveeApiKey')`), "Use demo lamp for now".
 - [ ] **Step 4: Run** `npm run e2e` and `npx tsc --noEmit`. Expected: PASS / exit 0.
 - [ ] **Step 5: Commit** `feat(app): root layout, tabs, Home and lamp setup`
 
@@ -476,7 +544,7 @@ Common to Tasks 11-14: screens use only hooks, singletons (`lamp`, `player`, `ch
 
 - [ ] **Step 1: Tests first** — chatLogic tests for every `ChatActionResult.type`. ai.e2e: no key → `ai-no-key` card with button to Settings; empty state shows 6 `ai-example-*`; typing into `ai-input` + `ai-send` with no key shows the no-key error (no crash). settings.e2e: `settings-anthropic-key` save then reload shows "Key saved" (masked); effort segmented control persists; `settings-export` shows JSON containing `"lamp-studio"`; `settings-import` with invalid JSON shows the error text; `settings-reconnect` shows the banner status.
 - [ ] **Step 2: Run** `npx jest src/components/chat` and `npm run e2e`. Expected: FAIL.
-- [ ] **Step 3: Implement** per spec "AI" and "Settings". AI: inverted message list, user bubbles amber, assistant bubbles with magic accent, result chips (`Play` → `player.play(findProgram(refId))`, `Open` → `router.push('/panel/'+refId)`, `Run` → favorite action, `Ideas` → `/library?tab=ideas`), suggestion chips send, composer disabled while busy with Cancel, typing indicator, error banner with Retry, `autoOpen` results navigate after the turn. Settings: Lamp (status, detail, IP, Set up lamp → `/connect`, Reconnect, transport preference auto/lan/cloud/demo), Claude key (secure, masked when saved) + model + effort, Govee cloud key, GitHub repo + token, max FPS slider 1-30, haptics, developer mode, Export (Share sheet on iOS, clipboard on web) / Import (paste → `importData`), About (version from `expo-constants`).
+- [ ] **Step 3: Implement** per spec "AI" and "Settings". AI: inverted message list, user bubbles in the red accent, assistant bubbles with magic accent, result chips (`Play` → `player.play(findProgram(refId))`, `Open` → `router.push('/panel/'+refId)`, `Run` → favorite action, `Ideas` → `/library?tab=ideas`), suggestion chips send, composer disabled while busy with Cancel, typing indicator, error banner with Retry, `autoOpen` results navigate after the turn. Show `ConnectionStatus.error` next to the chat (lamp failures never reject `lamp.run`, so chips can't show them). `chatLogic` composes chip labels ("Panel Movie Night · Open"). The GitHub token comes only from `getSecret('githubToken')`; never stored elsewhere or logged. Settings: Lamp (status, detail, IP, Set up lamp → `/connect`, Reconnect, transport preference auto/lan/cloud/demo), Claude key (secure, masked when saved) + model + effort, Govee cloud key, GitHub repo + token, max FPS slider 1-30, haptics, developer mode, Export (Share sheet on iOS, clipboard on web) / Import (paste → `importData`), About (version from `expo-constants`).
 - [ ] **Step 4: Run** both commands and `npx tsc --noEmit`. Expected: PASS / exit 0.
 - [ ] **Step 5: Commit** `feat(app): AI chat and Settings`
 
@@ -496,7 +564,7 @@ Common to Tasks 11-14: screens use only hooks, singletons (`lamp`, `player`, `ch
 
 **Files:** Create `src/__tests__/integration.test.ts`; fixes in any file with a failing test first.
 
-- [ ] **Step 1: Tests first** — integration: real `lamp` + demo transport + real store + real player: `lamp.run({kind:'runProgram', programId: BUILTIN_PROGRAMS[1].id})` → `player.getState().programId` set; manual `lamp.setColor` stops it; `executeAssistantTurn` with a `saveProgram` (runNow) on real deps → program in store and playing; `chat` with a fake `ask` end-to-end appends messages.
+- [ ] **Step 1: Tests first** — integration: real `lamp` + demo transport + real store + real player: `lamp.run({kind:'runProgram', programId: BUILTIN_PROGRAMS[1].id})` → `player.getState().programId` set; manual `lamp.setColor` stops it; `executeAssistantTurn` with a `saveProgram` (runNow) on real deps → program in store and playing; `chat` with a fake `ask` end-to-end appends messages. Also (cross-task rulings in the ledger): playing a native program through the real service + player keeps `player.getState().programId` on it; a manual control cancels a running sequence; an AI `saveProgram` replacing an existing id updates it in place in the real store; `lamp.sendFrame` updates `LampState` and applies `frame.brightness`. e2e alignment check at 393 x 852 on every tab: section titles and cards start on the gutter (±0.5 px), grids have equal gaps and equal outer margins (±0.5 px), no horizontal overflow.
 - [ ] **Step 2: Run** `npx jest src/__tests__/integration.test.ts`. Expected: PASS or a FAIL that names the cross-task bug (fix it test-first).
 - [ ] **Step 3: Full verification** `npm run check` → all green; `npm run e2e` → all specs pass; save iPhone screenshots of Home, Studio (each tab), AI, Library, Settings, a program, a panel to `e2e/screenshots/`.
 - [ ] **Step 4: Commit** `test: integration across lamp, player, AI and screens`
