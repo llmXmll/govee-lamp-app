@@ -164,6 +164,46 @@ export function groupScenes(scenes: SceneInfo[]): SceneGroup[] {
   })).filter((g) => g.scenes.length > 0);
 }
 
+/** The pills of the grouped Scenes view: Govee's own library groups under short names. */
+export type SceneShelfId = 'nature' | 'life' | 'mood' | 'festival' | 'fun' | 'art';
+export type SceneShelf = { id: SceneShelfId; label: string; scenes: SceneInfo[] };
+
+const SHELF_ORDER: { id: SceneShelfId; label: string }[] = [
+  { id: 'nature', label: 'Nature' },
+  { id: 'life', label: 'Life' },
+  { id: 'mood', label: 'Mood' },
+  { id: 'festival', label: 'Festival' },
+  { id: 'fun', label: 'Fun' },
+  { id: 'art', label: 'Art' },
+];
+
+const SHELF_OF_GROUP: Record<string, SceneShelfId> = {
+  Natural: 'nature',
+  Life: 'life',
+  Emotion: 'mood',
+  Festival: 'festival',
+  Funny: 'fun',
+  'Art Styles': 'art',
+};
+
+/** A scene's shelf: its library group, else Nature (the ungrouped ones are seasons). */
+export const sceneShelf = (scene: SceneInfo): SceneShelfId => (scene.group ? SHELF_OF_GROUP[scene.group] : undefined) ?? 'nature';
+
+/** Scenes on their shelves in a fixed order (empty shelves left out); every scene is on exactly one. */
+export function shelveScenes(scenes: SceneInfo[]): SceneShelf[] {
+  return SHELF_ORDER.map(({ id, label }) => ({ id, label, scenes: scenes.filter((s) => sceneShelf(s) === id) })).filter((g) => g.scenes.length > 0);
+}
+
+/** The scenes of `codes` (most recent first) that the catalog still has. */
+export function recentScenes(codes: number[], scenes: SceneInfo[]): SceneInfo[] {
+  return codes.map((code) => scenes.find((s) => s.code === code)).filter((s): s is SceneInfo => s !== undefined);
+}
+
+/** `code` moved to the front of `codes`, at most `max` kept. */
+export function pushRecent(codes: number[], code: number, max = 8): number[] {
+  return [code, ...codes.filter((c) => c !== code)].slice(0, max);
+}
+
 /** Speed 50 is the engine's 1.0×. */
 export const formatSpeed = (speed: number): string => `${(pct(speed) / 50).toFixed(1)}×`;
 export const formatPercent = (v: number): string => `${Math.round(v)}%`;
