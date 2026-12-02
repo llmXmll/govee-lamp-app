@@ -35,6 +35,7 @@ import {
   type ParsedColor,
   type RGB,
 } from '../color';
+import { blackbody, flameHeat } from './fire';
 import { H8076_PROFILE } from '../govee/profile';
 import type { Frame } from '../govee/types';
 import { EFFECT_TYPES, type Easing, type EffectType, type Layer, type ParamValues, type ProgramSpec } from './program';
@@ -104,15 +105,25 @@ const GRADIENT_SPREAD_STEP_MS = MIN_STEP_MS / 4;
  */
 const SPARKLE_MIN_MS = 700;
 /**
- * Fire at speed 50: how long the flame pattern takes to change, in ms. Slow on purpose (flash
- * limit): the liveliness comes from tongues rising, which moves light along the lamp instead of
- * switching the whole flame at once.
+ * Flash limit for fire (see fire.ts for the model): its clocks saturate at this speed. At speed 50
+ * the wide tongues pass a segment in about 1.6 s and the licks in 0.4 s with a small amplitude;
+ * twice as fast is where a hot tip could still fit 4 swings in a second, so speeds above this burn
+ * like it (measured at 7, 14 and 15 segments over 60 s at 33, 50 and 100 ms: at most 3 swings).
  */
-const FIRE_CHANGE_MS = 1200;
-/** Fire at speed 50: how long a flame tongue takes to rise one segment, in ms. */
-const FIRE_RISE_MS = 170;
+const FIRE_MAX_SPEED = 80;
+/** Heat below which the fire's edge is translucent (the layer below shows through). */
+const FIRE_FADE_HEAT = 0.12;
+/** Fire's default base glow (the `ember` field), percent. */
+const DEFAULT_EMBER = 40;
 
 const EFFECTS: ReadonlySet<string> = new Set(EFFECT_TYPES);
+
+let fireBuffer = new Float64Array(0);
+/** A reusable heat buffer of at least m entries (one fire layer is drawn at a time). */
+function fireHeat(m: number): Float64Array {
+  if (fireBuffer.length < m) fireBuffer = new Float64Array(m);
+  return fireBuffer;
+}
 
 type Direction = 'up' | 'down' | 'bounce';
 type Blend = NonNullable<Layer['blend']>;
@@ -139,6 +150,9 @@ interface LayerState {
   speed: number;
   /** 0-1 */
   intensity: number;
+  /** Fire: reach 0-1 (defaults to intensity) and base glow 0-1. */
+  height: number;
+  ember: number;
   direction: Direction;
   seed: number;
   /** Resolved colors (unusable ones skipped); empty only for effects that do not need colors. */
@@ -288,10 +302,13 @@ function layerState(layer: Layer, effect: EffectType, timeline: Timeline | null,
   const palette = effect === 'segments' ? [] : resolvePalette(layer.colors, ctx);
   if (palette.length === 0 && effectNeedsColors(effect)) palette.push(trackedColor(FALLBACK_COLOR, ctx) ?? WHITE);
   const direction: Direction = layer.direction === 'down' || layer.direction === 'bounce' ? layer.direction : 'up';
+  const intensity = percent(layer.intensity, ctx, DEFAULT_INTENSITY);
   return {
     effect,
     speed: percent(layer.speed, ctx, DEFAULT_SPEED),
-    intensity: percent(layer.intensity, ctx, DEFAULT_INTENSITY) / 100,
+    intensity: intensity / 100,
+    height: percent(layer.height, ctx, intensity) / 100,
+    ember: percent(layer.ember, ctx, DEFAULT_EMBER) / 100,
     direction,
     seed: Number.isFinite(layer.seed) ? Math.floor(layer.seed as number) | 0 : Math.imul(index + 1, 0x2c1b3c6d),
     palette,
@@ -442,24 +459,24 @@ const RENDERERS: Record<EffectType, EffectRenderer> = {
   },
 
   fire(s, m, px, ctx) {
-    // Palette sorted dim -> bright = cool -> hot, so either color order works.
-    const heatRamp = [...(s.palette.length > 0 ? s.palette : FIRE_PALETTE)].sort((a, b) => luminance(a) - luminance(b));
-    const time = scaledTime(ctx.t, s.speed);
-    // Flame height (intensity) sways slowly; it reads its own row of the noise (y = -9).
-    const height = m * (0.35 + 0.65 * s.intensity) * (0.9 + 0.2 * noise2(s.seed, time / FIRE_CHANGE_MS, -9));
+    // The flame model lives in fire.ts. Palette, when given, sorted dim -> bright = cool -> hot, so
+    // either color order works; without one the blackbody ramp burns ember red -> pale yellow.
+    const palette = s.palette.length > 0 ? [...s.palette].sort((a, b) => luminance(a) - luminance(b)) : null;
+    // Flash limit: the clocks never run faster than at FIRE_MAX_SPEED (speed above it burns alike).
+    const time = scaledTime(ctx.t, Math.min(s.speed, FIRE_MAX_SPEED));
+    const heat = fireHeat(m);
+    flameHeat({ intensity: s.intensity, height: s.height, ember: s.ember, seed: s.seed }, m, time, heat);
     for (let j = 0; j < m; j++) {
       const k = s.direction === 'down' ? m - 1 - j : j;
-      const y = k + 0.5;
-      // Smooth noise that rises up the lamp: connected flame tongues, calm at the base, lively at the tips.
-      const tongue = noise2(s.seed, time / FIRE_CHANGE_MS, (y - time / FIRE_RISE_MS) / 2.5) - 0.5;
-      const heat = clamp(1 - y / height + tongue * 0.8 * (0.25 + 0.75 * Math.min(1, y / height)), 0, 1);
-      if (heat <= 0) {
+      const h = heat[k];
+      if (h <= 0) {
         put(px, j, BLACK, 0);
         continue;
       }
-      ramp(px, j, heatRamp, heat * (heatRamp.length - 1));
-      // The upper, cooler half of the flame fades out instead of switching on and off.
-      px.a[j] = Math.min(1, heat / 0.5);
+      if (palette) ramp(px, j, palette, h * (palette.length - 1));
+      else put(px, j, blackbody(h));
+      // the flame's faint edge fades in over the layer below instead of switching on
+      px.a[j] = Math.min(1, h / FIRE_FADE_HEAT);
     }
   },
 
@@ -519,7 +536,6 @@ const RENDERERS: Record<EffectType, EffectRenderer> = {
   },
 };
 
-const FIRE_PALETTE: RGB[] = rgbList(['#5c0400', '#c81a00', '#ff5400', '#ff9a1a', '#ffd25a']);
 const AURORA_PALETTE: RGB[] = rgbList(['#00ff9a', '#00d1b2', '#2f80ff', '#7b3dff']);
 
 // ---------------------------------------------------------------------------------------------

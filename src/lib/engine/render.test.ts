@@ -251,8 +251,8 @@ describe('effects', () => {
       ['#ffff00', '#400000'],
     ]) {
       const p = program([{ effect: 'fire', colors, intensity: 100, seed: 4 }]);
-      // dark red + (yellow - dark red) * heat, and the base is always hotter than 0.85
-      for (const t of [0, 700, 1400, 2100]) expect(render(p, t).colors[0].g).toBeGreaterThan(200);
+      // dark red + (yellow - dark red) * heat, and the base never cools below about 0.6 heat
+      for (const t of [0, 700, 1400, 2100]) expect(render(p, t).colors[0].g).toBeGreaterThan(120);
     }
   });
 
