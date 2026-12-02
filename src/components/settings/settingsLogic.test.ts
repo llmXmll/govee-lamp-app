@@ -1,6 +1,6 @@
 import { INITIAL_STATUS } from '@/lib/lamp/service';
 
-import { EFFORT_OPTIONS, lampSummary, maskSecret, MODEL_OPTIONS, modelSummary } from './settingsLogic';
+import { EFFORT_OPTIONS, lampSummary, maskSecret, MODEL_OPTIONS, modelSummary, runSecretSave } from './settingsLogic';
 
 describe('maskSecret', () => {
   it('keeps the prefix and the last three characters', () => {
@@ -45,5 +45,18 @@ describe('lampSummary', () => {
     expect(lampSummary({ ...INITIAL_STATUS, connecting: true }, connection)).toMatchObject({ value: 'Connecting…', tone: 'busy' });
     expect(lampSummary({ ...INITIAL_STATUS, error: 'No lamp found' }, connection)).toMatchObject({ value: 'Error', subtitle: 'No lamp found', tone: 'error' });
     expect(lampSummary(INITIAL_STATUS, { ...connection, ip: null })).toMatchObject({ value: 'Not connected', subtitle: 'Tap to set up', tone: 'off' });
+  });
+});
+
+describe('runSecretSave', () => {
+  it('resolves ok when the save resolves', async () => {
+    await expect(runSecretSave(async () => {})).resolves.toEqual({ ok: true });
+  });
+  it('turns a rejected save into an error for the row (never throws)', async () => {
+    await expect(runSecretSave(async () => Promise.reject(new Error('Keychain locked')))).resolves.toEqual({
+      ok: false,
+      error: 'The key was not saved: Keychain locked',
+    });
+    await expect(runSecretSave(async () => Promise.reject('boom'))).resolves.toEqual({ ok: false, error: 'The key was not saved.' });
   });
 });

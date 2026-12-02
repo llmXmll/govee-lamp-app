@@ -7,7 +7,7 @@ import { Platform, Share, StyleSheet, View } from 'react-native';
 import { Slider } from '@/components/color/Slider';
 import { ConnectionBanner } from '@/components/lamp/ConnectionBanner';
 import { SettingsGroup, SettingsRow, SettingsSwitchRow, type TileIcon } from '@/components/settings/SettingsGroup';
-import { EFFORT_OPTIONS, lampSummary, maskSecret, MODEL_OPTIONS, modelSummary, type LampTone } from '@/components/settings/settingsLogic';
+import { EFFORT_OPTIONS, lampSummary, maskSecret, MODEL_OPTIONS, modelSummary, runSecretSave, type LampTone } from '@/components/settings/settingsLogic';
 import { AppText, Button, Screen, SegmentedControl, TextField } from '@/components/ui';
 import { Spacing, type ColorToken } from '@/constants/theme';
 import { useConnectionStatus } from '@/hooks/useLamp';
@@ -44,22 +44,40 @@ const TRANSPORTS: { value: TransportPreference; label: string }[] = [
 
 type Section = 'connection' | 'key' | 'model' | 'fps' | 'data' | 'advanced';
 
-/** Secure text field with Save (and Remove once set); the value only ever goes to setSecret. */
+/**
+ * Secure text field with Save (and Remove once set); the value only ever goes to setSecret. A Keychain
+ * failure shows its reason under the buttons and the row is usable again (busy cleared).
+ */
 function SecretEditor({ name, label, placeholder, testID }: { name: SecretName; label: string; placeholder: string; testID: string }) {
   const secret = useSecret(name);
   const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const save = async (value: string | null) => {
-    await secret.save(value);
-    setDraft('');
-    haptic('success');
+    setBusy(true);
+    setError(null);
+    const result = await runSecretSave(() => secret.save(value));
+    setBusy(false);
+    if (result.ok) {
+      setDraft('');
+      haptic('success');
+    } else {
+      setError(result.error);
+      haptic('warning');
+    }
   };
   return (
     <>
       <TextField testID={testID} label={label} value={draft} onChangeText={setDraft} placeholder={secret.value ? 'Paste a new key to replace it' : placeholder} secure />
       <View style={styles.buttons}>
-        <Button testID={`${testID}-save`} label="Save" disabled={draft.trim() === ''} onPress={() => void save(draft)} />
-        {secret.value ? <Button testID={`${testID}-remove`} label="Remove" variant="ghost" onPress={() => void save(null)} /> : null}
+        <Button testID={`${testID}-save`} label="Save" disabled={busy || draft.trim() === ''} loading={busy} onPress={() => void save(draft)} />
+        {secret.value ? <Button testID={`${testID}-remove`} label="Remove" variant="ghost" disabled={busy} onPress={() => void save(null)} /> : null}
       </View>
+      {error ? (
+        <AppText testID={`${testID}-error`} variant="caption" color="danger">
+          {error}
+        </AppText>
+      ) : null}
     </>
   );
 }
