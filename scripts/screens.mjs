@@ -78,7 +78,7 @@ for (const [name, path, setup] of SCREENS) {
   // then the whole content as one tall image (`-full`).
   const height = await page.evaluate(() => {
     const scrollers = [...document.querySelectorAll('div')].filter((e) => e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.clientHeight > 300);
-    for (const s of scrollers) s.scrollTo(0, 0); // a tap may have scrolled the tapped card into view
+    for (const s of scrollers) s.scrollTop = 0; // a tap may have scrolled the tapped card into view (scrollTo is a no-op on the ScrollView)
     return scrollers.reduce((h, s) => Math.max(h, s.scrollHeight + (window.innerHeight - s.clientHeight)), window.innerHeight);
   });
   await page.waitForTimeout(300);

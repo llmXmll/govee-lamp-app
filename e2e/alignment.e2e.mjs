@@ -52,7 +52,7 @@ export default async (t) => {
     await t.goto('/library');
     await t.expectVisible('program-card-builtin-red-plasma-blade');
     await noOverflow('library');
-    await grid('library red grid', t.page.locator('[data-testid^="program-card-builtin-red-"]:not([data-testid$="-lamp"])'));
+    await grid('library red grid', t.page.locator('button[data-testid^="program-card-builtin-red-"]:not([data-testid$="-play"])'));
   });
 
   await t.step('Collection: the header and the grid share the gutter', async () => {
