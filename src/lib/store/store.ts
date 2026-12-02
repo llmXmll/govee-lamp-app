@@ -14,6 +14,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { ZodType } from 'zod';
 
 import { LightProgramSchema, type LightProgram } from '../engine/program';
+import { cleanEngineProfiles, cleanEngineValues } from '../engine/engineProfile';
 import { DEFAULT_CAPABILITIES, sanitizeCapabilities, type LampCapabilities } from '../govee/capabilities';
 import { FavoriteSchema, type Favorite } from '../lamp/actions';
 import { PanelSchema, type Panel } from '../panels/panel';
@@ -50,7 +51,7 @@ export interface AppActions {
   updateChat(id: string, patch: Partial<ChatMessage>): void;
   clearChat(): void;
   setConnection(patch: Partial<LampConnection>): void;
-  /** maxFps is clamped into MAX_FPS_RANGE. */
+  /** maxFps is clamped into MAX_FPS_RANGE; engine and engineProfiles are cleaned into their ranges. */
   setSettings(patch: Partial<Settings>): void;
   /** The merged result is sanitized (out-of-range fields take their defaults). */
   setCapabilities(patch: Partial<LampCapabilities>): void;
@@ -143,6 +144,8 @@ function cleanSettings(v: Record<string, unknown>, base: Settings): Settings {
     aiEffort: oneOf(v.aiEffort, EFFORTS) ?? base.aiEffort,
     transportPreference: oneOf(v.transportPreference, TRANSPORTS) ?? base.transportPreference,
     maxFps: fps === undefined ? base.maxFps : clampFps(fps),
+    engine: cleanEngineValues(v.engine, base.engine),
+    engineProfiles: v.engineProfiles === undefined ? base.engineProfiles : cleanEngineProfiles(v.engineProfiles),
     haptics: bool(v.haptics) ?? base.haptics,
     githubRepo: orBase(strOrNull(v.githubRepo), base.githubRepo),
     developerMode: bool(v.developerMode) ?? base.developerMode,
@@ -342,7 +345,7 @@ export const useAppStore = create<AppStore>()(
       setSettings: (patch) =>
         set((s) => {
           const settings = { ...s.settings, ...patch };
-          return { settings: { ...settings, maxFps: clampFps(settings.maxFps) } };
+          return { settings: { ...settings, maxFps: clampFps(settings.maxFps), engine: cleanEngineValues(settings.engine), engineProfiles: cleanEngineProfiles(settings.engineProfiles) } };
         }),
       setCapabilities: (patch) => set((s) => ({ capabilities: sanitizeCapabilities({ ...s.capabilities, ...patch }) })),
       setLampLab: (result) =>

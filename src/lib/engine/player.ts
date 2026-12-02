@@ -4,7 +4,7 @@
  * - native: lamp.playNative (the scene or music and the program's own brightness, judged by the
  *   lamp's flash limiter as one look and delayed while the window is full; never the manual controls).
  *   stop() and play() call lamp.cancelNative() first: a start still waiting is moot, nothing of it lands.
- * - animated: tick at min(settings.maxFps (1-60), transport.capabilities.maxFps ?? 20): the renderer is
+ * - animated: tick at min(settings.engine.rateHz, transport.capabilities.maxFps ?? 20): the renderer is
  *   time-driven, so a program's own fps never caps the cadence (it is the fallback only when the setting
  *   is missing, else 10). A Max FPS change re-arms the running program's interval at once. Drop a frame
  *   if the previous send has not finished, keep the screen awake while playing, stop when the app goes
@@ -40,6 +40,8 @@ import { monotonicNow } from './flash';
 import { defaultParamValues } from './normalize';
 import type { LightProgram, NativeProgram, NumValue, ParamValues, ProgramSpec } from './program';
 import { renderFrame } from './render';
+import { softnessSigma, type EngineValues } from './engineProfile';
+import { softenFrame } from './soften';
 
 export type PlayerState = {
   programId: string | null;
@@ -87,6 +89,8 @@ export interface PlayerDeps {
   getMaxFps(): number | undefined;
   /** Subscribes to changes of settings.maxFps; returns unsubscribe. Optional: without it a change applies on the next play. */
   onMaxFpsChange?(fn: () => void): () => void;
+  /** settings.engine: softness and speed for every rendered frame. Optional: without it frames go out as rendered. */
+  getEngine?(): EngineValues;
   render(program: ProgramSpec, tMs: number, params: ParamValues, segmentCount: number): Frame;
   defaults(program: ProgramSpec): ParamValues;
   now(): number;
@@ -187,9 +191,11 @@ export function createPlayer(deps: PlayerDeps): Player {
     retry = null;
   }
 
-  /** Renders with the lamp's current brightness unless the program sets its own. */
+  /** Renders with the engine's speed and softness applied, and the lamp's current brightness unless the program sets its own. */
   function render(program: LightProgram, tMs: number, params: ParamValues): Frame {
-    const frame = deps.render(program, tMs, params, deps.lamp.profile.segments);
+    const engine = deps.getEngine?.();
+    const rendered = deps.render(program, engine ? (tMs * engine.speed) / 100 : tMs, params, deps.lamp.profile.segments);
+    const frame = engine ? softenFrame(rendered, softnessSigma(engine.softness)) : rendered;
     return program.brightness !== undefined ? frame : { ...frame, brightness: deps.lamp.getState().brightness };
   }
 
@@ -402,11 +408,12 @@ export function createProgramRunner(
 
 export const player: Player = createPlayer({
   lamp,
-  getMaxFps: () => useAppStore.getState().settings.maxFps,
+  getMaxFps: () => useAppStore.getState().settings.engine.rateHz,
   onMaxFpsChange: (fn) =>
     useAppStore.subscribe((s, previous) => {
-      if (s.settings.maxFps !== previous.settings.maxFps) fn();
+      if (s.settings.engine.rateHz !== previous.settings.engine.rateHz) fn();
     }),
+  getEngine: () => useAppStore.getState().settings.engine,
   render: renderFrame,
   defaults: defaultParamValues,
   now: monotonicNow,

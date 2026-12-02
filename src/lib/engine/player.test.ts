@@ -108,6 +108,8 @@ interface SetupOptions {
   holdLampCommands?: boolean;
   /** The lamp's segment count (default the H8076's 7). */
   segments?: number;
+  /** settings.engine (speed and softness); undefined = no engine dep, frames go out as rendered. */
+  engine?: { rateHz: number; softness: number; speed: number };
   /** Replaces the fake renderer (e.g. the real renderFrame). */
   render?: PlayerDeps['render'];
   /** sendFrame resolves once the fake clock has advanced this far past the send (see advance()). */
@@ -186,6 +188,7 @@ function setup(opts: SetupOptions = {}) {
   const deps: PlayerDeps = {
     lamp,
     getMaxFps: () => maxFps,
+    ...(opts.engine ? { getEngine: () => opts.engine! } : {}),
     onMaxFpsChange: (fn) => {
       maxFpsListeners.add(fn);
       return () => {
@@ -1884,5 +1887,32 @@ describe('findProgram', () => {
     expect(findProgram('p-static')).toBe(STATIC);
     expect(findProgram('builtin-test')).toBe(BUILTIN);
     expect(findProgram('nope')).toBeUndefined();
+  });
+});
+
+describe('the engine (settings.engine)', () => {
+  test('speed scales the time every frame is rendered for', async () => {
+    const h = setup({ engine: { rateHz: 30, softness: 0, speed: 50 } });
+    await h.player.play(ANIMATED);
+    h.tick(100);
+    await flush();
+    h.tick(100);
+    await flush();
+    expect(h.renders.map((r) => r.tMs)).toEqual([0, 50, 100]);
+  });
+
+  test('softness blends neighbouring segments in what the lamp and the preview get; zero leaves the frame alone', async () => {
+    const spike: PlayerDeps['render'] = (_p, _t, _params, n) => ({ colors: Array.from({ length: n }, (_, i) => (i === 3 ? { r: 200, g: 0, b: 0 } : { r: 0, g: 0, b: 0 })), brightness: 80 });
+    const soft = setup({ engine: { rateHz: 30, softness: 70, speed: 100 }, render: spike });
+    const shown: Frame[] = [];
+    soft.player.onFrame((f) => shown.push(f));
+    await soft.player.play(ANIMATED);
+    expect(soft.sent[0]!.colors[3]!.r).toBeLessThan(200);
+    expect(soft.sent[0]!.colors[2]!.r).toBeGreaterThan(0);
+    expect(shown[0]).toEqual(soft.sent[0]);
+
+    const sharp = setup({ engine: { rateHz: 30, softness: 0, speed: 100 }, render: spike });
+    await sharp.player.play(ANIMATED);
+    expect(sharp.sent[0]!.colors.map((c) => c.r)).toEqual([0, 0, 0, 200, 0, 0, 0]);
   });
 });

@@ -1,5 +1,6 @@
 /** Pure helpers for Settings: masking, model and effort labels, the lamp row's summary. */
 import type { ConnectionStatus } from '@/lib/lamp/service';
+import { matchingProfile } from '@/lib/engine/engineProfile';
 import type { LampConnection, Settings } from '@/lib/store/types';
 
 const MASK_TAIL = 3;
@@ -27,6 +28,10 @@ export const EFFORT_OPTIONS: { value: Settings['aiEffort']; label: string }[] = 
   { value: 'high', label: 'High' },
   { value: 'xhigh', label: 'Extra high' },
 ];
+
+/** The Light engine row: the profile the engine matches, or "Custom" when it was tuned by hand. */
+export const engineSummary = (settings: Pick<Settings, 'engine' | 'engineProfiles'>): string =>
+  matchingProfile(settings.engine, settings.engineProfiles)?.name ?? 'Custom';
 
 /** "Opus · Medium" (an unknown model id is shown as is). */
 export function modelSummary(model: string, effort: Settings['aiEffort']): string {

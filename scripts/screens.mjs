@@ -36,6 +36,7 @@ const SCREENS = [
   ['settings', '/settings', null],
   ['connect', '/connect', null],
   ['lab', '/lab', null],
+  ['engine', '/engine', null],
 ];
 
 /** The panel screen needs a panel in the persisted store: the e2e's Movie Night panel. */

@@ -1218,10 +1218,10 @@ describe('razer streaming (caps.razer confirmed)', () => {
   const b0 = (colors: RGB[]) => toBase64(razerColors(colors));
   const ramp = (n = 14) => Array.from({ length: n }, (_, i) => ({ r: i * 10, g: 0, b: 255 - i * 10 }));
 
-  test('capabilities: frames and segment paints are on, the rate is razerMaxHz, and nothing needs the ptReal gate', async () => {
+  test('capabilities: frames and segment paints are on, the rate is the 40 a second ceiling, and nothing needs the ptReal gate', async () => {
     const b = await open({ lanPtReal: 'unknown' });
-    expect(b.t.capabilities).toMatchObject({ frameStreaming: true, segmentColors: true, maxFps: 25, maxFrameHz: 25, rawPackets: false });
-    expect(b.t.sendHz).toBe(25);
+    expect(b.t.capabilities).toMatchObject({ frameStreaming: true, segmentColors: true, maxFps: 40, maxFrameHz: 40, rawPackets: false });
+    expect(b.t.sendHz).toBe(40);
   });
 
   test('the first frame arms, waits out the settle, then sends the brightness and one 14-zone frame; no ptReal at all', async () => {
@@ -1236,7 +1236,7 @@ describe('razer streaming (caps.razer confirmed)', () => {
     expect(b.sent.slice(1).map((s) => [s.d.cmd, s.at])).toEqual([['brightness', 120], ['razer', 120]]);
     expect(b.sent[1].d.data.value).toBe(80);
     expect(pt(b.sent[2])).toBe(b0(colors));
-    expect(b.sent[2].o.pacing).toEqual({ razerGapMs: 20 }); // half the 40 ms period
+    expect(b.sent[2].o.pacing).toEqual({ razerGapMs: 13 }); // half the 25 ms period
     expect(ptReals(b.sent)).toEqual([]);
   });
 

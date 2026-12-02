@@ -83,14 +83,16 @@ export const paintedSegments = (caps: LampCapabilities): 7 | 14 =>
 /**
  * The most razer frames a second that still look smooth. Measured on a real H8076A (60 and 120 fps
  * video): the lamp applies each frame at once, with no fade of its own, and several times a second
- * it goes quiet for about 100 ms and then shows the held frames in a burst. 30 a second on one
- * clock looked best; above 30 it bunches more and jumps (about 1 jump a second at 45, 3 at 60).
+ * it goes quiet for about 100 ms and then shows the held frames in a burst. 40 a second on one
+ * clock looked best to the owner's eye; above that the lamp answers fewer of its status requests
+ * (114 of 200 at 40, 80 of 200 at 60) and its pauses grow to half a second. The rate Lamp Lab's
+ * sweep reports is not used as a cap: that sweep read the lamp's own pauses as drops.
  */
-export const RAZER_SMOOTH_MAX_HZ = 30;
+export const RAZER_SMOOTH_MAX_HZ = 40;
 
-/** The send rate of the frame path in use: razer's ceiling when it is open, else ptReal's. */
+/** The most frames a second on the frame path in use: razer's smooth ceiling when it is open, else ptReal's. */
 export const streamHz = (caps: LampCapabilities): number =>
-  Math.max(1, razerOpen(caps) ? Math.min(caps.razerMaxHz, RAZER_SMOOTH_MAX_HZ) : caps.maxFrameHz);
+  Math.max(1, razerOpen(caps) ? RAZER_SMOOTH_MAX_HZ : caps.maxFrameHz);
 
 /** A new profile with the measured segments, segmentOrder, kelvin and brightness.min; musicModes untouched. */
 export function applyCapabilities(profile: LampProfile, caps: LampCapabilities): LampProfile {

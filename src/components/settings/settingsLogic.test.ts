@@ -1,6 +1,6 @@
 import { INITIAL_STATUS } from '@/lib/lamp/service';
 
-import { EFFORT_OPTIONS, lampSummary, maskSecret, MODEL_OPTIONS, modelSummary, runSecretSave } from './settingsLogic';
+import { EFFORT_OPTIONS, engineSummary, lampSummary, maskSecret, MODEL_OPTIONS, modelSummary, runSecretSave } from './settingsLogic';
 
 describe('maskSecret', () => {
   it('keeps the prefix and the last three characters', () => {
@@ -58,5 +58,15 @@ describe('runSecretSave', () => {
       error: 'The key was not saved: Keychain locked',
     });
     await expect(runSecretSave(async () => Promise.reject('boom'))).resolves.toEqual({ ok: false, error: 'The key was not saved.' });
+  });
+});
+
+describe('engineSummary', () => {
+  const custom = { id: 'c1', name: 'Velvet', rateHz: 30, softness: 35, speed: 80 };
+  it('names the profile the engine matches, built in or custom, else Custom', () => {
+    expect(engineSummary({ engine: { rateHz: 40, softness: 0, speed: 100 }, engineProfiles: [] })).toBe('Sharp');
+    expect(engineSummary({ engine: { rateHz: 40, softness: 70, speed: 100 }, engineProfiles: [] })).toBe('Soft');
+    expect(engineSummary({ engine: { rateHz: 30, softness: 35, speed: 80 }, engineProfiles: [custom] })).toBe('Velvet');
+    expect(engineSummary({ engine: { rateHz: 31, softness: 35, speed: 80 }, engineProfiles: [custom] })).toBe('Custom');
   });
 });

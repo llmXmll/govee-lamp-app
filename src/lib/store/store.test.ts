@@ -150,6 +150,15 @@ describe('chat, colors, settings', () => {
     s().setSettings({ maxFps: 5 });
     expect(s().settings).toEqual({ ...INITIAL_DATA.settings, maxFps: 5 });
   });
+  it('a fresh store runs the Sharp engine with no custom profiles; setSettings cleans the engine and the profiles', () => {
+    expect(s().settings.engine).toEqual({ rateHz: 40, softness: 0, speed: 100 });
+    expect(s().settings.engineProfiles).toEqual([]);
+    s().setSettings({ engine: { rateHz: 500, softness: 33, speed: 1 } });
+    expect(s().settings.engine).toEqual({ rateHz: 40, softness: 35, speed: 25 });
+    s().setSettings({ engineProfiles: [{ id: 'c1', name: ' Velvet ', rateHz: 30, softness: 35, speed: 80 }, { id: 'soft', name: 'Fake', rateHz: 30, softness: 35, speed: 80 }] });
+    expect(s().settings.engineProfiles).toEqual([{ id: 'c1', name: 'Velvet', rateHz: 30, softness: 35, speed: 80 }]);
+  });
+
   it('setSettings clamps maxFps into MAX_FPS_RANGE (1-60); a fresh store has maxFps 30', () => {
     expect(MAX_FPS_RANGE).toEqual({ min: 1, max: 60 });
     expect({ MIN_FPS, MAX_FPS }).toEqual({ MIN_FPS: MAX_FPS_RANGE.min, MAX_FPS: MAX_FPS_RANGE.max });

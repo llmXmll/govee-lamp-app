@@ -5,6 +5,7 @@
  */
 import type { AssistantAction } from '../ai/schema';
 import type { LightProgram } from '../engine/program';
+import { DEFAULT_ENGINE, type EngineProfile, type EngineValues } from '../engine/engineProfile';
 import type { LampCapabilities } from '../govee/capabilities';
 import type { TransportKind } from '../govee/types';
 import type { Favorite } from '../lamp/actions';
@@ -82,8 +83,12 @@ export interface Settings {
   aiModel: string;
   aiEffort: 'low' | 'medium' | 'high' | 'xhigh';
   transportPreference: TransportPreference;
-  /** Upper bound for animation frame rate, within MAX_FPS_RANGE; the LAN cadence is min(maxFps, capabilities.maxFrameHz). */
+  /** Superseded by engine.rateHz (kept so older backups still import); nothing reads it for playback. */
   maxFps: number;
+  /** How animations are sent to the lamp (rate, softness, speed): the active engine, tuned in Engine Lab. */
+  engine: EngineValues;
+  /** The profiles made in Engine Lab, beside the built-in Sharp and Soft. */
+  engineProfiles: EngineProfile[];
   haptics: boolean;
   /** owner/repo used when sending ideas to GitHub issues (optional). */
   githubRepo: string | null;
@@ -115,6 +120,8 @@ export const DEFAULT_SETTINGS: Settings = {
   aiEffort: 'medium',
   transportPreference: 'auto',
   maxFps: 30,
+  engine: DEFAULT_ENGINE,
+  engineProfiles: [],
   haptics: true,
   githubRepo: 'llmXmll/govee-lamp-app',
   developerMode: false,

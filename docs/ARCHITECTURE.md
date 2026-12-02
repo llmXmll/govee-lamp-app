@@ -60,7 +60,7 @@ Pure modules (`color`, `engine/*` except player timing, `ai/schema`, `panels/pan
 - `src/lib/panels/panel.ts`: `PanelSpecSchema`, `PanelSchema`, `WidgetSchema`.
 - `src/lib/ai/schema.ts`: `AssistantTurnSchema` (reply + actions + suggestions).
 - `src/lib/store/types.ts`: `AppData` (with `capabilities: LampCapabilities` and `lampLab: LampLabResult | null`),
-  `Settings` (`maxFps` within `MAX_FPS_RANGE` 1-60, default 30), `ChatMessage`, `Idea`, `LampConnection`,
+  `Settings` (`engine` and `engineProfiles`, see the player; `maxFps` is superseded by `engine.rateHz`), `ChatMessage`, `Idea`, `LampConnection`,
   `LampLabResult` / `LampLabProbeResult` (what one Lamp Lab run found), defaults.
 
 ## Module APIs (implement exactly these exports)
@@ -192,7 +192,7 @@ Player rules: `static` -> render once at t=0 and send; `native` -> `lamp.playNat
 (one judged look: the scene or music and the program's own brightness; never the manual controls, so the
 limiter sees and judges it like any other change; `Player.nativeStart(program, params)` gives that start and
 `ProgramRunner.nativeStart(programId, params)` lets a sequence judge a runProgram step before it runs);
-`animated` -> tick at `min(settings.maxFps, transport.capabilities.maxFps ?? 20)` (the renderer is time-driven,
+`animated` -> tick at `min(settings.engine.rateHz, transport.capabilities.maxFps ?? 20)`; every frame is rendered at `t * engine.speed / 100` and blurred along the pole by `softnessSigma(engine.softness)` (`src/lib/engine/engineProfile.ts`, `soften.ts`; Sharp and Soft are built in, Engine Lab's profiles live in `settings.engineProfiles`) (the renderer is time-driven,
 so `program.fps` is only the fallback when the setting is missing, else 10; a Max FPS change re-arms the
 running program's interval at once), drop
 a frame if the previous send has not finished (no queue build-up), keep the screen awake while playing
@@ -269,6 +269,7 @@ src/app/(tabs)/library.tsx     programs, panels, favorites, idea inbox
 src/app/(tabs)/settings.tsx    lamp connection, keys, AI model/effort, data export/import, about
 src/app/connect.tsx            lamp setup wizard (modal)
 src/app/lab.tsx                LAMP LAB: probes the lamp and tunes capabilities
+src/app/engine.tsx             ENGINE LAB: tunes settings.engine (rate, softness, speed), saves profiles
 src/app/panel/[id].tsx         renders a custom panel
 src/app/program/[id].tsx       program detail: live preview, params, run/stop, edit JSON, duplicate
 ```

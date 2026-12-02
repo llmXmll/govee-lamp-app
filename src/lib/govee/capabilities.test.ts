@@ -98,9 +98,9 @@ describe('the razer (DreamView) channel', () => {
     expect(applyCapabilities(H8076_PROFILE, confirmed).segments).toBe(14);
   });
 
-  test('streamHz: the razer ceiling when open, never above the 30 a real lamp stays smooth at, else the ptReal ceiling; floor 1', () => {
-    expect(streamHz(confirmed)).toBe(30);
-    expect(streamHz({ ...confirmed, razerMaxHz: 20 })).toBe(20);
+  test('streamHz: 40 over razer whatever rate the Lab sweep reported, else the ptReal ceiling; floor 1', () => {
+    expect(streamHz(confirmed)).toBe(40);
+    expect(streamHz({ ...confirmed, razerMaxHz: 20 })).toBe(40);
     expect(streamHz(DEFAULT_CAPABILITIES)).toBe(20);
     expect(streamHz({ ...DEFAULT_CAPABILITIES, maxFrameHz: 0.2 })).toBe(1);
   });

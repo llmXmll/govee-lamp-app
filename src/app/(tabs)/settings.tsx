@@ -4,10 +4,9 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Share, StyleSheet, View } from 'react-native';
 
-import { Slider } from '@/components/color/Slider';
 import { ConnectionBanner } from '@/components/lamp/ConnectionBanner';
 import { SettingsGroup, SettingsRow, SettingsSwitchRow, type TileIcon } from '@/components/settings/SettingsGroup';
-import { EFFORT_OPTIONS, lampSummary, maskSecret, MODEL_OPTIONS, modelSummary, runSecretSave, type LampTone } from '@/components/settings/settingsLogic';
+import { EFFORT_OPTIONS, engineSummary, lampSummary, maskSecret, MODEL_OPTIONS, modelSummary, runSecretSave, type LampTone } from '@/components/settings/settingsLogic';
 import { AppText, Button, Screen, SegmentedControl, TextField } from '@/components/ui';
 import { Spacing, type ColorToken } from '@/constants/theme';
 import { useConnectionStatus } from '@/hooks/useLamp';
@@ -16,7 +15,7 @@ import { haptic } from '@/lib/haptics';
 import { connectLamp } from '@/lib/lamp/connection';
 import { lamp } from '@/lib/lamp/service';
 import type { SecretName } from '@/lib/store/secrets';
-import { MAX_FPS, MIN_FPS, useAppStore } from '@/lib/store/store';
+import { useAppStore } from '@/lib/store/store';
 import type { TransportPreference } from '@/lib/store/types';
 
 const ICONS = {
@@ -27,7 +26,7 @@ const ICONS = {
   key: { symbol: 'key.fill', fallback: '⚷', tint: 'magic', fg: 'magicText' },
   model: { symbol: 'brain.head.profile', fallback: '◎', tint: 'tileOrange' },
   haptics: { symbol: 'iphone.radiowaves.left.and.right', fallback: '≋', tint: 'tileTeal' },
-  fps: { symbol: 'speedometer', fallback: '◔', tint: 'tileIndigo' },
+  engine: { symbol: 'dial.medium.fill', fallback: '◐', tint: 'tileIndigo' },
   developer: { symbol: 'hammer.fill', fallback: '⌗', tint: 'tileGrayDark' },
   about: { symbol: 'info.circle.fill', fallback: 'i', tint: 'tileGray' },
   data: { symbol: 'square.and.arrow.up.fill', fallback: '↥', tint: 'tileGrayDark' },
@@ -42,7 +41,7 @@ const TRANSPORTS: { value: TransportPreference; label: string }[] = [
   { value: 'demo', label: 'Demo' },
 ];
 
-type Section = 'connection' | 'key' | 'model' | 'fps' | 'data' | 'advanced';
+type Section = 'connection' | 'key' | 'model' | 'data' | 'advanced';
 
 /**
  * Secure text field with Save (and Remove once set); the value only ever goes to setSecret. A Keychain
@@ -150,9 +149,7 @@ export default function SettingsScreen() {
 
       <SettingsGroup title="App">
         <SettingsSwitchRow first testID="settings-haptics" icon={ICONS.haptics} title="Haptics" value={settings.haptics} onValueChange={(haptics) => setSettings({ haptics })} />
-        <SettingsRow testID="settings-fps-row" icon={ICONS.fps} title="Max frame rate" value={`${settings.maxFps} fps`} onPress={() => toggle('fps')} expanded={open === 'fps'}>
-          <Slider testID="settings-fps" label="Frames per second" value={settings.maxFps} min={MIN_FPS} max={MAX_FPS} step={1} onChange={(maxFps) => setSettings({ maxFps })} formatValue={(v) => `${v} fps`} />
-        </SettingsRow>
+        <SettingsRow testID="settings-engine" icon={ICONS.engine} title="Light engine" subtitle="Engine Lab" value={engineSummary(settings)} onPress={() => router.push('/engine')} />
         <SettingsSwitchRow testID="settings-developer" icon={ICONS.developer} title="Developer mode" subtitle="Raw packet tools in Studio" value={settings.developerMode} onValueChange={(developerMode) => setSettings({ developerMode })} />
         <SettingsRow testID="settings-about" icon={ICONS.about} title="About" value={`Lamp Studio ${version}`} />
         <SettingsRow testID="settings-data-row" icon={ICONS.data} title="Export & import" onPress={() => toggle('data')} expanded={open === 'data'}>

@@ -52,6 +52,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="connect" options={{ presentation: 'modal' }} />
             <Stack.Screen name="lab" options={{ headerBackTitle: 'Settings' }} />
+            <Stack.Screen name="engine" options={{ headerBackTitle: 'Settings' }} />
             <Stack.Screen name="collection/[id]" />
             <Stack.Screen name="panel/[id]" />
             <Stack.Screen name="program/[id]" />
