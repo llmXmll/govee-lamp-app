@@ -8,9 +8,13 @@
  * controls stay. A first LAN connection asks the green check (sendGreenCheck paints the lamp green,
  * answerGreenCheck records what the owner saw, then the lamp state is refreshed); "Later" records
  * nothing. Every connection ends back on Home.
+ *
+ * One action runs at a time (the other buttons are disabled, a double tap does nothing). The Govee
+ * key leaves component state the moment it is submitted, whatever the outcome: a failed key is typed
+ * again, not resent.
  */
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText, Button, Card, ListRow, PressableScale, Screen, Icon, TextField, type IconName } from '@/components/ui';
@@ -45,10 +49,10 @@ function Step({ icon, title, children }: { icon: IconName; title: string; childr
   );
 }
 
-/** One sentence under a control; the Local Network refusal gets a Retry button. */
-function Note({ testID, message, onRetry }: { testID: string; message: string | null; onRetry: () => void }) {
+/** One sentence under a control; the Local Network refusal gets a Retry button where a retry can help. */
+function Note({ testID, message, onRetry }: { testID: string; message: string | null; onRetry?: () => void }) {
   if (!message) return null;
-  const refused = message === SETUP_COPY.permission;
+  const refused = onRetry !== undefined && message === SETUP_COPY.permission;
   return (
     <View style={styles.note}>
       <View style={styles.noteRow}>
@@ -79,8 +83,23 @@ export default function ConnectScreen() {
   const [keyNote, setKeyNote] = useState<string | null>(null);
   const [greenCheck, setGreenCheck] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** The action in flight, if any: set synchronously so a second tap before the re-render is ignored too. */
+  const inFlight = useRef(false);
 
   const goHome = () => (router.canGoBack() ? router.back() : router.replace('/'));
+
+  /** Runs one action at a time; a tap while another runs does nothing. */
+  const run = async (action: () => Promise<void>) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      await action();
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  };
 
   /** What a setup call ended in, shown under the control it came from. */
   const finish = async (outcome: SetupOutcome, note: (m: string | null) => void) => {
@@ -104,69 +123,69 @@ export default function ConnectScreen() {
     goHome();
   };
 
-  const scan = async () => {
-    setScanning(true);
-    setScanNote(null);
-    setFound([]);
-    const result = await scanForLamps({ onFound: (l) => setFound((prev) => (prev.some((p) => p.device === l.device) ? prev : [...prev, l])) });
-    setScanning(false);
-    setFound(result.lamps);
-    if (result.message) haptic('warning');
-    setScanNote(result.message);
-  };
+  const scan = () =>
+    run(async () => {
+      setScanning(true);
+      setScanNote(null);
+      setFound([]);
+      const result = await scanForLamps({ onFound: (l) => setFound((prev) => (prev.some((p) => p.device === l.device) ? prev : [...prev, l])) });
+      setScanning(false);
+      setFound(result.lamps);
+      if (result.message) haptic('warning');
+      setScanNote(result.message);
+    });
 
-  const pickLamp = async (l: DiscoveredLamp) => {
-    setBusy(true);
-    const outcome = await connectToLamp(l);
-    setBusy(false);
-    await finish(outcome, setScanNote);
-  };
+  const pickLamp = (l: DiscoveredLamp) => run(async () => finish(await connectToLamp(l), setScanNote));
 
-  const manual = async () => {
-    setIpBusy(true);
-    setIpNote(null);
-    const outcome = await connectByIp(ip);
-    setIpBusy(false);
-    await finish(outcome, setIpNote);
-  };
+  const manual = () =>
+    run(async () => {
+      setIpBusy(true);
+      setIpNote(null);
+      const outcome = await connectByIp(ip);
+      setIpBusy(false);
+      await finish(outcome, setIpNote);
+    });
 
-  const saveKey = async () => {
-    setKeyBusy(true);
-    setKeyNote(null);
-    const outcome = await saveCloudKey(key);
-    setKeyBusy(false);
-    if (outcome.ok) setKey('');
-    await finish(outcome, setKeyNote);
-  };
+  const saveKey = () =>
+    run(async () => {
+      // The key leaves the state before the check runs; whatever the outcome, it is not kept.
+      const submitted = key;
+      setKey('');
+      setKeyBusy(true);
+      setKeyNote(null);
+      const outcome = await saveCloudKey(submitted);
+      setKeyBusy(false);
+      await finish(outcome, setKeyNote);
+    });
 
-  const answerGreen = async (seen: boolean | null) => {
-    if (seen !== null) answerGreenCheck(seen);
-    await lamp.refresh();
-    haptic('success');
-    goHome();
-  };
+  const answerGreen = (seen: boolean | null) =>
+    run(async () => {
+      if (seen !== null) answerGreenCheck(seen);
+      await lamp.refresh();
+      haptic('success');
+      goHome();
+    });
 
-  const demo = async () => {
-    setBusy(true);
-    setSettings({ transportPreference: 'demo' });
-    await connectLamp();
-    setBusy(false);
-    goHome();
-  };
+  const demo = () =>
+    run(async () => {
+      setSettings({ transportPreference: 'demo' });
+      await connectLamp();
+      goHome();
+    });
 
   if (greenCheck) {
     return (
       <Screen testID="connect-screen" title="Your lamp" subtitle={status.detail ?? undefined} tabBar={false}>
         <Card testID="connect-green-check" style={styles.step}>
           <View style={styles.stepTitle}>
-            <Icon name="checkmark.circle.fill" size={CHECK_GLYPH} color={Colors.success} />
+            <Icon name="lightbulb.fill" size={CHECK_GLYPH} color={Colors.success} />
             <AppText variant="h3" style={styles.stepTitleText}>
               {SETUP_COPY.greenCheck}
             </AppText>
           </View>
-          <Button testID="connect-green-yes" label={SETUP_COPY.greenYes} full onPress={() => void answerGreen(true)} />
-          <Button testID="connect-green-no" label={SETUP_COPY.greenNo} variant="secondary" full onPress={() => void answerGreen(false)} />
-          <Button testID="connect-green-later" label={SETUP_COPY.greenLater} variant="ghost" full onPress={() => void answerGreen(null)} />
+          <Button testID="connect-green-yes" label={SETUP_COPY.greenYes} full disabled={busy} onPress={() => void answerGreen(true)} />
+          <Button testID="connect-green-no" label={SETUP_COPY.greenNo} variant="secondary" full disabled={busy} onPress={() => void answerGreen(false)} />
+          <Button testID="connect-green-later" label={SETUP_COPY.greenLater} variant="ghost" full disabled={busy} onPress={() => void answerGreen(null)} />
         </Card>
       </Screen>
     );
@@ -217,7 +236,7 @@ export default function ConnectScreen() {
           autoCapitalize="none"
         />
         <Button testID="connect-cloud-go" label="Save key and connect" variant="secondary" loading={keyBusy} full disabled={busy} onPress={() => void saveKey()} />
-        <Note testID="connect-cloud-note" message={keyNote} onRetry={() => void saveKey()} />
+        <Note testID="connect-cloud-note" message={keyNote} />
       </Step>
 
       <Button testID="connect-demo" label="Use demo lamp for now" variant="ghost" full disabled={busy} onPress={() => void demo()} />

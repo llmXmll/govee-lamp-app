@@ -176,4 +176,49 @@ describe('Connect wizard', () => {
     expect(setup.saveCloudKey).toHaveBeenCalledWith('');
     expect(await screen.findByTestId('connect-cloud-note')).toHaveTextContent(SETUP_COPY.emptyKey);
   });
+
+  it('cloud key: the key leaves the field on every submit, also a failed one, and there is no cloud Retry', async () => {
+    const outcome: SetupOutcome = { ok: false, message: SETUP_COPY.badKey };
+    setup.saveCloudKey.mockResolvedValue(outcome);
+    await render(<ConnectScreen />);
+    await fireEvent.changeText(screen.getByTestId('connect-cloud-key'), 'govee-key-123');
+    await fireEvent.press(screen.getByTestId('connect-cloud-go'));
+    expect(setup.saveCloudKey).toHaveBeenCalledWith('govee-key-123');
+    expect(await screen.findByTestId('connect-cloud-note')).toHaveTextContent(SETUP_COPY.badKey);
+    expect(screen.getByTestId('connect-cloud-key')).toHaveDisplayValue('');
+    expect(screen.queryByTestId('connect-cloud-retry')).toBeNull();
+  });
+
+  it('two quick taps on green Yes record the answer once', async () => {
+    const outcome: SetupOutcome = { ok: true, status: status({}), lamp: null, needsGreenCheck: true };
+    setup.connectByIp.mockResolvedValue(outcome);
+    setup.sendGreenCheck.mockResolvedValue(true);
+    await render(<ConnectScreen />);
+    await typeIpAndGo();
+    let release: () => void = () => {};
+    jest.spyOn(lamp, 'refresh').mockImplementation(() => new Promise((resolve) => (release = resolve)));
+    const yes = await screen.findByTestId('connect-green-yes');
+    await fireEvent.press(yes);
+    await fireEvent.press(yes);
+    release();
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledTimes(1));
+    expect(setup.answerGreenCheck).toHaveBeenCalledTimes(1);
+    expect(lamp.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('one action at a time: while a scan runs the IP, key and demo buttons are disabled and a second tap does nothing', async () => {
+    let release: (r: { lamps: never[]; message: string | null }) => void = () => {};
+    setup.scanForLamps.mockImplementation(() => new Promise((resolve) => (release = resolve)));
+    setup.connectByIp.mockResolvedValue({ ok: false, message: SETUP_COPY.badIp });
+    await render(<ConnectScreen />);
+    await fireEvent.press(screen.getByTestId('connect-scan'));
+    expect(screen.getByTestId('connect-ip-go')).toBeDisabled();
+    expect(screen.getByTestId('connect-cloud-go')).toBeDisabled();
+    expect(screen.getByTestId('connect-demo')).toBeDisabled();
+    await fireEvent.press(screen.getByTestId('connect-ip-go'));
+    expect(setup.connectByIp).not.toHaveBeenCalled();
+    release({ lamps: [], message: SETUP_COPY.noneFound });
+    expect(await screen.findByTestId('connect-scan-note')).toHaveTextContent(SETUP_COPY.noneFound);
+    expect(screen.getByTestId('connect-ip-go')).not.toBeDisabled();
+  });
 });
