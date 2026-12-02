@@ -146,12 +146,13 @@ describe('palettes', () => {
     expect(WHITE_PRESETS).toEqual([2200, 2700, 4000, 5500, 6500]);
   });
 
-  it('KELVIN_TRACK runs from warm (2000 K) to cool (9000 K)', () => {
-    expect(KELVIN_TRACK.length).toBeGreaterThanOrEqual(2);
+  it('KELVIN_TRACK runs from warm (2200 K, amber) to cool (6500 K, near-neutral daylight)', () => {
+    expect(KELVIN_TRACK).toHaveLength(6);
     for (const hex of KELVIN_TRACK) expect(hex).toMatch(/^#[0-9a-f]{6}$/);
     const warm = parseHex(KELVIN_TRACK[0])!;
     const cool = parseHex(KELVIN_TRACK[KELVIN_TRACK.length - 1])!;
     expect(warm.r).toBeGreaterThan(warm.b);
-    expect(cool.b).toBeGreaterThan(cool.r);
+    expect(cool.b).toBeGreaterThanOrEqual(240);
+    expect(cool.b - cool.r).toBeGreaterThan(warm.b - warm.r);
   });
 });

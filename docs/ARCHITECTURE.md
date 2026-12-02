@@ -1,7 +1,7 @@
 # Lamp Studio: architecture
 
 Lamp Studio is an iPhone app (Expo SDK 58, React Native 0.88, expo-router, TypeScript strict) that
-controls a **Govee H8076 / H8076A floor lamp** (15 RGBIC segments + white LEDs) and has a built-in
+controls a **Govee H8076 / H8076A floor lamp** (RGBICW: 7 segments (14 ICs) + warm-white LEDs) and has a built-in
 Claude assistant that turns ideas into light programs, control panels and lamp actions.
 
 Owner: Apurv (GitHub `llmXmll`). Repo: private `llmXmll/govee-lamp-app`.
@@ -13,7 +13,8 @@ Owner: Apurv (GitHub `llmXmll`). Repo: private `llmXmll/govee-lamp-app`.
   - No paid Apple capabilities: no push, no app groups, no iCloud, and **no multicast entitlement**.
     LAN discovery must use **unicast** (manual IP and a unicast sweep of the /24), never multicast.
   - Info.plist needs `NSLocalNetworkUsageDescription` (UDP to the lamp) and
-    `NSBluetoothAlwaysUsageDescription` (only if BLE ships).
+    `NSBluetoothAlwaysUsageDescription` (only if BLE ships); add `NSMicrophoneUsageDescription` when
+    phone-microphone sync ships (PROTOCOL.md §9.9).
 - **Expo Go cannot run this app** (custom native UDP), but the whole UI must also run on **web**
   (`npx expo export -p web`) with the demo lamp, for screenshots and fast UI checks.
   Native-only modules must be behind `Platform.OS` checks or `.native.ts` / `.web.ts` files.
@@ -41,19 +42,26 @@ src/lib/ideas/      idea inbox -> optional GitHub issue
 ```
 
 Pure modules (`color`, `engine/*` except player timing, `ai/schema`, `panels/panel`, `lamp/actions`,
-`govee/packets`) must not import React Native so they are unit-testable in Node.
+`govee/packets`, `govee/capabilities`) must not import React Native so they are unit-testable in Node.
 
 ## Core contracts (already written, do not change shapes without updating every user)
 
 - `src/lib/color.ts`: `RGB`, hex/HSV/kelvin helpers, `parseColorValue("#ff0000" | "kelvin:2700" | "red")`.
 - `src/lib/govee/types.ts`: `LampTransport`, `LampState`, `Frame`, `SceneRef`, `MusicOptions`,
-  `SegmentColor`, `TransportCapabilities`, `DiscoveredLamp`, `LampError`.
-- `src/lib/govee/profile.ts`: `H8076_PROFILE` (15 segments, 1-100 %, 2000-9000 K, 6 music modes).
+  `SegmentColor`, `TransportCapabilities` (`maxFps` the player tick, `maxFrameHz` the frame-path ceiling),
+  `DiscoveredLamp`, `LampError`.
+- `src/lib/govee/profile.ts`: `H8076_PROFILE` (7 segments, 1-100 %, 2200-6500 K, 6 music modes with their
+  `packetCode`; PROTOCOL.md §8.6.4).
+- `src/lib/govee/capabilities.ts` (pure): `LampCapabilities`, `DEFAULT_CAPABILITIES` (PROTOCOL.md defaults:
+  20 Hz, 1000 ms wake, 7 segments, 2200-6500 K, every verdict `'unknown'`), `applyCapabilities(profile, caps)`,
+  `wholeLampSegments`, `ptRealGapMs`, `sanitizeCapabilities`. Lamp Lab measures them; the store keeps them.
 - `src/lib/engine/program.ts`: Light Program DSL (zod): `ProgramSpecSchema`, `LightProgramSchema`, `LayerSchema`...
 - `src/lib/lamp/actions.ts`: `ActionSchema` (primitive actions + `sequence`), `FavoriteSchema`, `describeAction`.
 - `src/lib/panels/panel.ts`: `PanelSpecSchema`, `PanelSchema`, `WidgetSchema`.
 - `src/lib/ai/schema.ts`: `AssistantTurnSchema` (reply + actions + suggestions).
-- `src/lib/store/types.ts`: `AppData`, `Settings`, `ChatMessage`, `Idea`, `LampConnection`, defaults.
+- `src/lib/store/types.ts`: `AppData` (with `capabilities: LampCapabilities` and `lampLab: LampLabResult | null`),
+  `Settings` (`maxFps` within `MAX_FPS_RANGE` 1-60, default 30), `ChatMessage`, `Idea`, `LampConnection`,
+  `LampLabResult` / `LampLabProbeResult` (what one Lamp Lab run found), defaults.
 
 ## Module APIs (implement exactly these exports)
 
@@ -65,6 +73,8 @@ export type ConnectionStatus = {
 };
 export interface LampService {
   readonly profile: LampProfile;
+  setProfile(p: LampProfile): void;           // Lamp Lab measured the lamp (applyCapabilities): replaces profile,
+                                              // cuts or pads state.segments with null, notifies state subscribers
   getState(): LampState;                      subscribe(fn: (s: LampState) => void): () => void;
   getStatus(): ConnectionStatus;              subscribeStatus(fn: (s: ConnectionStatus) => void): () => void;
   getTransport(): LampTransport | null;
@@ -266,14 +276,14 @@ UX principles (owner has ADHD): one obvious action per area, big touch targets, 
 feedback (the lamp preview updates immediately), no walls of text, defaults that just work,
 progressive disclosure (simple Home; everything else in Studio).
 
-- **Home**: big glowing lamp preview (15 segments), power button, brightness slider, color swatches +
+- **Home**: big glowing lamp preview (7 segments), power button, brightness slider, color swatches +
   "more colors" sheet, white-temperature slider, favorites grid, a few quick scenes and built-in
   programs, "Ask AI" pill. Connection banner when not connected (tap -> /connect).
-- **Studio** (segmented control): Segments (tap/drag to paint 15 segments, gradient fill, mirror,
+- **Studio** (segmented control): Segments (tap/drag to paint 7 segments, gradient fill, mirror,
   per-segment brightness), Effects (pick effect + palette + speed/intensity with live preview -> save
   as program), Scenes (searchable lamp scene catalog), Music (6 modes, sensitivity, auto color),
-  Advanced (gradient toggle, DreamView/streaming toggle when supported, raw packet console in
-  developer mode, state JSON).
+  Advanced (gradient toggle, raw packet console in developer mode, state JSON). No DreamView switch
+  (PROTOCOL.md §5.1); "Streaming" is shown only once `razerStreaming` is confirmed by Lamp Lab (§5.3).
 - **AI**: chat; each assistant message shows result chips ("Saved program Sunset Drift - Play",
   "Panel Movie Night - Open"); suggestion chips; empty state with 6 example prompts; settings shortcut
   when no API key.
@@ -299,7 +309,7 @@ Shared UI kit in `src/components/ui` (AppText, Button, Card, Chip, Screen, Secti
 
 `npm test` (jest-expo). Unit tests live next to modules as `*.test.ts`. Required coverage:
 packets (golden vectors from docs/research/test_vectors.json), renderer (every effect renders
-15 valid colors, determinism), normalizer (clamping, bad input), actions/panels/AI schemas (examples
+`profile.segments` (7) valid colors, determinism), normalizer (clamping, bad input), actions/panels/AI schemas (examples
 parse), AI executor (with fake lamp/store), assistant (mocked SDK: success, refusal, schema-400 fallback),
 lamp service (optimistic state, frame diffing). `npm run typecheck` must pass.
 
@@ -327,7 +337,8 @@ signatures; `docs/superpowers/plans/2026-12-01-lamp-studio-v1.md` says which tas
   Rapid commands are coalesced per command kind (one call in flight + latest pending value), so slider
   drags never queue up. `setGradient` and `setBrightness` do not stop a running program.
 - **Connection.** `connectLamp()` only reads the store; it never rejects (failures are in the returned
-  status). `AUTO_ORDER = ['lan','cloud','demo']`; `describeTransport(kind, connection)`.
+  status). `AUTO_ORDER = ['lan','cloud','demo']` (becomes `['lan','ble','cloud','demo']` when BLE ships,
+  PROTOCOL.md §1.2); `describeTransport(kind, connection)`.
 - **Frames and brightness.** `renderFrame` returns `brightness` = the program's brightness (1-100) or 100
   when unset; layer/keyframe brightness scales colors. The player sends frames with the lamp's current
   brightness when `program.brightness` is unset ("leave as is").

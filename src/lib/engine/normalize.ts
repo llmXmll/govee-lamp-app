@@ -4,7 +4,8 @@
  *
  * A valid program passes through unchanged (LightProgram metadata such as id and createdBy is
  * kept), and normalizing a normalized program changes nothing. Limits come from the lamp profile
- * (15 segments, 2000-9000 K, music modes 1-6).
+ * (segment indexes 0-6, 2200-6500 K, music modes 1-6); a colour list is a palette the renderer spreads
+ * over however many segments the lamp has (7, or 14 after Lamp Lab), so its cap is a size bound.
  *
  * The output stays small whatever comes in: lists are cut before they are read, text fields have
  * a length limit, a warning quotes at most 40 characters of a value, each field gets at most one
@@ -38,6 +39,8 @@ const KELVIN_RANGE = `the lamp does ${KELVIN.min}-${KELVIN.max} K`;
 const MUSIC_MODE_IDS = H8076_PROFILE.musicModes.map((m) => m.id);
 const MAX_LAYERS = 8;
 const MAX_KEYFRAMES = 32;
+/** Palette entries per colour list: beyond the lamp's largest segment count (14) more change nothing. */
+const MAX_COLORS = 16;
 const MAX_PARAMS = 12;
 const MAX_NAME = 60;
 const MAX_DESCRIPTION = 300;
@@ -694,7 +697,7 @@ function clampedText(from: string, to: string): string {
 }
 
 /**
- * The usable colors of a list, read up to the lamp's 15 segments, and notes on what changed (the
+ * The usable colors of a list, read up to MAX_COLORS entries, and notes on what changed (the
  * caller makes them one warning). For the segments effect (positional) "" stays (black), an
  * unusable color becomes "off" so later colors keep their segment, and `skip` removes the colors
  * of removed segment indexes.
@@ -718,9 +721,9 @@ function normalizeColors(
     return { colors, notes };
   }
   if (skip && skip.size > 0) list = list.filter((_, i) => !skip.has(i));
-  if (list.length > SEGMENTS) {
-    notes.push(`only the first ${SEGMENTS} of ${list.length} are kept`);
-    list = list.slice(0, SEGMENTS);
+  if (list.length > MAX_COLORS) {
+    notes.push(`only the first ${MAX_COLORS} of ${list.length} are kept`);
+    list = list.slice(0, MAX_COLORS);
   }
   const unusable = new Set<string>();
   const clamped = new Set<string>();

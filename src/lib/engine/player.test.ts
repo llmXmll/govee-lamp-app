@@ -106,7 +106,7 @@ interface SetupOptions {
   holdSends?: boolean;
   /** playScene / setMusic promises stay pending until releaseLampCommands() */
   holdLampCommands?: boolean;
-  /** The lamp's segment count (default the H8076's 15). */
+  /** The lamp's segment count (default the H8076's 7). */
   segments?: number;
   /** Replaces the fake renderer (e.g. the real renderFrame). */
   render?: PlayerDeps['render'];
@@ -288,9 +288,9 @@ test('static: renders once at t=0, sends one frame, state {programId, playing:fa
 
   await h.player.play(STATIC);
 
-  expect(h.renders).toEqual([{ name: 'Static', tMs: 0, params: {}, segmentCount: 15 }]);
+  expect(h.renders).toEqual([{ name: 'Static', tMs: 0, params: {}, segmentCount: H8076_PROFILE.segments }]);
   expect(h.sent).toHaveLength(1);
-  expect(h.sent[0].colors).toHaveLength(15);
+  expect(h.sent[0].colors).toHaveLength(H8076_PROFILE.segments);
   expect(frames).toEqual(h.sent);
   expect(h.player.getState()).toEqual({
     programId: 'p-static',
@@ -1149,15 +1149,16 @@ describe('flash limiter', () => {
     });
   });
 
-  describe('end to end (real service, demo transport, player and runner; 15 segments, brightness 80)', () => {
-    const alternating = Array.from({ length: 15 }, (_, i) => (i % 2 === 0 ? '#ffffff' : '#000000'));
+  describe('end to end (real service, demo transport, player and runner; the profile segments (7) unless given, brightness 80)', () => {
+    const SEGMENTS = H8076_PROFILE.segments;
+    const alternating = Array.from({ length: SEGMENTS }, (_, i) => (i % 2 === 0 ? '#ffffff' : '#000000'));
     const oddMask: LightProgram = {
       id: 'p-odd',
       name: 'Odd mask',
       kind: 'animated',
       layers: [
         { effect: 'gradient', colors: alternating, speed: 100 },
-        { effect: 'solid', colors: ['#000000'], segments: [1, 3, 5, 7, 9, 11, 13] },
+        { effect: 'solid', colors: ['#000000'], segments: Array.from({ length: SEGMENTS }, (_, i) => i).filter((i) => i % 2 === 1) },
       ],
     };
     type Levels = { r: number; g: number; b: number };
@@ -1166,7 +1167,7 @@ describe('flash limiter', () => {
       st.scene || st.music
         ? { r: 1, g: 1, b: 1 }
         : lampLevels({
-            colors: (st.segments ?? Array.from({ length: 15 }, () => st.color)).map((c) => c ?? BLACK),
+            colors: (st.segments ?? Array.from({ length: SEGMENTS }, () => st.color)).map((c) => c ?? BLACK),
             brightness: st.on ? st.brightness : 0,
             kelvin: null,
           });
@@ -1174,7 +1175,7 @@ describe('flash limiter', () => {
       Math.max(...(['r', 'g', 'b'] as const).map((ch) => maxSwingsInWindow(samples.map((s) => ({ t: s.t, v: s.v[ch] })))));
 
     /** `sceneLevel`: what the lamp physically shows on every channel while a scene or music is on (default: its brightness). */
-    async function e2e(segments = 15, programs: LightProgram[] = [oddMask, BLACK_STATIC], latencyMs = 0, sceneLevel: number | null = null) {
+    async function e2e(segments = SEGMENTS, programs: LightProgram[] = [oddMask, BLACK_STATIC], latencyMs = 0, sceneLevel: number | null = null) {
       jest.useFakeTimers();
       const svc = createLampService({ ...H8076_PROFILE, segments });
       const demo = createDemoTransport({ latencyMs });
@@ -1532,8 +1533,8 @@ describe('flash limiter', () => {
 
     describe('a stale native start never lands on the lamp', () => {
       const dim: LightProgram = { id: 'p-dim', name: 'Dim scene', kind: 'native', layers: [], native: { kind: 'scene', code: 22 }, brightness: 1 };
-      const black: Frame = { colors: Array.from({ length: 15 }, () => BLACK), brightness: 100, kelvin: null };
-      const white: Frame = { colors: Array.from({ length: 15 }, () => ({ r: 255, g: 255, b: 255 })), brightness: 100, kelvin: null };
+      const black: Frame = { colors: Array.from({ length: SEGMENTS }, () => BLACK), brightness: 100, kelvin: null };
+      const white: Frame = { colors: Array.from({ length: SEGMENTS }, () => ({ r: 255, g: 255, b: 255 })), brightness: 100, kelvin: null };
       /** Fills the limiter's window through the player's path. */
       async function fillWindow(h: Awaited<ReturnType<typeof e2e>>) {
         for (let i = 0; i < 7; i++) {
@@ -1544,7 +1545,7 @@ describe('flash limiter', () => {
       }
 
       test('(a) a tap during the lamp\'s 300 ms latency: the lamp ends on the tap, and the start\'s brightness and scene never land after it', async () => {
-        const h = await e2e(15, [dim], 300);
+        const h = await e2e(SEGMENTS, [dim], 300);
         const before = h.demo.log.length;
         void h.p.play(dim);
         await h.runFor(50);
@@ -1559,7 +1560,7 @@ describe('flash limiter', () => {
       });
 
       test('(b) Stop while the start waits for the limiter: nothing goes out, nothing is recorded, the player is idle', async () => {
-        const h = await e2e(15, [dim]);
+        const h = await e2e(SEGMENTS, [dim]);
         await fillWindow(h);
         const opaque = jest.spyOn(h.svc.flashLimiter, 'admitOpaque');
         const before = h.demo.log.length;
@@ -1576,7 +1577,7 @@ describe('flash limiter', () => {
 
       test('(c) a new animated program while the start waits: no stale brightness or scene, before or between its frames', async () => {
         const odd: LightProgram = { ...oddMask, id: 'p-odd100', brightness: 100 };
-        const h = await e2e(15, [dim, odd]);
+        const h = await e2e(SEGMENTS, [dim, odd]);
         await fillWindow(h);
         const before = h.demo.log.length;
         void h.p.play(dim);

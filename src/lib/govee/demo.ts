@@ -20,6 +20,7 @@ export const DEMO_CAPABILITIES: TransportCapabilities = {
   rawPackets: true,
   readState: true,
   maxFps: 30,
+  maxFrameHz: 60,
 };
 
 export interface DemoTransportOptions {

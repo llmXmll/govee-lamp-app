@@ -92,6 +92,12 @@ export interface ProgramRunner {
 export interface LampService {
   readonly profile: LampProfile;
   /**
+   * Replaces the profile (Lamp Lab measured the lamp: `applyCapabilities`). state.segments is cut or
+   * padded with null to the new count and state subscribers are notified; from then on sendFrame and
+   * setSegments cut to the new count.
+   */
+  setProfile(p: LampProfile): void;
+  /**
    * The lamp's one flash limiter (engine/flash.ts, FLASH_RULE), on the monotonicNow clock. The player
    * asks it through admitFrame for every frame it hands to sendFrame; the service asks it for a
    * sequence's output steps (the level the lamp state would show after the step, stepModel.ts;
@@ -319,9 +325,24 @@ class LampServiceImpl implements LampService {
   /** Per-segment brightness as sent (0-100), not part of LampState. */
   private segmentBrightness: number[];
 
-  constructor(readonly profile: LampProfile) {
+  profile: LampProfile;
+
+  constructor(profile: LampProfile) {
+    this.profile = profile;
     this.segmentBrightness = Array.from({ length: profile.segments }, () => 100);
   }
+
+  setProfile = (p: LampProfile): void => {
+    const count = p.segments;
+    this.profile = p;
+    this.segmentBrightness = Array.from({ length: count }, (_, i) => this.segmentBrightness[i] ?? 100);
+    this.lastFrame = null; // the next frame goes out in full
+    const segments = this.state.segments;
+    this.commit({
+      ...this.state,
+      segments: segments ? Array.from({ length: count }, (_, i) => segments[i] ?? null) : null,
+    });
+  };
 
   // Public methods are arrow properties so they also work unbound (e.g. passed straight to
   // useSyncExternalStore or an onPress). The async ones are guarded: they never reject.

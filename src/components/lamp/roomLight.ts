@@ -162,7 +162,7 @@ export function toneRGB01(r: number, g: number, b: number, spill: number): [numb
   return [tone01(r), tone01(g), tone01(b)];
 }
 
-/** The shader takes at most this many segments (the H8076 has 15). */
+/** The shader takes at most this many segments (the H8076 has 7, or 14 after Lamp Lab). */
 export const MAX_SEGMENTS = 15;
 
 /**

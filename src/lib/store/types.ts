@@ -5,6 +5,7 @@
  */
 import type { AssistantAction } from '../ai/schema';
 import type { LightProgram } from '../engine/program';
+import type { LampCapabilities } from '../govee/capabilities';
 import type { TransportKind } from '../govee/types';
 import type { Favorite } from '../lamp/actions';
 import type { Panel } from '../panels/panel';
@@ -51,12 +52,37 @@ export interface LampConnection {
 
 export type TransportPreference = 'auto' | TransportKind;
 
+/** One probe of a Lamp Lab run (src/lib/govee/lampLab.ts). */
+export type LampLabProbeId = 'latency' | 'color' | 'white' | 'frameRate' | 'segments' | 'scenes' | 'streaming';
+export type LampLabStatus = 'ok' | 'warn' | 'fail' | 'skipped';
+
+export interface LampLabProbeResult {
+  id: LampLabProbeId;
+  status: LampLabStatus;
+  /** One plain sentence for the result row. */
+  summary: string;
+  /** What was sent and seen, for the detail sheet. */
+  detail: string;
+  data: Record<string, number | string | boolean | null>;
+}
+
+/** What one Lamp Lab run found; `capabilities` are the merged capabilities this run produced. */
+export interface LampLabResult {
+  startedAt: number;
+  finishedAt: number;
+  ip: string;
+  sku: string | null;
+  firmware: { bleVersionHard?: string; bleVersionSoft?: string; wifiVersionHard?: string; wifiVersionSoft?: string } | null;
+  probes: LampLabProbeResult[];
+  capabilities: LampCapabilities;
+}
+
 export interface Settings {
   /** Claude model id used by the in-app assistant. */
   aiModel: string;
   aiEffort: 'low' | 'medium' | 'high' | 'xhigh';
   transportPreference: TransportPreference;
-  /** Upper bound for animation frame rate. */
+  /** Upper bound for animation frame rate, within MAX_FPS_RANGE; the LAN cadence is min(maxFps, capabilities.maxFrameHz). */
   maxFps: number;
   haptics: boolean;
   /** owner/repo used when sending ideas to GitHub issues (optional). */
@@ -68,6 +94,10 @@ export interface Settings {
 export interface AppData {
   connection: LampConnection;
   settings: Settings;
+  /** What Lamp Lab measured about the lamp (DEFAULT_CAPABILITIES until a run). */
+  capabilities: LampCapabilities;
+  /** The last Lamp Lab run, null before the first. */
+  lampLab: LampLabResult | null;
   favorites: Favorite[];
   programs: LightProgram[];
   panels: Panel[];
@@ -76,6 +106,9 @@ export interface AppData {
   recentColors: string[];
   onboardingDone: boolean;
 }
+
+/** Bounds of settings.maxFps: the Settings slider, setSettings and the import clamp share them. */
+export const MAX_FPS_RANGE = { min: 1, max: 60 } as const;
 
 export const DEFAULT_SETTINGS: Settings = {
   aiModel: 'claude-opus-5-5',

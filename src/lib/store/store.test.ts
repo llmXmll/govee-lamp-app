@@ -13,7 +13,8 @@ import {
   onStoreHydrated,
   useAppStore,
 } from './store';
-import type { ChatMessage, Idea } from './types';
+import { DEFAULT_CAPABILITIES, type LampCapabilities } from '../govee/capabilities';
+import { MAX_FPS_RANGE, type ChatMessage, type Idea, type LampLabResult } from './types';
 
 const s = () => useAppStore.getState();
 
@@ -149,6 +150,19 @@ describe('chat, colors, settings', () => {
     s().setSettings({ maxFps: 5 });
     expect(s().settings).toEqual({ ...INITIAL_DATA.settings, maxFps: 5 });
   });
+  it('setSettings clamps maxFps into MAX_FPS_RANGE (1-60); a fresh store has maxFps 30', () => {
+    expect(MAX_FPS_RANGE).toEqual({ min: 1, max: 60 });
+    expect({ MIN_FPS, MAX_FPS }).toEqual({ MIN_FPS: MAX_FPS_RANGE.min, MAX_FPS: MAX_FPS_RANGE.max });
+    expect(s().settings.maxFps).toBe(30);
+    s().setSettings({ maxFps: 90 });
+    expect(s().settings.maxFps).toBe(60);
+    s().setSettings({ maxFps: 0 });
+    expect(s().settings.maxFps).toBe(1);
+    s().setSettings({ maxFps: 24 });
+    expect(s().settings.maxFps).toBe(24);
+    s().setSettings({ haptics: false });
+    expect(s().settings).toEqual({ ...INITIAL_DATA.settings, maxFps: 24, haptics: false });
+  });
   it('maxFps survives an export / import round trip up to MAX_FPS and is clamped beyond it', () => {
     expect({ MIN_FPS, MAX_FPS, defaultMaxFps: INITIAL_DATA.settings.maxFps }).toEqual({ MIN_FPS: 1, MAX_FPS: 60, defaultMaxFps: 30 });
     s().setSettings({ maxFps: 45 });
@@ -254,6 +268,83 @@ describe('export / import', () => {
     expect(s().programs.map((p) => p.id)).toEqual(['good']);
     expect(s().favorites.map((p) => p.id)).toEqual(['f']);
     expect(s().ideas.map((p) => p.id)).toEqual(['i']);
+  });
+});
+
+const MEASURED: LampCapabilities = { ...DEFAULT_CAPABILITIES, segments: 14, maxFrameHz: 40, lanPtReal: 'confirmed', measuredAt: 1_700_000_000_000 };
+const labResult = (capabilities: LampCapabilities): LampLabResult => ({
+  startedAt: 1_700_000_000_000,
+  finishedAt: 1_700_000_030_000,
+  ip: '192.168.1.42',
+  sku: 'H8076',
+  firmware: { wifiVersionSoft: '1.00.20' },
+  probes: [{ id: 'latency', status: 'ok', summary: 'Answers in 40 ms', detail: 'Median of 10 pings.', data: { medianMs: 40 } }],
+  capabilities,
+});
+
+describe('capabilities and Lamp Lab', () => {
+  it('a fresh store has DEFAULT_CAPABILITIES and no Lamp Lab result', () => {
+    expect(s().capabilities).toEqual(DEFAULT_CAPABILITIES);
+    expect(s().lampLab).toBeNull();
+    expect(INITIAL_DATA).toMatchObject({ capabilities: DEFAULT_CAPABILITIES, lampLab: null });
+  });
+  it('setCapabilities patches', () => {
+    s().setCapabilities({ segments: 14, lanPtReal: 'confirmed' });
+    expect(s().capabilities).toEqual({ ...DEFAULT_CAPABILITIES, segments: 14, lanPtReal: 'confirmed' });
+    s().setCapabilities({ maxFrameHz: 45 });
+    expect(s().capabilities).toEqual({ ...DEFAULT_CAPABILITIES, segments: 14, lanPtReal: 'confirmed', maxFrameHz: 45 });
+  });
+  it('setLampLab(result) stores it and copies result.capabilities into capabilities; setLampLab(null) clears lampLab and keeps capabilities', () => {
+    const result = labResult(MEASURED);
+    s().setLampLab(result);
+    expect(s().lampLab).toEqual(result);
+    expect(s().capabilities).toEqual(MEASURED);
+    s().setLampLab(null);
+    expect(s().lampLab).toBeNull();
+    expect(s().capabilities).toEqual(MEASURED);
+  });
+  it('capabilities and lampLab are persisted and exported; an import restores them, sanitized', () => {
+    s().setLampLab(labResult(MEASURED));
+    const json = s().exportData();
+    expect(JSON.parse(json).data).toMatchObject({ capabilities: MEASURED, lampLab: labResult(MEASURED) });
+    useAppStore.setState(INITIAL_DATA);
+    expect(s().importData(json)).toEqual({ ok: true });
+    expect(s().capabilities).toEqual(MEASURED);
+    expect(s().lampLab).toEqual(labResult(MEASURED));
+
+    // junk in a backup falls back one field at a time; a backup without them leaves them alone
+    const junk = json.replaceAll('"segments":14', '"segments":9').replaceAll('"maxFrameHz":40', '"maxFrameHz":"fast"');
+    expect(s().importData(junk)).toEqual({ ok: true });
+    expect(s().capabilities).toEqual({ ...MEASURED, segments: 7, maxFrameHz: 20 });
+    expect(s().lampLab?.capabilities).toEqual({ ...MEASURED, segments: 7, maxFrameHz: 20 });
+    s().setLampLab(labResult(MEASURED));
+    expect(s().importData('{"settings":{"haptics":false}}')).toEqual({ ok: true });
+    expect(s().capabilities).toEqual(MEASURED);
+    expect(s().lampLab).toEqual(labResult(MEASURED));
+  });
+  it('setCapabilities sanitizes the merged result', () => {
+    s().setCapabilities({ segments: 9 as unknown as 14, maxFrameHz: Infinity, lanPtReal: 'confirmed' });
+    expect(s().capabilities).toEqual({ ...DEFAULT_CAPABILITIES, lanPtReal: 'confirmed' });
+  });
+  it('rehydrate without capabilities -> DEFAULT_CAPABILITIES; with segments 14 -> 14; junk -> defaults', async () => {
+    await AsyncStorage.setItem('lamp-studio', JSON.stringify({ state: { settings: { haptics: false } }, version: 1 }));
+    await useAppStore.persist.rehydrate();
+    expect(s().capabilities).toEqual(DEFAULT_CAPABILITIES);
+    expect(s().lampLab).toBeNull();
+    await AsyncStorage.setItem('lamp-studio', JSON.stringify({ state: { capabilities: { segments: 14 }, lampLab: labResult(MEASURED) }, version: 1 }));
+    await useAppStore.persist.rehydrate();
+    expect(s().capabilities).toEqual({ ...DEFAULT_CAPABILITIES, segments: 14 });
+    expect(s().lampLab).toEqual(labResult(MEASURED));
+    await AsyncStorage.setItem('lamp-studio', JSON.stringify({ state: { capabilities: { segments: 9, maxFrameHz: 'fast' }, lampLab: 'x' }, version: 1 }));
+    await useAppStore.persist.rehydrate();
+    expect(s().capabilities).toEqual(DEFAULT_CAPABILITIES);
+    expect(s().lampLab).toBeNull();
+  });
+  it('a rehydrated lampLab gets its capabilities sanitized too', async () => {
+    const raw = { ...labResult(MEASURED), capabilities: { segments: 14, lanPtReal: 'maybe' } };
+    await AsyncStorage.setItem('lamp-studio', JSON.stringify({ state: { lampLab: raw }, version: 1 }));
+    await useAppStore.persist.rehydrate();
+    expect(s().lampLab?.capabilities).toEqual({ ...DEFAULT_CAPABILITIES, segments: 14 });
   });
 });
 

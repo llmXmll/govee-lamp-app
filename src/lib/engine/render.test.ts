@@ -2,6 +2,7 @@
  * Renderer tests. Expected colors are hand-derived literals; segment 0 is the bottom of the lamp.
  */
 import { kelvinToRgb, type RGB } from '../color';
+import { H8076_PROFILE } from '../govee/profile';
 import type { Frame } from '../govee/types';
 import { FLASH_RULE, lampLevels, maxSwingsInWindow } from './flash';
 import { EFFECT_TYPES, type Easing, type Keyframe, type Layer, type ParamValues, type ProgramSpec } from './program';
@@ -101,13 +102,13 @@ describe('effects', () => {
     expect(render(program([{ effect: 'breathe', colors: ['kelvin:2700'], speed: 0 }]), 5000).kelvin).toBe(2700);
   });
 
-  test('frame.kelvin is clamped to the lamp range 2000-9000 K, also for a "$param" white', () => {
+  test('frame.kelvin is clamped to the lamp range (2200-6500 K), also for a "$param" white', () => {
     const p = program([{ effect: 'solid', colors: ['$w'] }], {
       kind: 'static',
       params: [{ key: 'w', label: 'White', type: 'color', default: 'warmwhite' }],
     });
-    expect(render(p, 0, { w: 'kelvin:50000' }).kelvin).toBe(9000);
-    expect(render(p, 0, { w: 'kelvin:1500' }).kelvin).toBe(2000);
+    expect(render(p, 0, { w: 'kelvin:50000' }).kelvin).toBe(H8076_PROFILE.kelvin.max);
+    expect(render(p, 0, { w: 'kelvin:1500' }).kelvin).toBe(H8076_PROFILE.kelvin.min);
     expect(render(p, 0).kelvin).toBe(2700);
   });
 
