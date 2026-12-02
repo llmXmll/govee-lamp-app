@@ -1210,7 +1210,7 @@ describe('two instances and disconnect', () => {
 describe('razer streaming (caps.razer confirmed)', () => {
   const ARM = vecBase64('razer.arm');
   const DISARM = vecBase64('razer.disarm');
-  const razerCaps: Partial<LampCapabilities> = { lanPtReal: 'confirmed', razer: 'confirmed', icCount: 14, razerMaxHz: 50 };
+  const razerCaps: Partial<LampCapabilities> = { lanPtReal: 'confirmed', razer: 'confirmed', icCount: 14, razerMaxHz: 25 };
   const open = (extra: Partial<LampCapabilities> = {}, s: Omit<Setup, 'caps'> = {}) =>
     connected({ createEaser: fakeEaser, ...s, caps: { ...razerCaps, ...extra } });
   const razers = (sent: Sent[]) => sent.filter((s) => s.d.cmd === 'razer');
@@ -1220,8 +1220,8 @@ describe('razer streaming (caps.razer confirmed)', () => {
 
   test('capabilities: frames and segment paints are on, the rate is razerMaxHz, and nothing needs the ptReal gate', async () => {
     const b = await open({ lanPtReal: 'unknown' });
-    expect(b.t.capabilities).toMatchObject({ frameStreaming: true, segmentColors: true, maxFps: 50, maxFrameHz: 50, rawPackets: false });
-    expect(b.t.sendHz).toBe(50);
+    expect(b.t.capabilities).toMatchObject({ frameStreaming: true, segmentColors: true, maxFps: 25, maxFrameHz: 25, rawPackets: false });
+    expect(b.t.sendHz).toBe(25);
   });
 
   test('the first frame arms, waits out the settle, then sends the brightness and one 14-zone frame; no ptReal at all', async () => {
@@ -1236,11 +1236,11 @@ describe('razer streaming (caps.razer confirmed)', () => {
     expect(b.sent.slice(1).map((s) => [s.d.cmd, s.at])).toEqual([['brightness', 120], ['razer', 120]]);
     expect(b.sent[1].d.data.value).toBe(80);
     expect(pt(b.sent[2])).toBe(b0(colors));
-    expect(b.sent[2].o.pacing).toEqual({ razerGapMs: 10 }); // half the 20 ms period
+    expect(b.sent[2].o.pacing).toEqual({ razerGapMs: 20 }); // half the 40 ms period
     expect(ptReals(b.sent)).toEqual([]);
   });
 
-  test('later frames are one datagram each on a 20 ms timeline; the brightness goes again only when it moves', async () => {
+  test('later frames are one datagram each, 20 ms apart like the player hands them over; the brightness goes again only when it moves', async () => {
     const b = await open({}, { createEaser: undefined });
     await b.t.frame!(frameOf(solid(RED, 14)));
     await jest.advanceTimersByTimeAsync(120);
@@ -1257,30 +1257,34 @@ describe('razer streaming (caps.razer confirmed)', () => {
     expect(ptReals(b.sent)).toEqual([]);
   });
 
-  test('a late timer does not push the frames after it: the cadence returns to its timeline', async () => {
-    const delays: number[] = [];
-    let lateOnce = true;
-    const setTimer = ((fn: () => void, ms?: number) => {
-      const wanted = ms ?? 0;
-      delays.push(wanted);
-      // one 20 ms tick fires 15 ms late
-      const extra = wanted === 20 && lateOnce && delays.filter((d) => d === 20).length === 3 ? 15 : 0;
-      if (extra) lateOnce = false;
-      return setTimeout(fn, wanted + extra);
-    }) as typeof setTimeout;
-    const b = await open({}, { createEaser: undefined, setTimer });
+  test('one clock: every frame leaves the moment it is handed over, unchanged, however unevenly the player ticks', async () => {
+    const b = await open({}, { createEaser: undefined });
     await b.t.frame!(frameOf(solid(RED, 14)));
     await jest.advanceTimersByTimeAsync(120);
-    for (let i = 1; i <= 12; i++) {
-      await b.t.frame!(frameOf(solid({ r: 255 - i * 20, g: i, b: i * 20 }, 14)));
-      await jest.advanceTimersByTimeAsync(10);
+    b.sent.length = 0;
+    const handed: { at: number; pt: string }[] = [];
+    let at = 120;
+    for (const [i, gap] of [33, 41, 29, 33, 52, 20, 33].entries()) {
+      await jest.advanceTimersByTimeAsync(gap);
+      at += gap;
+      const colors = solid({ r: 250 - i * 30, g: i * 9, b: i * 30 }, 14);
+      handed.push({ at, pt: b0(colors) });
+      await b.t.frame!(frameOf(colors));
     }
-    // one frame left 15 ms late; everything after it is back on the 20 ms grid (the stream starts at 120)
-    const at = razers(b.sent).slice(1).map((s) => s.at);
-    expect(lateOnce).toBe(false);
-    expect(at.filter((t) => t % 20 !== 0)).toHaveLength(1);
-    expect(at[at.length - 1] % 20).toBe(0);
-    expect(at.length).toBeGreaterThanOrEqual(5);
+    await jest.advanceTimersByTimeAsync(200);
+    // no frame of its own in between, none merged, none delayed to a grid
+    expect(razers(b.sent).map((s) => ({ at: s.at, pt: pt(s) }))).toEqual(handed);
+  });
+
+  test('frames handed over while the channel arms: only the newest one is sent after the settle', async () => {
+    const b = await open({}, { createEaser: undefined });
+    await b.t.frame!(frameOf(solid(RED, 14)));
+    await jest.advanceTimersByTimeAsync(40);
+    await b.t.frame!(frameOf(solid({ r: 0, g: 255, b: 0 }, 14)));
+    await jest.advanceTimersByTimeAsync(40);
+    await b.t.frame!(frameOf(solid(BLUE, 14)));
+    await jest.advanceTimersByTimeAsync(200);
+    expect(razers(b.sent).map(pt)).toEqual([ARM, b0(solid(BLUE, 14))]);
   });
 
   test('7 painted colours fill 14 zones in pairs; a top-first lamp gets them reversed', async () => {

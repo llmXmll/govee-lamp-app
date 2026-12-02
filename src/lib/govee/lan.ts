@@ -117,6 +117,8 @@ export const LAN_TRANSPORT_TIMING = {
    * second arm turns the lamp dark until the next colour frame, so a short rest never re-arms.
    */
   rearmAfterMs: 30_000,
+  /** A razer frame the flash limiter held is tried again after this long. */
+  razerHoldRetryMs: 50,
   /** After the razer arm before the first colour frame (§5.3 rule 1: at least 100 ms). */
   armSettleMs: 120,
   /** Between two warnings from frame(). */
@@ -641,6 +643,7 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
     (razer ? Promise.all(sends).then(() => undefined) : sendChunks(frames, cadenceGapMs())).then(
       () => {
         cadenceInFlight = false;
+        if (razer && target !== null) flushRazer(); // a newer frame came while this one was on its way
       },
       (e) => {
         cadenceInFlight = false;
@@ -662,22 +665,6 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
   function tick() {
     cadenceTimer = null;
     if (!connected || !streamOpen()) return;
-    if (razerOpen(caps())) {
-      if (!armed) {
-        // arm, settle, then stream (§5.3 rule 1): the arm's completion starts the cadence
-        ensureArmed().then(
-          () => {
-            if (connected && armed && cadenceTimer === null) tick();
-          },
-          (e) => warn(e),
-        );
-        return;
-      }
-      if (rearm) {
-        rearm = false;
-        void client.send(ip, lan.razer(razerArm()), { owner: transport }).catch(warn);
-      }
-    }
     const t = now();
     if (cadenceInFlight) {
       droppedTicks++; // a send still queued: this tick is dropped, never queued, and the easer is not asked (§5.4)
@@ -694,6 +681,46 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
     scheduleTick(t);
   }
 
+  /**
+   * razer runs on one clock: the player's tick. Its frame, rendered for that very moment, leaves at
+   * once and unchanged. (A second cadence here beat against the player's timer: a tick with nothing
+   * new, then a double step, which showed as a catch on the real lamp. The lamp fades from frame to
+   * frame by itself, so easing on top of it only added lag.) The first frame arms the channel and
+   * waits out the settle (§5.3 rule 1); the newest frame handed over meanwhile is the one sent.
+   */
+  function razerFrame() {
+    if (armed) flushRazer();
+    else
+      ensureArmed().then(
+        () => {
+          if (connected && armed) flushRazer();
+        },
+        (e) => warn(e),
+      );
+  }
+
+  /** Sends the newest frame still waiting, unless a send is in flight (it follows that send) or the flash limiter holds it. */
+  function flushRazer() {
+    if (cadenceTimer !== null) clearTimer(cadenceTimer);
+    cadenceTimer = null;
+    const f = target;
+    if (f === null || !connected || !armed || !razerOpen(caps())) return;
+    if (cadenceInFlight) {
+      droppedTicks++; // replaced by a newer frame, or sent when the send in flight settles
+      return;
+    }
+    if (!limiter.admit(f, now())) {
+      cadenceTimer = setTimer(flushRazer, LAN_TRANSPORT_TIMING.razerHoldRetryMs); // held: the lamp keeps what it shows
+      return;
+    }
+    if (rearm) {
+      rearm = false;
+      void client.send(ip, lan.razer(razerArm()), { owner: transport }).catch(warn);
+    }
+    target = null;
+    sendEased(f);
+  }
+
   async function frame(f: Frame): Promise<void> {
     if (!connected || !streamOpen()) return; // the gate is closed: the service paints by other calls
     const t = now();
@@ -705,6 +732,10 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
     lastFrameAt = t;
     cadenceBusyAt = t;
     target = f;
+    if (razerOpen(caps())) {
+      razerFrame();
+      return;
+    }
     e.setTarget(f, t);
     if (cadenceTimer === null) {
       // a rested cadence wakes at once, but never sooner than one period after its last tick was due

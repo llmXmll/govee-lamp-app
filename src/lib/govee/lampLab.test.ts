@@ -716,15 +716,15 @@ describe('streaming', () => {
     expect(razers.slice(0, 3).map((s) => s.d.data.pt)).toEqual([vecBase64('razer.arm'), vecBase64('razer.b0.zones7_rainbow'), vecBase64('razer.b0.zones14_redblue')]);
     // zone order: zone 0 red, the other 13 blue
     expect(razers[3].d.data.pt).toBe(toBase64(razerColors([{ r: 255, g: 0, b: 0 }, ...Array.from({ length: 13 }, () => ({ r: 0, g: 0, b: 255 }))])));
-    // the rate sweep: 3 s at 20, 30, 45 and 60 fps, then the 3 s replay at the best; one 14-zone B0 frame per tick
+    // the rate sweep: 3 s at 15, 20, 25 and 30 fps, then the 3 s replay at the best; one 14-zone B0 frame per tick
     const sweep = razers.slice(4, -1);
-    expect(sweep).toHaveLength(60 + 90 + 135 + 180 + 180);
+    expect(sweep).toHaveLength(45 + 60 + 75 + 90 + 90);
     for (const s of sweep) {
       const bytes = fromBase64(s.d.data.pt as string);
       expect([bytes[0], bytes[3], bytes[5], bytes.length]).toEqual([0xbb, 0xb0, 14, 4 + 2 + 42 + 1]);
     }
     expect(sweep.filter((s) => s.o.pacing?.razerGapMs === 25)).toHaveLength(60);
-    expect(sweep.filter((s) => s.o.pacing?.razerGapMs === 8)).toHaveLength(180 + 180);
+    expect(sweep.filter((s) => s.o.pacing?.razerGapMs === 17)).toHaveLength(90 + 90);
     expect(razers[razers.length - 1].d.data.pt).toBe(vecBase64('razer.disarm'));
     expect(toHex(encodeLan(razers[0].d))).toBe(vecHex('lan.datagram.razer.arm'));
     expect(razers[1].at - razers[0].at).toBe(500);
@@ -739,9 +739,9 @@ describe('streaming', () => {
     expect(redAfter).toHaveLength(1);
     const st = probeOf(result!.probes, 'streaming');
     expect(st.status).toBe('ok');
-    expect(st.summary).toBe('Streaming: yes · 14 zones · 60 fps');
-    expect(st.data).toMatchObject({ razer: 'confirmed', icCount: 14, armedRead: true, razerOrder: 'bottom-to-top', razerMaxHz: 60, 'razer60.sent': 180, 'razer60.skipped': 0, 'razer60.late': 0 });
-    expect(result!.capabilities).toMatchObject({ razer: 'confirmed', icCount: 14, razerMaxHz: 60, razerOrder: 'bottom-to-top' });
+    expect(st.summary).toBe('Streaming: yes · 14 zones · 30 fps');
+    expect(st.data).toMatchObject({ razer: 'confirmed', icCount: 14, armedRead: true, razerOrder: 'bottom-to-top', razerMaxHz: 30, 'razer30.sent': 90, 'razer30.skipped': 0, 'razer30.late': 0 });
+    expect(result!.capabilities).toMatchObject({ razer: 'confirmed', icCount: 14, razerMaxHz: 30, razerOrder: 'bottom-to-top' });
   });
 
   it('the eye rules the rate: "stuttered" steps down a rate and replays until it looks smooth; red at the top flips the zones', async () => {
@@ -751,24 +751,24 @@ describe('streaming', () => {
     h.deps.ask = (q, signal) => {
       if (q.text !== 'Did that sweep look perfectly smooth?') return ask(q, signal);
       h.asked.push(q);
-      return Promise.resolve(++asks <= 2 ? 1 : 0); // 60 and 45 stutter, 30 is smooth
+      return Promise.resolve(++asks <= 2 ? 1 : 0); // 30 and 25 stutter, 20 is smooth
     };
     const result = await finish(h.run);
     const st = probeOf(result!.probes, 'streaming');
     expect(asks).toBe(3);
-    expect(st.summary).toBe('Streaming: yes · 14 zones · 30 fps');
-    expect(result!.capabilities).toMatchObject({ razerMaxHz: 30, razerOrder: 'top-to-bottom' });
+    expect(st.summary).toBe('Streaming: yes · 14 zones · 20 fps');
+    expect(result!.capabilities).toMatchObject({ razerMaxHz: 20, razerOrder: 'top-to-bottom' });
   });
 
-  it('a phone that cannot keep 45 fps stops the climb there: the replay starts at 30', async () => {
+  it('a phone that cannot keep 25 fps stops the climb there: the replay starts at 20', async () => {
     const h = start({ probes: ['latency', 'streaming'] });
     h.run.subscribe((p) => {
-      h.lamp.queuedMs = p.step === 'Streaming at 45 fps' ? 30 : 0; // above the 22 ms period: every frame is late
+      h.lamp.queuedMs = p.step === 'Streaming at 25 fps' ? 50 : 0; // above the 40 ms period: every frame is late
     });
     const result = await finish(h.run);
     const st = probeOf(result!.probes, 'streaming');
-    expect(st.data).toMatchObject({ 'razer45.late': 135, razerMaxHz: 30 });
-    expect(st.data['razer60.sent']).toBeUndefined();
+    expect(st.data).toMatchObject({ 'razer25.late': 75, razerMaxHz: 20 });
+    expect(st.data['razer30.sent']).toBeUndefined();
   });
 
   it('stripes7 No and no armed flag -> "Streaming: not supported", razer unlikely, no zones14', async () => {

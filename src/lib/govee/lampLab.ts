@@ -54,8 +54,8 @@ export const LAB_SWEEP_PROGRAM: ProgramSpec = {
 };
 
 export const LAB_RATES_HZ = [10, 20, 30, 45, 60] as const;
-/** The rates of the DreamView sweep: one small datagram per frame, so it starts where ptReal's default ends. */
-export const LAB_RAZER_RATES_HZ = [20, 30, 45, 60] as const;
+export const LAB_RAZER_RATES_HZ = [15, 20, 25, 30] as const;
+/** The rates of the DreamView sweep. The lamp fades between frames itself and jumps above 30 (measured), so the ladder ends there. */
 /** The ceiling stored when per-colour frames overload the lamp even at the lowest rate. */
 export const LAB_FLOOR_HZ = 5;
 
