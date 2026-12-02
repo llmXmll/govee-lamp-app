@@ -363,10 +363,12 @@ export function createProgramRunner(
     async play(programId, params) {
       const program = find(programId);
       if (!program) {
-        status.setStatus({ error: 'Program not found.' });
-        return;
+        const error = 'Program not found.';
+        status.setStatus({ error });
+        return { ok: false, error };
       }
       await p.play(program, params);
+      return { ok: true };
     },
     stop: () => p.stop(),
     isPlaying: () => p.getState().programId !== null,

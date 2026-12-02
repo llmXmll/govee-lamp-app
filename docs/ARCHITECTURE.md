@@ -84,7 +84,9 @@ export interface LampService {
   cancelNative(): void;                       // the player's stop()/play(): a native start still waiting is moot
   sendFrame(frame: Frame): Promise<void>;     // used by the player: transport.frame() if available,
                                               // else uniform -> color/white, else diff + segmentColors
-  run(action: Action): Promise<void>;         // executes any Action incl. sequence/runProgram/stopProgram
+  run(action: Action): Promise<RunOutcome>;   // executes any Action incl. sequence/runProgram/stopProgram;
+                                              // never rejects; resolves { ok, error? } (bad input: an unknown
+                                              // colour, scene or program id) so the AI chips report per action
   readonly flashLimiter: FlashLimiter;        // the lamp's one flash limiter (engine/flash.ts); judges a
                                               // sequence's output steps too (Task 18)
   getLook(): LampLook;                        // state + per-segment brightness (lamp/stepModel.ts)

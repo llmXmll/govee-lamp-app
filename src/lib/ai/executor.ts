@@ -8,15 +8,16 @@ import { normalizeProgram } from '../engine/normalize';
 import { player, type Player } from '../engine/player';
 import type { LightProgram } from '../engine/program';
 import { newId } from '../ids';
-import { describeAction } from '../lamp/actions';
-import { lamp, type LampService } from '../lamp/service';
+import { describeAction, type Action } from '../lamp/actions';
+import { lamp, type LampService, type RunOutcome } from '../lamp/service';
 import type { Panel } from '../panels/panel';
 import { useAppStore, type AppStore } from '../store/store';
 import type { ChatActionResult } from '../store/types';
 import type { AssistantAction, AssistantTurn } from './schema';
 
 export interface ExecutorDeps {
-  lamp: Pick<LampService, 'run' | 'subscribeTakeover'>;
+  /** `run` may resolve void (a fake); a RunOutcome with ok:false fails the action's chip. */
+  lamp: Pick<LampService, 'subscribeTakeover'> & { run(action: Action): Promise<RunOutcome | void> };
   getStore(): AppStore;
   player: Pick<Player, 'play'>;
   normalize: typeof normalizeProgram;
@@ -47,7 +48,7 @@ interface LampQueue {
    * Queues a lamp or player call; resolves when it settled, or after LAMP_WAIT_MS at the latest.
    * Rejects with SKIPPED (without calling) once the user took the lamp over during the turn.
    */
-  run(call: () => Promise<void>): Promise<void>;
+  run<T>(call: () => Promise<T>): Promise<T | undefined>;
   /** No more calls will be queued: stops listening for takeovers once the queued ones settled. */
   close(): void;
 }
@@ -87,9 +88,14 @@ function appDeps(): ExecutorDeps {
 
 async function execute(a: AssistantAction, deps: ExecutorDeps, queue: LampQueue): Promise<ChatActionResult> {
   switch (a.type) {
-    case 'applyNow':
-      await queue.run(() => deps.lamp.run(a.action));
+    case 'applyNow': {
+      // The lamp's own outcome (bad input: an unknown colour, scene or program) makes the chip fail
+      // with its reason; the turn goes on. Work still running after LAMP_WAIT_MS counts as ok here:
+      // the lamp service reports anything that goes wrong later in its status.
+      const outcome = await queue.run(() => deps.lamp.run(a.action));
+      if (outcome && !outcome.ok) return failed(a, outcome.error ?? 'The lamp did not take it.');
       return { type: a.type, label: applyLabel(a), ok: true };
+    }
     case 'saveProgram':
       return saveProgram(a, deps, queue);
     case 'savePanel':
@@ -237,7 +243,7 @@ function lampQueue(lamp: Pick<LampService, 'subscribeTakeover'>): LampQueue {
   const unsubscribe = lamp.subscribeTakeover(() => {
     if (!inOwnCall) takenOver = true;
   });
-  const start = async (call: () => Promise<void>): Promise<void> => {
+  const start = async <T>(call: () => Promise<T>): Promise<T> => {
     if (takenOver) throw new Error(SKIPPED);
     if (lastStartedAt !== null) {
       const gap = LAMP_CALL_GAP_MS - (Date.now() - lastStartedAt);
@@ -246,7 +252,7 @@ function lampQueue(lamp: Pick<LampService, 'subscribeTakeover'>): LampQueue {
     }
     lastStartedAt = Date.now();
     inOwnCall = true; // only for the synchronous part: a takeover later in the call is the user's
-    let work: Promise<void>;
+    let work: Promise<T>;
     try {
       work = call();
     } finally {
@@ -257,7 +263,10 @@ function lampQueue(lamp: Pick<LampService, 'subscribeTakeover'>): LampQueue {
   return {
     run(call) {
       const work = previous.then(() => start(call));
-      previous = work.catch(() => {}); // later calls run even when this one fails
+      previous = work.then(
+        () => {},
+        () => {},
+      ); // later calls run even when this one fails
       return waitBriefly(work);
     },
     close() {
@@ -269,16 +278,17 @@ function lampQueue(lamp: Pick<LampService, 'subscribeTakeover'>): LampQueue {
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
- * Waits for lamp/player work for at most LAMP_WAIT_MS; rejects only if it fails within that time.
- * A later failure is handled by the race (no unhandled rejection) and is the lamp service's to report.
+ * Waits for lamp/player work for at most LAMP_WAIT_MS: resolves its result, or undefined when time
+ * is up first; rejects only if it fails within that time. A later failure is handled by the race
+ * (no unhandled rejection) and is the lamp service's to report.
  */
-async function waitBriefly(work: Promise<void>): Promise<void> {
+async function waitBriefly<T>(work: Promise<T>): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeUp = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, LAMP_WAIT_MS);
+  const timeUp = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), LAMP_WAIT_MS);
   });
   try {
-    await Promise.race([work, timeUp]);
+    return await Promise.race([work, timeUp]);
   } finally {
     clearTimeout(timer);
   }

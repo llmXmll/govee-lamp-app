@@ -412,7 +412,7 @@ describe('run', () => {
     log.length = 0;
     const before = svc.getState();
 
-    await expect(svc.run({ kind: 'color', color: 'banana' })).resolves.toBeUndefined();
+    await expect(svc.run({ kind: 'color', color: 'banana' })).resolves.toEqual({ ok: false, error: 'Unknown color "banana".' });
     expect(svc.getStatus().error).toMatch(/banana/);
     expect(log).toHaveLength(0);
     expect(svc.getState()).toBe(before);
@@ -461,8 +461,40 @@ describe('run', () => {
     expect(runner.stop).toHaveBeenCalledTimes(1);
 
     registerProgramRunner(null);
-    await expect(svc.run({ kind: 'runProgram', programId: 'builtin-aurora' })).resolves.toBeUndefined();
+    await expect(svc.run({ kind: 'runProgram', programId: 'builtin-aurora' })).resolves.toEqual({
+      ok: false,
+      error: 'Programs are not available right now.',
+    });
     expect(svc.getStatus().error).toBeTruthy();
+  });
+
+  test('run resolves { ok } per action: a clamped brightness is ok; an unknown scene, an unknown program and a paint of nothing are not; the next success clears status.error but not the outcome', async () => {
+    const runner = {
+      ...fakeRunner(false),
+      play: jest.fn(async (programId: string) => (programId === 'nope' ? { ok: false, error: 'Program not found.' } : { ok: true })),
+    };
+    registerProgramRunner(runner);
+    const { svc } = await lampWith();
+
+    await expect(svc.run({ kind: 'brightness', value: 500 })).resolves.toEqual({ ok: true });
+    expect(svc.getState().brightness).toBe(100);
+    await expect(svc.run({ kind: 'scene', code: 999999 })).resolves.toEqual({ ok: false, error: 'Unknown scene 999999.' });
+    await expect(svc.run({ kind: 'runProgram', programId: 'nope' })).resolves.toEqual({ ok: false, error: 'Program not found.' });
+    await expect(svc.run({ kind: 'runProgram', programId: 'builtin-aurora' })).resolves.toEqual({ ok: true });
+    await expect(svc.run({ kind: 'segmentBrightness', segments: [40, 41], value: 50 })).resolves.toEqual({
+      ok: false,
+      error: 'Nothing to change.',
+    });
+    await expect(svc.run({ kind: 'brightness', value: 50 })).resolves.toEqual({ ok: true });
+    expect(svc.getStatus().error).toBeNull();
+  });
+
+  test('run(sequence) resolves ok:false with the first failing step when a step is invalid, ok:true otherwise', async () => {
+    const { svc } = await lampWith();
+    await expect(
+      svc.run({ kind: 'sequence', steps: [{ kind: 'brightness', value: 10 }, { kind: 'color', color: 'banana' }] }),
+    ).resolves.toEqual({ ok: false, error: 'Unknown color "banana".' });
+    await expect(svc.run({ kind: 'sequence', steps: [{ kind: 'brightness', value: 20 }] })).resolves.toEqual({ ok: true });
   });
 
   test.each<[string, Action, unknown[][]]>([
@@ -831,16 +863,17 @@ describe('robustness', () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     const { svc } = await lampWith();
 
-    await expect(svc.run({ kind: 'explode' } as unknown as Action)).resolves.toBeUndefined();
+    const notOk = { ok: false, error: expect.any(String) };
+    await expect(svc.run({ kind: 'explode' } as unknown as Action)).resolves.toEqual(notOk);
     expect(svc.getStatus().error).toBeTruthy();
-    await expect(svc.run({ kind: 'segments' } as unknown as Action)).resolves.toBeUndefined();
-    await expect(svc.run({ kind: 'sequence' } as unknown as Action)).resolves.toBeUndefined();
+    await expect(svc.run({ kind: 'segments' } as unknown as Action)).resolves.toEqual(notOk);
+    await expect(svc.run({ kind: 'sequence' } as unknown as Action)).resolves.toEqual(notOk);
     await expect(svc.setColor(undefined as unknown as RGB)).resolves.toBeUndefined();
 
     const runner = fakeRunner(true);
     runner.play.mockRejectedValue(new Error('Program crashed'));
     registerProgramRunner(runner);
-    await expect(svc.run({ kind: 'runProgram', programId: 'builtin-aurora' })).resolves.toBeUndefined();
+    await expect(svc.run({ kind: 'runProgram', programId: 'builtin-aurora' })).resolves.toEqual({ ok: false, error: 'Program crashed' });
     expect(svc.getStatus().error).toBe('Program crashed');
   });
 
@@ -970,7 +1003,7 @@ describe('sequences and manual controls', () => {
     let phase = 'idle';
     const unsubscribe = svc.subscribeTakeover(() => takeovers.push(phase));
 
-    const manual: [string, () => Promise<void>][] = [
+    const manual: [string, () => Promise<unknown>][] = [
       ['power', () => svc.power(true)],
       ['setColor', () => svc.setColor(red)],
       ['setWhite', () => svc.setWhite(3000)],

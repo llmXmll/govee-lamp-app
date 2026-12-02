@@ -21,11 +21,16 @@ describe('resultChipAction', () => {
     expect(resultChipAction(ok('applyNow', 'Warm white'))).toEqual({ label: 'Warm white', kind: 'none' });
     expect(resultChipAction(ok('deleteItem', 'Deleted program Old'))).toEqual({ label: 'Deleted program Old', kind: 'none' });
   });
-  it('a failed result keeps its label and has no action', () => {
-    expect(resultChipAction({ type: 'saveProgram', label: 'Could not save program', ok: false, error: 'bad' })).toEqual({
-      label: 'Could not save program',
+  it('a failed result shows its label with the reason and has no action', () => {
+    expect(resultChipAction({ type: 'saveProgram', label: 'Save program Sunset', ok: false, error: 'Not found.' })).toEqual({
+      label: 'Save program Sunset: Not found.',
       kind: 'none',
     });
+    expect(resultChipAction({ type: 'applyNow', label: 'Banana', ok: false, error: 'Unknown color "banana".' })).toEqual({
+      label: 'Banana: Unknown color "banana".',
+      kind: 'none',
+    });
+    expect(resultChipAction({ type: 'applyNow', label: 'Banana', ok: false })).toEqual({ label: 'Banana', kind: 'none' });
   });
   it('a result without a refId has no action', () => {
     expect(resultChipAction(ok('savePanel', 'Saved panel X'))).toEqual({ label: 'Panel X', kind: 'none' });
