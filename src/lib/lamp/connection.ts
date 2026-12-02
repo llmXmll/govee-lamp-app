@@ -113,7 +113,8 @@ async function tryTransports(attempt: Attempt): Promise<ConnectionStatus> {
           void disconnectQuietly(transport);
           break;
         }
-        await lamp.setTransport(transport, describeTransport(kind, connection));
+        // The store is re-read: a LAN factory's sweep may have moved the ip since the snapshot above.
+        await lamp.setTransport(transport, describeTransport(kind, useAppStore.getState().connection));
         return lamp.getStatus();
       } catch (e) {
         error = errorMessage(e);

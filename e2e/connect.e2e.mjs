@@ -1,43 +1,45 @@
 /**
- * Connect wizard in the v1 build (demo lamp only): the next-update note, LAN Control help, Scan and
- * Connect disabled, a Govee key saved for the next update (no connect), demo lamp.
+ * Connect wizard on web (no UDP): Scan shows the web sentence, a bad IP and an empty Govee key are
+ * refused before any network call (SETUP_COPY.badIp / emptyKey), and "Use demo lamp" returns home.
+ * The copy is pinned to src/lib/lamp/setup.ts SETUP_COPY.
  */
-const isDisabled = async (locator) => {
-  await locator.waitFor({ state: 'visible' });
-  const disabled = await locator.evaluate((el) => el.matches(':disabled') || el.getAttribute('aria-disabled') === 'true' || !!el.closest('[aria-disabled="true"], :disabled'));
-  if (!disabled) throw new Error('expected the button to be disabled');
-};
+const WEB = 'Scanning works in the iPhone app.';
+const BAD_IP = 'That is not an IP address. It looks like 192.168.1.42.';
+const EMPTY_KEY = 'Paste your Govee API key first.';
 
 export default async (t) => {
   await t.step('open /connect', async () => {
     await t.goto('/connect');
     await t.expectVisible('connect-screen');
     await t.expectVisible('LAN Control');
+    if ((await t.page.getByText('next update').count()) !== 0) throw new Error('stale v1 copy: "next update"');
   });
 
-  await t.step('says the real lamp connects in the next update; no "works in the iPhone app"', async () => {
-    await t.expectVisible('connect-next-update');
-    await t.expectVisible('arrives in the next update');
-    if ((await t.page.getByText('works in the iPhone app').count()) !== 0) throw new Error('stale copy: "works in the iPhone app"');
+  await t.step('Scan says scanning works in the iPhone app', async () => {
+    await t.page.getByTestId('connect-scan').click();
+    await t.expectVisible('connect-scan-note');
+    const text = await t.page.getByTestId('connect-scan-note').innerText();
+    if (text.trim() !== WEB) throw new Error(`scan note: ${text}`);
   });
 
-  await t.step('Scan and manual Connect are disabled', async () => {
-    await isDisabled(t.page.getByTestId('connect-scan'));
+  await t.step('a bad IP shows SETUP_COPY.badIp', async () => {
     const ip = t.page.getByTestId('connect-ip');
     await ip.waitFor({ state: 'visible' });
-    await ip.fill('192.168.1.42');
-    await isDisabled(t.page.getByTestId('connect-manual'));
-    if ((await t.page.getByTestId('connect-manual-error').count()) !== 0) throw new Error('a disabled Connect must not probe');
+    await ip.fill('192.168.1.300');
+    await t.page.getByTestId('connect-ip-go').click();
+    await t.expectVisible('connect-ip-note');
+    const text = await t.page.getByTestId('connect-ip-note').innerText();
+    if (text.trim() !== BAD_IP) throw new Error(`ip note: ${text}`);
   });
 
-  await t.step('a Govee key is saved for the next update and the screen stays', async () => {
+  await t.step('an empty Govee key shows SETUP_COPY.emptyKey', async () => {
     const field = t.page.getByTestId('connect-cloud-key');
     await field.waitFor({ state: 'visible' });
-    await field.fill('govee-key-123');
-    await t.expectVisible('Save key for the next update');
-    await t.page.getByTestId('connect-cloud-save').click();
+    await field.fill('');
+    await t.page.getByTestId('connect-cloud-go').click();
     await t.expectVisible('connect-cloud-note');
-    await t.expectVisible('Key saved for the next update');
+    const text = await t.page.getByTestId('connect-cloud-note').innerText();
+    if (text.trim() !== EMPTY_KEY) throw new Error(`cloud note: ${text}`);
     await t.expectVisible('connect-screen');
   });
 
