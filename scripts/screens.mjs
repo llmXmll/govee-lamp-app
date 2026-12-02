@@ -25,6 +25,7 @@ const SCREENS = [
   ['home', '/', null],
   ['collection-red', '/collection/red', async (page) => page.getByTestId('collection-play-builtin-red-blood-moon').click()],
   ['collection-fire', '/collection/fire', async (page) => page.getByTestId('collection-play-builtin-fire-campfire').click()],
+  ['collection-trip', '/collection/trip', async (page) => page.getByTestId('collection-play-builtin-trip-acid-river').click()],
   ['program', '/program/builtin-red-blood-moon', async (page) => page.getByTestId('program-play').click()],
   ['studio-effects', '/studio', async (page) => page.getByTestId('studio-tab-effects').click()],
   ['studio-segments', '/studio', null],
