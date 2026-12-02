@@ -63,8 +63,8 @@ export default async (t) => {
     const shown = await bright.getAttribute('aria-valuetext');
     if (shown !== `${now}%`) throw new Error(`brightness value ${shown} vs ${now}`);
     const white = t.page.getByTestId('home-white');
-    if ((await white.getAttribute('aria-valuemin')) !== '2000') throw new Error('white min');
-    if ((await white.getAttribute('aria-valuemax')) !== '9000') throw new Error('white max');
+    if ((await white.getAttribute('aria-valuemin')) !== '2200') throw new Error('white min');
+    if ((await white.getAttribute('aria-valuemax')) !== '6500') throw new Error('white max');
   });
 
   await t.step('the Red collection row holds the twelve tour tiles in order', async () => {

@@ -2175,8 +2175,8 @@ describe('turning off holds a look still waiting (plan 2 task 6)', () => {
       ['color', blue],
       ['segmentColors', [{ segments: [0], rgb: green }]],
     ]);
-    expect((await demo.queryState())?.segments).toEqual([green, ...fill(blue, 14)]);
-    expect(svc.getState().segments).toEqual([green, ...fill(blue, 14)]);
+    expect((await demo.queryState())?.segments).toEqual([green, ...fill(blue, SEGMENTS - 1)]);
+    expect(svc.getState().segments).toEqual([green, ...fill(blue, SEGMENTS - 1)]);
   });
 
   test('sendFrame drops the held look', async () => {
