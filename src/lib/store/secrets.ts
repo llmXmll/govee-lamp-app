@@ -28,22 +28,23 @@ export async function getSecret(name: SecretName): Promise<string | null> {
   }
 }
 
-/** Saves a secret; null or a blank string deletes it. Notifies onSecretChange listeners. */
+/**
+ * Saves a secret; null or a blank string deletes it. Notifies onSecretChange listeners once the
+ * write succeeded. Rejects when the Keychain (or localStorage) write fails: nothing is cached then,
+ * so getSecret keeps giving the stored value and the caller shows the error.
+ */
 export async function setSecret(name: SecretName, value: string | null): Promise<void> {
   const clean = value?.trim() ? value.trim() : null;
-  try {
-    if (isWeb()) {
-      if (clean === null) globalThis.localStorage?.removeItem(keyOf(name));
-      else globalThis.localStorage?.setItem(keyOf(name), clean);
-    } else if (clean === null) {
-      await SecureStore.deleteItemAsync(keyOf(name));
-    } else {
-      await SecureStore.setItemAsync(keyOf(name), clean);
-    }
-  } finally {
-    cache.set(name, clean);
-    listeners.forEach((fn) => fn(name));
+  if (isWeb()) {
+    if (clean === null) globalThis.localStorage?.removeItem(keyOf(name));
+    else globalThis.localStorage?.setItem(keyOf(name), clean);
+  } else if (clean === null) {
+    await SecureStore.deleteItemAsync(keyOf(name));
+  } else {
+    await SecureStore.setItemAsync(keyOf(name), clean);
   }
+  cache.set(name, clean);
+  listeners.forEach((fn) => fn(name));
 }
 
 /** Called after any secret changes. Returns an unsubscribe function. */

@@ -59,6 +59,31 @@ describe('secrets', () => {
     expect(ss.getItemAsync).toHaveBeenCalledWith('lampstudio.goveeApiKey');
   });
 
+  it('setSecret rejects when the Keychain write rejects, keeps the old value (nothing cached) and notifies no one', async () => {
+    const { ss, mod } = coldModule();
+    await mod.setSecret('goveeApiKey', 'old');
+    const fn = jest.fn();
+    mod.onSecretChange(fn);
+    (ss.setItemAsync as jest.Mock).mockRejectedValueOnce(new Error('locked'));
+
+    await expect(mod.setSecret('goveeApiKey', 'new')).rejects.toThrow('locked');
+    expect(await mod.getSecret('goveeApiKey')).toBe('old');
+    expect(fn).not.toHaveBeenCalled();
+
+    // a cold read after the failure asks the Keychain again: still the old value
+    (ss.getItemAsync as jest.Mock).mockClear();
+    const again = coldModule();
+    expect(await again.mod.getSecret('goveeApiKey')).toBe('old');
+  });
+
+  it('setSecret(null) rejects when the Keychain delete rejects and the value stays', async () => {
+    const { ss, mod } = coldModule();
+    await mod.setSecret('goveeApiKey', 'keep');
+    (ss.deleteItemAsync as jest.Mock).mockRejectedValueOnce(new Error('locked'));
+    await expect(mod.setSecret('goveeApiKey', null)).rejects.toThrow('locked');
+    expect(await mod.getSecret('goveeApiKey')).toBe('keep');
+  });
+
   it('getSecret resolves null when SecureStore throws', async () => {
     const { ss, mod } = coldModule();
     (ss.getItemAsync as jest.Mock).mockRejectedValueOnce(new Error('locked'));

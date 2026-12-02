@@ -13,7 +13,7 @@ const gone = { id: 'fav-2', name: 'Old campfire', action: { kind: 'runProgram' a
 describe('FavoritesGrid', () => {
   beforeEach(() => {
     useAppStore.setState({ favorites: [good, gone], programs: [] });
-    jest.spyOn(lamp, 'run').mockResolvedValue(undefined);
+    jest.spyOn(lamp, 'run').mockResolvedValue({ ok: true });
   });
   afterEach(() => jest.restoreAllMocks());
 

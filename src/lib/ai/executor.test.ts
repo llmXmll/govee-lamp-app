@@ -1,4 +1,8 @@
+import { BUILTIN_PROGRAMS } from '../engine/builtins';
+import { createProgramRunner, IDLE_PLAYER_STATE, type Player } from '../engine/player';
 import type { LightProgram, ProgramSpec } from '../engine/program';
+import { createDemoTransport } from '../govee/demo';
+import { createLampService, registerProgramRunner, type RunOutcome } from '../lamp/service';
 import type { Action, Favorite } from '../lamp/actions';
 import type { Panel, PanelSpec } from '../panels/panel';
 import { INITIAL_DATA, type AppActions, type AppStore } from '../store/store';
@@ -51,7 +55,7 @@ function createFakeStore(seed: Partial<AppData> = {}, overrides: Partial<AppActi
 }
 
 /** A fake lamp service: `run` as given, plus takeover listeners the test fires with takeOver(). */
-function fakeLamp(run: (action: Action) => Promise<void>) {
+function fakeLamp(run: (action: Action) => Promise<RunOutcome | void>) {
   const listeners = new Set<() => void>();
   return {
     run,
@@ -72,7 +76,10 @@ function fakeLamp(run: (action: Action) => Promise<void>) {
 /** Recording lamp and player, counter ids per prefix ("prog-1", "fav-1", ...), a fixed clock. */
 function createDeps(store = createFakeStore(), overrides: Partial<ExecutorDeps> = {}) {
   const counts = new Map<string, number>();
-  const lamp = { ...fakeLamp(jest.fn(async (_action: Action) => {})), run: jest.fn(async (_action: Action) => {}) };
+  const lamp = {
+    ...fakeLamp(jest.fn(async (_action: Action) => {})),
+    run: jest.fn(async (_action: Action): Promise<RunOutcome | void> => {}),
+  };
   const player = { play: jest.fn(async (_program: LightProgram) => {}) };
   const deps: ExecutorDeps = {
     lamp,
@@ -102,6 +109,69 @@ describe('applyNow', () => {
     expect(lamp.run).toHaveBeenCalledWith(action);
     expect(results).toEqual([{ type: 'applyNow', label: 'Warm white', ok: true }]);
   });
+
+  test('a lamp outcome {ok:false, error} becomes a failed chip with that reason; the rest of the turn still runs', async () => {
+    const store = createFakeStore();
+    const { deps, lamp } = createDeps(store);
+    lamp.run.mockImplementation(async (action: Action) =>
+      action.kind === 'color' ? { ok: false, error: 'Unknown color "banana".' } : { ok: true },
+    );
+
+    const results = await executeAssistantTurn(
+      turn(
+        { type: 'applyNow', label: 'Banana', action: { kind: 'color', color: 'banana' } },
+        { type: 'applyNow', label: 'Half', action: { kind: 'brightness', value: 50 } },
+        { type: 'saveFavorite', name: 'Half', emoji: '', action: { kind: 'brightness', value: 50 } },
+      ),
+      deps,
+    );
+
+    expect(lamp.run).toHaveBeenCalledTimes(2);
+    expect(results).toEqual([
+      { type: 'applyNow', label: 'Banana', ok: false, error: 'Unknown color "banana".' },
+      { type: 'applyNow', label: 'Half', ok: true },
+      { type: 'saveFavorite', label: 'Saved favorite Half', ok: true, refId: 'fav-1' },
+    ]);
+  });
+
+  test('the final review repro on the real lamp service (demo transport): banana, an unknown program and an unknown scene fail with reasons; brightness 50 succeeds; the chips keep their errors', async () => {
+    const demo = createDemoTransport({ latencyMs: 0 });
+    await demo.connect();
+    const svc = createLampService();
+    await svc.setTransport(demo, 'Test lamp');
+    const player: Player = {
+      play: jest.fn(async () => {}),
+      stop: jest.fn(),
+      setParam: jest.fn(),
+      getState: () => IDLE_PLAYER_STATE,
+      subscribe: () => () => {},
+      onFrame: () => () => {},
+      nativeStart: () => null,
+    };
+    registerProgramRunner(createProgramRunner(player, (id) => BUILTIN_PROGRAMS.find((p) => p.id === id), svc));
+    try {
+      const { deps } = createDeps(createFakeStore(), { lamp: svc });
+      const results = await executeAssistantTurn(
+        turn(
+          { type: 'applyNow', label: 'Banana', action: { kind: 'color', color: 'banana' } },
+          { type: 'applyNow', label: 'Run program', action: { kind: 'runProgram', programId: 'nope' } },
+          { type: 'applyNow', label: 'Scene', action: { kind: 'scene', code: 999999 } },
+          { type: 'applyNow', label: 'Half', action: { kind: 'brightness', value: 50 } },
+        ),
+        deps,
+      );
+
+      expect(results.map((r) => r.ok)).toEqual([false, false, false, true]);
+      expect(results[0].error).toMatch(/banana/);
+      expect(results[1].error).toMatch(/Program not found/);
+      expect(results[2].error).toMatch(/999999/);
+      expect(results[3].error).toBeUndefined();
+      expect(player.play).not.toHaveBeenCalled();
+      expect(svc.getState().brightness).toBe(50);
+    } finally {
+      registerProgramRunner(null);
+    }
+  }, 10_000);
 
   test('a blank label falls back to a description of the action', async () => {
     const { deps } = createDeps();

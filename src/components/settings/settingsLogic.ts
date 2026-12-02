@@ -50,3 +50,20 @@ export function lampSummary(status: ConnectionStatus, connection: LampConnection
   }
   return { subtitle: connection.ip ? `LAN · ${connection.ip}` : 'Tap to set up', value: 'Not connected', tone: 'off' };
 }
+
+export type SecretSaveResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * A Settings Save / Remove of a secret: runs `save` (setSecret, which rejects when the Keychain write
+ * fails and caches nothing then) and gives the row its outcome instead of throwing, so the row shows
+ * the reason and clears its busy state.
+ */
+export async function runSecretSave(save: () => Promise<void>): Promise<SecretSaveResult> {
+  try {
+    await save();
+    return { ok: true };
+  } catch (e) {
+    const reason = e instanceof Error && e.message ? e.message : null;
+    return { ok: false, error: reason ? `The key was not saved: ${reason}` : 'The key was not saved.' };
+  }
+}

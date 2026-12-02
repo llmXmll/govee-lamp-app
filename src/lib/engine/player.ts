@@ -4,9 +4,11 @@
  * - native: lamp.playNative (the scene or music and the program's own brightness, judged by the
  *   lamp's flash limiter as one look and delayed while the window is full; never the manual controls).
  *   stop() and play() call lamp.cancelNative() first: a start still waiting is moot, nothing of it lands.
- * - animated: tick at min(program.fps ?? 10, settings.maxFps (1-60), transport.capabilities.maxFps ?? 20),
- *   drop a frame if the previous send has not finished, keep the screen awake while playing,
- *   stop when the app goes to the background.
+ * - animated: tick at min(settings.maxFps (1-60), transport.capabilities.maxFps ?? 20): the renderer is
+ *   time-driven, so a program's own fps never caps the cadence (it is the fallback only when the setting
+ *   is missing, else 10). A Max FPS change re-arms the running program's interval at once. Drop a frame
+ *   if the previous send has not finished, keep the screen awake while playing, stop when the app goes
+ *   to the background (AppState 'background'; 'inactive', e.g. Control Center, does not end a program).
  * - flash safety: every frame passes the lamp's flash limiter (lamp.admitFrame, which judges the
  *   frame exactly as the service will send it) at the moment it is handed to the lamp, and the
  *   onFrame listeners see exactly the frames as sent, in that order (judged == sent == shown). An animated frame that arrives while a send is in flight, or
@@ -81,7 +83,10 @@ export interface PlayerDeps {
     | 'cancelSequence'
     | 'admitFrame'
   >;
-  getMaxFps(): number;
+  /** settings.maxFps; undefined (or not a finite number) = the setting is missing. */
+  getMaxFps(): number | undefined;
+  /** Subscribes to changes of settings.maxFps; returns unsubscribe. Optional: without it a change applies on the next play. */
+  onMaxFpsChange?(fn: () => void): () => void;
   render(program: ProgramSpec, tMs: number, params: ParamValues, segmentCount: number): Frame;
   defaults(program: ProgramSpec): ParamValues;
   now(): number;
@@ -92,7 +97,7 @@ export interface PlayerDeps {
   onBackground(fn: () => void): () => void;
 }
 
-/** Frame rate of an animated program that does not ask for one. */
+/** Cadence when the Max FPS setting is missing and the animated program does not ask for one. */
 const DEFAULT_FPS = 10;
 
 /** The send cadence's ceiling while no transport is connected (the preview alone): the smoothness addendum's 20 Hz. */
@@ -117,6 +122,7 @@ export function createPlayer(deps: PlayerDeps): Player {
   const frameListeners = new Set<(frame: Frame) => void>();
   let interval: unknown = null;
   let stopWatchingBackground: (() => void) | null = null;
+  let stopWatchingMaxFps: (() => void) | null = null;
   let awake = false;
   /** Counts program runs (every play / stop), so late async steps can tell they are stale. */
   let run = 0;
@@ -202,9 +208,12 @@ export function createPlayer(deps: PlayerDeps): Player {
     }
   }
 
+  /** The send cadence: the Max FPS setting (else the program's fps, else 10), capped by the transport. */
   function fpsFor(program: LightProgram): number {
     const transportMax = deps.lamp.getTransport()?.capabilities.maxFps ?? NO_TRANSPORT_MAX_FPS;
-    const fps = Math.min(program.fps ?? DEFAULT_FPS, deps.getMaxFps(), transportMax);
+    const setting = deps.getMaxFps();
+    const wanted = typeof setting === 'number' && Number.isFinite(setting) ? setting : (program.fps ?? DEFAULT_FPS);
+    const fps = Math.min(wanted, transportMax);
     return fps >= 1 ? fps : 1;
   }
 
@@ -224,6 +233,8 @@ export function createPlayer(deps: PlayerDeps): Player {
     deps.lamp.cancelNative();
     stopWatchingBackground?.();
     stopWatchingBackground = null;
+    stopWatchingMaxFps?.();
+    stopWatchingMaxFps = null;
     dropWaiting();
     run++;
     setAwake(next.playing);
@@ -261,7 +272,7 @@ export function createPlayer(deps: PlayerDeps): Player {
         showStatic(first);
         return;
       }
-      const fps = fpsFor(program);
+      let fps = fpsFor(program);
       switchTo({ ...active, playing: true, fps });
       showAnimated(first);
       stopWatchingBackground = deps.onBackground(stop);
@@ -271,6 +282,16 @@ export function createPlayer(deps: PlayerDeps): Player {
         if (frame) showAnimated(frame);
       };
       interval = deps.setInterval(tick, Math.round(1000 / fps));
+      // A Max FPS change (or a lamp with another ceiling) re-arms the ticks now; time runs on from startedAt.
+      stopWatchingMaxFps =
+        deps.onMaxFpsChange?.(() => {
+          const next = fpsFor(program);
+          if (next === fps || interval === null) return;
+          fps = next;
+          deps.clearInterval(interval);
+          interval = deps.setInterval(tick, Math.round(1000 / fps));
+          setState({ ...state, fps });
+        }) ?? null;
     },
 
     stop,
@@ -363,10 +384,12 @@ export function createProgramRunner(
     async play(programId, params) {
       const program = find(programId);
       if (!program) {
-        status.setStatus({ error: 'Program not found.' });
-        return;
+        const error = 'Program not found.';
+        status.setStatus({ error });
+        return { ok: false, error };
       }
       await p.play(program, params);
+      return { ok: true };
     },
     stop: () => p.stop(),
     isPlaying: () => p.getState().programId !== null,
@@ -380,6 +403,10 @@ export function createProgramRunner(
 export const player: Player = createPlayer({
   lamp,
   getMaxFps: () => useAppStore.getState().settings.maxFps,
+  onMaxFpsChange: (fn) =>
+    useAppStore.subscribe((s, previous) => {
+      if (s.settings.maxFps !== previous.settings.maxFps) fn();
+    }),
   render: renderFrame,
   defaults: defaultParamValues,
   now: monotonicNow,
@@ -389,12 +416,19 @@ export const player: Player = createPlayer({
     const done = on ? activateKeepAwakeAsync(KEEP_AWAKE_TAG) : deactivateKeepAwake(KEEP_AWAKE_TAG);
     done.catch(() => {}); // e.g. web without the Wake Lock API: the screen may sleep, nothing else to do
   },
-  onBackground: (fn) => {
-    const subscription = AppState.addEventListener('change', (s) => {
-      if (s !== 'active') fn();
-    });
-    return () => subscription.remove();
-  },
+  onBackground: watchAppBackground,
 });
+
+/**
+ * Calls `fn` when the app goes to the background (AppState 'background'). 'inactive' (Control
+ * Center, Notification Center, a system alert, the app switcher) is not the background: a program
+ * keeps playing through it. Returns unsubscribe.
+ */
+export function watchAppBackground(fn: () => void): () => void {
+  const subscription = AppState.addEventListener('change', (s) => {
+    if (s === 'background') fn();
+  });
+  return () => subscription.remove();
+}
 
 registerProgramRunner(createProgramRunner(player, findProgram, lamp));

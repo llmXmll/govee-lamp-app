@@ -19,7 +19,9 @@ export type TourDeps = {
 };
 
 const appDeps: TourDeps = {
-  run: (action) => lamp.run(action),
+  run: async (action) => {
+    await lamp.run(action);
+  },
   cancel: () => lamp.cancelSequence(),
   stopPlayer: () => player.stop(),
 };

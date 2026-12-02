@@ -52,6 +52,14 @@ export function hasTransportFactory(kind: TransportKind): boolean {
   return factories.has(kind);
 }
 
+/**
+ * Whether this build can reach a real lamp (a LAN or cloud factory is registered). v1 ships with the
+ * demo lamp only (Plan 2 brings the transports): the setup screen says so instead of offering a scan.
+ */
+export function hasRealTransport(): boolean {
+  return hasTransportFactory('lan') || hasTransportFactory('cloud');
+}
+
 /** "192.168.1.42 over Wi-Fi" | "Govee cloud" | "Bluetooth" | "Demo lamp (not your real lamp)". */
 export function describeTransport(kind: TransportKind, connection: LampConnection): string {
   switch (kind) {

@@ -2,6 +2,10 @@
  * Lamp setup (modal): what LAN Control is, "Scan my Wi-Fi" (discoverLamps; iPhone only), a manual
  * IP (probeLamp), the Govee cloud key, and "Use demo lamp for now". A found lamp is saved to the
  * store and connectLamp() runs; every path ends back on Home.
+ *
+ * Without a real transport (this build: hasRealTransport() is false, Plan 2 brings LAN and cloud) the
+ * screen says plainly that the real lamp connects in the next update: Scan and Connect are disabled,
+ * a Govee key is only saved for then (no connect, no success haptic), and the demo lamp still works.
  */
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -15,13 +19,15 @@ import { discoverLamps, isLanAvailable, probeLamp } from '@/lib/govee/discovery'
 import type { DiscoveredLamp } from '@/lib/govee/types';
 import { haptic } from '@/lib/haptics';
 import { isValidIp } from '@/lib/ip';
-import { connectLamp } from '@/lib/lamp/connection';
+import { connectLamp, hasRealTransport } from '@/lib/lamp/connection';
 import { useAppStore } from '@/lib/store/store';
 
 const GLYPH = 18;
 const CLOSE_GLYPH = 20;
-/** Shown instead of a scan where UDP is unavailable (web, tests). */
-const SCAN_NOTE = 'Scanning works in the iPhone app';
+/** Shown instead of a scan where UDP is unavailable (a build with LAN, on web or in tests). */
+const SCAN_NOTE = 'Scanning needs the iPhone app.';
+/** Shown while this build has no LAN or cloud transport (v1). */
+export const NEXT_UPDATE_NOTE = 'Connecting to your real lamp arrives in the next update. The app runs on the demo lamp for now.';
 
 function Step({ icon, title, children }: { icon: IconName; title: string; children: React.ReactNode }) {
   return (
@@ -48,8 +54,10 @@ export default function ConnectScreen() {
   const cloudKey = useSecret('goveeApiKey');
   const [scanning, setScanning] = useState(false);
   const [found, setFound] = useState<DiscoveredLamp[]>([]);
-  const lanAvailable = isLanAvailable();
+  const realLamp = hasRealTransport();
+  const lanAvailable = realLamp && isLanAvailable();
   const [scanNote, setScanNote] = useState<string | null>(lanAvailable ? null : SCAN_NOTE);
+  const [keyNote, setKeyNote] = useState<string | null>(null);
   const [ip, setIp] = useState(connection.ip ?? '');
   const [probing, setProbing] = useState(false);
   const [manualError, setManualError] = useState<string | null>(null);
@@ -105,7 +113,7 @@ export default function ConnectScreen() {
     }
     if (!lampFound) {
       haptic('warning');
-      setManualError(lanAvailable ? `No lamp answered at ${text}. Check LAN Control and the IP.` : `No lamp answered at ${text}. Connecting over Wi-Fi works in the iPhone app.`);
+      setManualError(lanAvailable ? `No lamp answered at ${text}. Check LAN Control and the IP.` : `No lamp answered at ${text}. Connecting over Wi-Fi needs the iPhone app.`);
       return;
     }
     await use(lampFound);
@@ -113,7 +121,23 @@ export default function ConnectScreen() {
 
   const saveKey = async () => {
     setBusy(true);
-    await cloudKey.save(key.trim() || null);
+    setKeyNote(null);
+    try {
+      await cloudKey.save(key.trim() || null);
+    } catch (e) {
+      haptic('warning');
+      setKeyNote(e instanceof Error && e.message ? `The key was not saved: ${e.message}` : 'The key was not saved.');
+      return;
+    } finally {
+      setBusy(false);
+    }
+    if (!realLamp) {
+      // Kept in the Keychain for the update that brings the cloud transport: nothing connects now.
+      setKey('');
+      setKeyNote('Key saved for the next update.');
+      return;
+    }
+    setBusy(true);
     setSettings({ transportPreference: 'auto' });
     const result = await connectLamp();
     setBusy(false);
@@ -140,6 +164,14 @@ export default function ConnectScreen() {
           <Icon name="xmark" size={CLOSE_GLYPH} color={Colors.textDim} />
         </PressableScale>
       }>
+      {realLamp ? null : (
+        <Card style={styles.step}>
+          <AppText testID="connect-next-update" variant="callout" color="textDim">
+            {NEXT_UPDATE_NOTE}
+          </AppText>
+        </Card>
+      )}
+
       <Step icon="wifi" title="Turn on LAN Control">
         <AppText variant="callout" color="textDim">
           In the Govee Home app open your lamp, then Settings, and switch on LAN Control. The lamp then answers this app directly over your Wi-Fi: no account, no cloud.
@@ -147,7 +179,7 @@ export default function ConnectScreen() {
       </Step>
 
       <Step icon="lamp.floor.fill" title="Find the lamp">
-        <Button testID="connect-scan" label={scanning ? 'Scanning…' : 'Scan my Wi-Fi'} loading={scanning} full onPress={() => void scan()} />
+        <Button testID="connect-scan" label={scanning ? 'Scanning…' : realLamp ? 'Scan my Wi-Fi' : 'Scan my Wi-Fi (next update)'} loading={scanning} full disabled={!realLamp} onPress={() => void scan()} />
         {scanNote ? (
           <AppText testID="connect-scan-note" variant="caption" color="textDim">
             {scanNote}
@@ -160,7 +192,7 @@ export default function ConnectScreen() {
           Or type its IP (the Govee app shows it under Device info).
         </AppText>
         <TextField testID="connect-ip" label="Lamp IP" value={ip} onChangeText={setIp} placeholder="192.168.1.42" keyboardType="numeric" autoCapitalize="none" />
-        <Button testID="connect-manual" label="Connect" variant="secondary" loading={probing} full onPress={() => void manual()} />
+        <Button testID="connect-manual" label={realLamp ? 'Connect' : 'Connect (next update)'} variant="secondary" loading={probing} full disabled={!realLamp} onPress={() => void manual()} />
         {manualError ? (
           <View style={styles.error}>
             <Icon name="exclamationmark.triangle.fill" size={GLYPH} color={Colors.danger} />
@@ -184,7 +216,19 @@ export default function ConnectScreen() {
           secure
           autoCapitalize="none"
         />
-        <Button testID="connect-cloud-save" label={key.trim() ? 'Save key and connect' : 'Skip'} variant="secondary" full disabled={busy} onPress={() => (key.trim() ? void saveKey() : goHome())} />
+        <Button
+          testID="connect-cloud-save"
+          label={!key.trim() ? 'Skip' : realLamp ? 'Save key and connect' : 'Save key for the next update'}
+          variant="secondary"
+          full
+          disabled={busy}
+          onPress={() => (key.trim() ? void saveKey() : goHome())}
+        />
+        {keyNote ? (
+          <AppText testID="connect-cloud-note" variant="caption" color="textDim">
+            {keyNote}
+          </AppText>
+        ) : null}
       </Step>
 
       <Button testID="connect-demo" label="Use demo lamp for now" variant="ghost" full disabled={busy} onPress={() => void demo()} />

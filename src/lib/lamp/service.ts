@@ -63,9 +63,22 @@ export type ConnectionStatus = {
   detail: string | null;
 };
 
+/**
+ * What `run` (and a ProgramRunner's play) resolves to: whether the action did what it asked. A failure
+ * is bad input (an unknown colour, scene or program id, nothing left to change after clamping): the
+ * reason is also shown in status.error, but the next successful call clears that, so a caller that
+ * reports per action (the AI executor's chips) reads the outcome. Transport failures are not an
+ * outcome: the lamp service retries and reports them in status.error on its own.
+ */
+export interface RunOutcome {
+  ok: boolean;
+  error?: string;
+}
+
 /** Implemented by the program player; lets `run({kind:'runProgram'})` work without an import cycle. */
 export interface ProgramRunner {
-  play(programId: string, params?: ParamValues): Promise<void>;
+  /** Resolves the outcome (an unknown id is ok:false "Program not found."); void counts as ok. */
+  play(programId: string, params?: ParamValues): Promise<RunOutcome | void>;
   stop(): void;
   isPlaying(): boolean;
   /**
@@ -137,8 +150,11 @@ export interface LampService {
    * last frame are sent with segmentColors(). Never stops the player; errors go to status.
    */
   sendFrame(frame: Frame): Promise<void>;
-  /** Executes any Action, including sequence (repeat, superseded by a newer sequence), runProgram, stopProgram, wait. */
-  run(action: Action): Promise<void>;
+  /**
+   * Executes any Action, including sequence (repeat, superseded by a newer sequence), runProgram,
+   * stopProgram, wait. Never rejects; resolves the outcome (a sequence: its first failing step).
+   */
+  run(action: Action): Promise<RunOutcome>;
   /** transport.queryState() merged into the state (only when capabilities.readState). */
   refresh(): Promise<void>;
   /**
@@ -188,6 +204,9 @@ export const SEQUENCE_MIN_STEP_MS = 250;
 
 /** How often a sequence step the flash limiter rejected is tried again. */
 const STEP_RETRY_MS = 50;
+
+/** A step that resolves to no change (e.g. every segment index out of range): nothing was sent. */
+const NOTHING_TO_CHANGE = 'Nothing to change.';
 
 let runner: ProgramRunner | null = null;
 
@@ -579,12 +598,17 @@ class LampServiceImpl implements LampService {
     }
   });
 
-  run = this.guard(async (action: Action) => {
-    // A top-level sequence or program (a favorite, the AI) takes over like a manual control does.
-    if (action.kind === 'sequence' || action.kind === 'runProgram') this.cancelSequence();
-    if (action.kind === 'sequence') await this.runSequence(action);
-    else await this.runStep(action);
-  });
+  run = async (action: Action): Promise<RunOutcome> => {
+    try {
+      // A top-level sequence or program (a favorite, the AI) takes over like a manual control does.
+      if (action.kind === 'sequence' || action.kind === 'runProgram') this.cancelSequence();
+      const error = action.kind === 'sequence' ? await this.runSequence(action) : await this.runStep(action);
+      return error === null ? { ok: true } : { ok: false, error };
+    } catch (e) {
+      this.reportUnexpected(e);
+      return { ok: false, error: errorMessage(e) };
+    }
+  };
 
   refresh = this.guard(async () => {
     const t = this.transport;
@@ -705,49 +729,69 @@ class LampServiceImpl implements LampService {
     await Promise.all([brightness, frameColors(t, frame, previous)]);
   }
 
-  /** Runs one step; `judged`: a sequence's own step, judged and recorded by admitStep (a top-level run is a manual control). */
-  private async runStep(a: PrimitiveAction, judged = false): Promise<void> {
+  /**
+   * Runs one step; `judged`: a sequence's own step, judged and recorded by admitStep (a top-level run
+   * is a manual control). Resolves the error the step reported (also shown in status.error), or null.
+   */
+  private async runStep(a: PrimitiveAction, judged = false): Promise<string | null> {
     switch (a.kind) {
       case 'runProgram':
         return this.runProgram(a.programId, paramValues(a.params));
       case 'stopProgram':
         runner?.stop();
-        return;
+        return null;
       case 'wait':
-        return sleep(clamp(a.ms, 0, MAX_WAIT_MS));
+        await sleep(clamp(a.ms, 0, MAX_WAIT_MS));
+        return null;
       default: {
         if (!CHANGE_STEP_KINDS.has(a.kind)) {
-          this.showError(`Unknown action "${(a as { kind?: unknown }).kind}".`);
-          return;
+          return this.stepError(`Unknown action "${(a as { kind?: unknown }).kind}".`);
         }
-        const change = resolveStep(a, this.profile, (message) => this.showError(message));
-        if (change) await this.runChange(change, !judged);
+        let error: string | null = null;
+        const change = resolveStep(a, this.profile, (message) => {
+          error ??= message;
+          this.showError(message);
+        });
+        if (!change) return error ?? this.stepError(NOTHING_TO_CHANGE);
+        await this.runChange(change, !judged);
+        return error;
       }
     }
+  }
+
+  /** Shows a step's error and gives it back, so the step resolves it. */
+  private stepError(message: string): string {
+    this.showError(message);
+    return message;
   }
 
   /**
    * A sequence's own step: one that throws is reported on its own and the sequence goes on, and
    * while it runs (its synchronous part) it does not cancel its own sequence.
    */
-  private runStepSafely = this.guard((step: PrimitiveAction) => {
+  private async runStepSafely(step: PrimitiveAction): Promise<string | null> {
     this.ownStep++;
     try {
-      return this.runStep(step, true);
+      return await this.runStep(step, true);
+    } catch (e) {
+      this.reportUnexpected(e);
+      return errorMessage(e);
     } finally {
       this.ownStep--;
     }
-  });
+  }
 
-  private async runSequence(a: SequenceAction): Promise<void> {
+  /** Resolves the first step error (the sequence goes on after it), or null. */
+  private async runSequence(a: SequenceAction): Promise<string | null> {
     const sequence = new SequenceRun(); // the previous one was cancelled by run()
     this.sequence = sequence;
     const repeat = clamp(Math.round(a.repeat ?? 1), 1, MAX_REPEAT);
     let lastOutputAt: number | null = null;
+    let firstError: string | null = null;
     try {
       for (let i = 0; i < repeat; i++) {
         for (const step of a.steps) {
-          if (sequence.cancelled) return;
+          if (sequence.cancelled) return firstError;
           if (step.kind === 'wait') {
             await sequence.sleep(clamp(step.ms, 0, MAX_WAIT_MS));
             continue;
@@ -757,14 +801,16 @@ class LampServiceImpl implements LampService {
             // when the flash limiter lets the change through.
             const gap = lastOutputAt === null ? 0 : SEQUENCE_MIN_STEP_MS - (Date.now() - lastOutputAt);
             if (gap > 0) await sequence.sleep(Math.min(gap, SEQUENCE_MIN_STEP_MS));
-            if (sequence.cancelled) return;
+            if (sequence.cancelled) return firstError;
             await this.admitStep(step, sequence);
-            if (sequence.cancelled) return;
+            if (sequence.cancelled) return firstError;
             lastOutputAt = Date.now();
           }
-          await this.runStepSafely(step);
+          const error = await this.runStepSafely(step);
+          firstError ??= error;
         }
       }
+      return firstError;
     } finally {
       if (this.sequence === sequence) this.sequence = null;
     }
@@ -825,12 +871,10 @@ class LampServiceImpl implements LampService {
     }
   }
 
-  private async runProgram(programId: string, params: ParamValues): Promise<void> {
-    if (!runner) {
-      this.showError('Programs are not available right now.');
-      return;
-    }
-    await runner.play(programId, params);
+  private async runProgram(programId: string, params: ParamValues): Promise<string | null> {
+    if (!runner) return this.stepError('Programs are not available right now.');
+    const outcome = await runner.play(programId, params);
+    return outcome && !outcome.ok ? (outcome.error ?? 'The program did not start.') : null;
   }
 
   private stopProgram(): void {

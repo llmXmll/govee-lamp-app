@@ -22,12 +22,14 @@ function itemLabel(label: string): string {
 }
 
 /**
- * The chip for one result: "Panel Movie Night · Open" with what tapping it does. Failed results and
- * results without a saved item (applyNow, deleteItem, missing refId) keep their label and do nothing.
+ * The chip for one result: "Panel Movie Night · Open" with what tapping it does. A failed result shows
+ * its label with the reason ("Banana: Unknown color \"banana\".") and does nothing; results without a
+ * saved item (applyNow, deleteItem, missing refId) keep their label and do nothing.
  */
 export function resultChipAction(r: ChatActionResult): { label: string; kind: ChipKind } {
   const chip = CHIP[r.type];
-  if (!r.ok || !chip) return { label: r.label, kind: 'none' };
+  if (!r.ok) return { label: r.error ? `${r.label}: ${r.error}` : r.label, kind: 'none' };
+  if (!chip) return { label: r.label, kind: 'none' };
   const label = itemLabel(r.label);
   if (!r.refId) return { label, kind: 'none' };
   return { label: `${label} · ${chip.verb}`, kind: chip.kind };
