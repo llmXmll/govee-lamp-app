@@ -314,13 +314,16 @@ test('native scene -> lamp.playNative with the scene {code,name}; native music -
   expect(h.sent).toEqual([]);
 });
 
-test('animated: fps = min(program.fps ?? 10, maxFps, transport maxFps); interval ms = round(1000/fps)', async () => {
+test('animated: fps = min(program.fps ?? 10, settings.maxFps, transport maxFps ?? 20); interval ms = round(1000/fps)', async () => {
   const cases = [
-    // program.fps, settings.maxFps, transport maxFps (null = no lamp), expected fps, expected interval ms
+    // program.fps, settings.maxFps, transport maxFps (null = no lamp: 20), expected fps, expected interval ms
     [undefined, 30, 30, 10, 100],
     [24, 12, 30, 12, 83],
     [24, 30, 7, 7, 143],
-    [24, 30, null, 24, 42],
+    [24, 30, null, 20, 50],
+    [60, 60, 60, 60, 17],
+    [60, 60, 30, 30, 33],
+    [60, 45, null, 20, 50],
   ] as const;
   for (const [programFps, maxFps, transportMaxFps, fps, ms] of cases) {
     const h = setup({ maxFps, transportMaxFps });

@@ -4,7 +4,7 @@
  * - native: lamp.playNative (the scene or music and the program's own brightness, judged by the
  *   lamp's flash limiter as one look and delayed while the window is full; never the manual controls).
  *   stop() and play() call lamp.cancelNative() first: a start still waiting is moot, nothing of it lands.
- * - animated: tick at min(program.fps ?? 10, settings.maxFps, transport.capabilities.maxFps),
+ * - animated: tick at min(program.fps ?? 10, settings.maxFps (1-60), transport.capabilities.maxFps ?? 20),
  *   drop a frame if the previous send has not finished, keep the screen awake while playing,
  *   stop when the app goes to the background.
  * - flash safety: every frame passes the lamp's flash limiter (lamp.admitFrame, which judges the
@@ -94,6 +94,9 @@ export interface PlayerDeps {
 
 /** Frame rate of an animated program that does not ask for one. */
 const DEFAULT_FPS = 10;
+
+/** The send cadence's ceiling while no transport is connected (the preview alone): the smoothness addendum's 20 Hz. */
+const NO_TRANSPORT_MAX_FPS = 20;
 
 /** expo-keep-awake tag held while an animation plays. */
 const KEEP_AWAKE_TAG = 'lamp-player';
@@ -200,7 +203,7 @@ export function createPlayer(deps: PlayerDeps): Player {
   }
 
   function fpsFor(program: LightProgram): number {
-    const transportMax = deps.lamp.getTransport()?.capabilities.maxFps ?? Infinity;
+    const transportMax = deps.lamp.getTransport()?.capabilities.maxFps ?? NO_TRANSPORT_MAX_FPS;
     const fps = Math.min(program.fps ?? DEFAULT_FPS, deps.getMaxFps(), transportMax);
     return fps >= 1 ? fps : 1;
   }
