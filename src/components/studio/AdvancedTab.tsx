@@ -15,16 +15,24 @@ import { haptic } from '@/lib/haptics';
 import { lamp } from '@/lib/lamp/service';
 import { useAppStore } from '@/lib/store/store';
 
+import { useStudioStore } from './studioStore';
+
 const PACKET_BYTES = 20;
 const MAX_LOG = 8;
 
-/** "33 05 04 16 00 ..." (spaces optional) -> bytes, or null when it is not clean hex. */
-export function parseHexPacket(text: string): Uint8Array | null {
-  const clean = text.replace(/0x/gi, '').replace(/[^0-9a-f]/gi, '');
-  if (clean.length === 0 || clean.length % 2 !== 0) return null;
-  const bytes = new Uint8Array(clean.length / 2);
+/**
+ * "33 05 04 16 00 ..." (spaces optional) -> exactly one 20-byte packet, or a reason: the lamp takes
+ * nothing else, so a short or long packet is refused rather than sent.
+ */
+export function parseHexPacket(text: string): { bytes: Uint8Array } | { error: string } {
+  const clean = text.replace(/0x/gi, '').replace(/\s/g, '');
+  if (clean.length === 0) return { error: 'Type a packet as hex bytes.' };
+  if (/[^0-9a-f]/i.test(clean)) return { error: 'Not hex: only 0-9 and a-f.' };
+  if (clean.length % 2 !== 0) return { error: 'Odd number of hex digits.' };
+  if (clean.length !== PACKET_BYTES * 2) return { error: `A packet is exactly ${PACKET_BYTES} bytes; this is ${clean.length / 2}.` };
+  const bytes = new Uint8Array(PACKET_BYTES);
   for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-  return bytes;
+  return { bytes };
 }
 
 /**
@@ -40,7 +48,14 @@ export function AdvancedTab() {
   const transport = lamp.getTransport();
   const capabilities = transport?.capabilities;
 
-  const [streaming, setStreaming] = useState(false);
+  const streaming = useStudioStore((s) => s.streaming);
+  const setStreaming = useStudioStore((s) => s.setStreaming);
+  // A new connection starts without streaming: forget a flag set for an earlier transport.
+  const [streamingTransport, setStreamingTransport] = useState(transport);
+  if (streamingTransport !== transport) {
+    setStreamingTransport(transport);
+    if (streaming) setStreaming(false);
+  }
   const [packet, setPacket] = useState('');
   const [log, setLog] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
@@ -71,17 +86,18 @@ export function AdvancedTab() {
     void (on ? t?.startStreaming?.() : t?.stopStreaming?.());
   };
   const sendPacket = () => {
-    const bytes = parseHexPacket(packet);
+    const parsed = parseHexPacket(packet);
     const t = lamp.getTransport();
-    if (!bytes || !t?.raw) {
+    if ('error' in parsed || !t?.raw) {
       haptic('warning');
-      setLog((l) => [`Not sent: ${bytes ? 'the connection takes no raw packets' : 'not hex'}`, ...l].slice(0, MAX_LOG));
+      setLog((l) => [`Not sent: ${'error' in parsed ? parsed.error : 'the connection takes no raw packets.'}`, ...l].slice(0, MAX_LOG));
       return;
     }
     haptic('light');
+    const { bytes } = parsed;
     const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(' ');
     t.raw([bytes])
-      .then(() => setLog((l) => [`Sent ${bytes.length}/${PACKET_BYTES} bytes: ${hex}`, ...l].slice(0, MAX_LOG)))
+      .then(() => setLog((l) => [`Sent ${PACKET_BYTES} bytes: ${hex}`, ...l].slice(0, MAX_LOG)))
       .catch((e: unknown) => setLog((l) => [`Failed: ${e instanceof Error ? e.message : String(e)}`, ...l].slice(0, MAX_LOG)));
   };
   const copy = () => {

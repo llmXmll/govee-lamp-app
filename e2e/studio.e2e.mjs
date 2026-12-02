@@ -51,16 +51,19 @@ export default async (t) => {
     );
     const after = await label('lamp-preview-seg-0');
     if (after === before) throw new Error(`preview did not change from ${before}`);
-    // the painter sets the segment count from the lamp profile: 15 cells, the selected one outlined
-    await t.expectVisible('painter-seg-14');
-    if ((await t.page.getByTestId('painter-seg-15').count()) !== 0) throw new Error('painter has more cells than segments');
+    // the painter has as many cells as the "Segments n" count (the lamp profile's), no more
+    const n = Number(await t.page.getByTestId('studio-segment-count').textContent());
+    if (!(n >= 7)) throw new Error(`segment count: ${n}`);
+    await t.expectVisible(`painter-seg-${n - 1}`);
+    if ((await t.page.getByTestId(`painter-seg-${n}`).count()) !== 0) throw new Error('painter has more cells than segments');
   });
 
   await t.step('gradient fill and mirror are one tap each', async () => {
     await t.page.getByTestId('studio-gradient-fill').click();
     await t.page.getByTestId('studio-mirror').click();
+    const n = Number(await t.page.getByTestId('studio-segment-count').textContent());
     const bottom = await label('painter-seg-0');
-    const top = await label('painter-seg-14');
+    const top = await label(`painter-seg-${n - 1}`);
     if (bottom.slice(-7) !== top.slice(-7)) throw new Error(`mirror failed: ${bottom} vs ${top}`);
   });
 

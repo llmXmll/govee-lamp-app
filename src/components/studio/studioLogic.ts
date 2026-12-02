@@ -3,7 +3,7 @@
  * draft as a ProgramSpec, scene search and grouping, and the knob labels.
  */
 import { clamp, mix, type RGB } from '@/lib/color';
-import { EFFECT_TYPES, type EffectType, type ProgramSpec } from '@/lib/engine/program';
+import { EFFECT_TYPES, type EffectType, type ParamValues, type ProgramSpec } from '@/lib/engine/program';
 import type { SceneInfo } from '@/lib/govee/scenes';
 
 export type Direction = 'up' | 'down' | 'bounce';
@@ -90,6 +90,40 @@ export function draftProgram(opts: DraftOptions): ProgramSpec {
       { key: 'intensity', label: 'Intensity', type: 'number', default: pct(opts.intensity), min: 0, max: 100, step: 1 },
     ],
   };
+}
+
+export type SeededDraft = Pick<DraftOptions, 'effect' | 'colors' | 'speed' | 'intensity' | 'direction'> & { name: string };
+
+/**
+ * The Effects draft behind a program the player is running (its first layer, the live param values
+ * or the param defaults), so the tab can show what plays instead of re-sending. Null when Studio
+ * cannot edit it (no layers, keyframes).
+ */
+export function draftFromProgram(program: ProgramSpec, params: ParamValues): SeededDraft | null {
+  const layer = program.layers[0];
+  if (!layer || layer.effect === 'keyframes') return null;
+  const knob = (key: 'speed' | 'intensity', fallback: number): number => {
+    const live = params[key];
+    if (typeof live === 'number') return pct(live);
+    const def = program.params?.find((p) => p.key === key)?.default;
+    if (typeof def === 'number') return pct(def);
+    const own = layer[key];
+    return pct(typeof own === 'number' ? own : fallback);
+  };
+  const label = EFFECT_LABELS[layer.effect];
+  return {
+    effect: layer.effect,
+    colors: layer.colors.slice(0, MAX_PALETTE),
+    speed: knob('speed', 50),
+    intensity: knob('intensity', 50),
+    direction: layer.direction ?? 'up',
+    name: program.name === label ? '' : program.name,
+  };
+}
+
+/** What a replay depends on: the effect, the palette and the direction (the knobs go through setParam). */
+export function draftStructure(d: Pick<DraftOptions, 'effect' | 'colors' | 'direction'>): string {
+  return `${d.effect}|${d.colors.join(',')}|${d.direction}`;
 }
 
 /** One line under the preview's name: "Wave · 3 colours · up". */

@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
 import { SectionHeader } from '@/components/ui/SectionHeader';
-import { LampSwatchColors, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useLampState } from '@/hooks/useLamp';
 import { usePlayerState, usePreviewFrame } from '@/hooks/usePlayer';
 import { parseHex, toHex, type RGB } from '@/lib/color';
@@ -18,15 +18,15 @@ import { previewColorsFromState } from '@/lib/lamp/preview';
 import { lamp } from '@/lib/lamp/service';
 
 import { PainterStrip } from './PainterStrip';
+import { useStudioStore } from './studioStore';
 import { PreviewCard } from './PreviewCard';
 import { WheelSheet } from './WheelSheet';
 import { gradientFill, mirrorBottomToTop } from './studioLogic';
 
-const DEFAULT_BRUSH: RGB = parseHex(LampSwatchColors.red)!;
-
 /**
  * Segments: paint the lamp's segments (the profile's count) with a brush, fill a gradient or mirror
- * the bottom half, apply the colours to the lamp, and set one segment's brightness.
+ * the bottom half, apply the colours to the lamp, and set one segment's brightness. The painted
+ * colours, brush and selection live in the studio store, so leaving the tab keeps them.
  */
 export function SegmentsTab() {
   const state = useLampState();
@@ -34,17 +34,23 @@ export function SegmentsTab() {
   const playerState = usePlayerState();
   const count = lamp.profile.segments;
 
-  const [draft, setDraft] = useState<RGB[]>(() => previewColorsFromState(state, count));
-  const [brush, setBrush] = useState<RGB>(DEFAULT_BRUSH);
-  const [selected, setSelected] = useState<number | null>(null);
+  const { colors: painted, brush, selected } = useStudioStore((s) => s.segments);
+  const setSegments = useStudioStore((s) => s.setSegments);
   const [wheel, setWheel] = useState(false);
   const [segmentBrightness, setSegmentBrightness] = useState(state.brightness);
 
-  // A lamp with a different segment count (the real one answered) resizes the draft.
+  // Unpainted (or a lamp with another segment count answered): the draft is what the lamp shows.
+  const draft = useMemo(
+    () => (painted && painted.length === count ? painted : previewColorsFromState(state, count)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [painted, count, painted ? null : state],
+  );
+  const setDraft = (next: RGB[]) => setSegments({ colors: next });
+  const setBrush = (rgb: RGB) => setSegments({ brush: rgb });
+  const setSelected = (i: number | null) => setSegments({ selected: i });
   useEffect(() => {
-    setDraft((d) => (d.length === count ? d : previewColorsFromState(lamp.getState(), count)));
-    setSelected((s) => (s !== null && s >= count ? null : s));
-  }, [count]);
+    if (selected !== null && selected >= count) setSegments({ selected: null });
+  }, [count, selected, setSegments]);
 
   const brushHex = toHex(brush);
   const playing = playerState.playing && playerState.program;
@@ -58,11 +64,11 @@ export function SegmentsTab() {
   };
   const fillGradient = () => {
     haptic('light');
-    setDraft((d) => gradientFill(d[0] ?? brush, brush, d.length));
+    setDraft(gradientFill(draft[0] ?? brush, brush, draft.length));
   };
   const mirror = () => {
     haptic('light');
-    setDraft((d) => mirrorBottomToTop(d));
+    setDraft(mirrorBottomToTop(draft));
   };
   const pickBrush = (hex: string) => {
     const rgb = parseHex(hex);
@@ -83,7 +89,14 @@ export function SegmentsTab() {
       />
 
       <View>
-        <SectionHeader title="Segments" hint={String(count)} />
+        <SectionHeader
+          title="Segments"
+          right={
+            <AppText variant="callout" color="accent" style={styles.count} testID="studio-segment-count">
+              {count}
+            </AppText>
+          }
+        />
         <PainterStrip value={draft} brush={brush} selected={selected} onChange={setDraft} onChangeEnd={setDraft} onSelect={setSelected} testID="painter" />
         <View style={styles.tools}>
           <Chip label="Gradient fill" onPress={fillGradient} testID="studio-gradient-fill" />
@@ -140,5 +153,9 @@ const styles = StyleSheet.create({
   hint: {
     flex: 1,
     textAlign: 'right',
+  },
+  count: {
+    fontWeight: '500',
+    fontVariant: ['tabular-nums'],
   },
 });

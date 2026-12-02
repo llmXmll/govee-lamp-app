@@ -7,6 +7,7 @@ import {
   EFFECT_LABELS,
   STUDIO_EFFECTS,
   describeDraft,
+  draftFromProgram,
   draftProgram,
   filterScenes,
   formatPercent,
@@ -146,5 +147,27 @@ describe('labels', () => {
   });
   it('round-trips hex through the palette helpers', () => {
     expect(hex(parseHex('#ff0000')!)).toBe('#ff0000');
+  });
+});
+
+describe('draftFromProgram (seeding the Effects draft from a playing draft)', () => {
+  it('reads the effect, palette, direction and the running param values', () => {
+    const program = draftProgram({ effect: 'fire', colors: ['#ff0000', '#ffb547'], speed: 20, intensity: 30, direction: 'down', name: 'Hearth' });
+    expect(draftFromProgram(program, { speed: 90, intensity: 35 })).toEqual({
+      effect: 'fire',
+      colors: [],
+      speed: 90,
+      intensity: 35,
+      direction: 'down',
+      name: 'Hearth',
+    });
+  });
+  it('falls back to the param defaults and uses an empty name for the effect label', () => {
+    const program = draftProgram({ effect: 'wave', colors: ['#ff0000'], speed: 40, intensity: 60, direction: 'up' });
+    expect(draftFromProgram(program, {})).toEqual({ effect: 'wave', colors: ['#ff0000'], speed: 40, intensity: 60, direction: 'up', name: '' });
+  });
+  it('returns null for programs Studio cannot edit (no layers, keyframes)', () => {
+    expect(draftFromProgram({ name: 'x', kind: 'native', layers: [] }, {})).toBeNull();
+    expect(draftFromProgram({ name: 'x', kind: 'animated', layers: [{ effect: 'keyframes', colors: [], keyframes: [] }] }, {})).toBeNull();
   });
 });

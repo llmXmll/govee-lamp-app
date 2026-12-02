@@ -22,6 +22,7 @@ import { lamp } from '@/lib/lamp/service';
 import { useAppStore } from '@/lib/store/store';
 
 import { KnobCard } from './KnobCard';
+import { useStudioStore } from './studioStore';
 import { PaletteRow } from './PaletteRow';
 import { PreviewCard } from './PreviewCard';
 import { WheelSheet } from './WheelSheet';
@@ -31,7 +32,9 @@ import {
   PALETTE_FREE,
   STUDIO_EFFECTS,
   describeDraft,
+  draftFromProgram,
   draftProgram,
+  draftStructure,
   formatPercent,
   formatSpeed,
   type Direction,
@@ -46,7 +49,6 @@ const DIRECTIONS: { value: Direction; label: string }[] = [
   { value: 'down', label: 'Down' },
   { value: 'bounce', label: 'Bounce' },
 ];
-const DEFAULT_PALETTE = [LampSwatchColors.red, LampSwatchColors.orange, LampSwatchColors.warmWhite] as string[];
 const ICON = 18;
 /** How long "Saved to Library" stays. */
 const SAVED_MS = 2500;
@@ -54,7 +56,9 @@ const SAVED_MS = 2500;
 /**
  * Effects: pick an effect, a palette (up to 6), speed, intensity and direction; the preview card
  * renders the draft locally at 20 fps (renderFrame, not the lamp); Play sends it to the lamp through
- * the player; Save adds it to the Library as a user program.
+ * the player; Save adds it to the Library as a user program. The draft lives in the studio store, so
+ * leaving and returning keeps it; mounting over a draft already on the lamp seeds from it and never
+ * re-sends. Only a change the user makes replays (knobs retune through setParam).
  */
 export function EffectsTab() {
   const state = useLampState();
@@ -62,22 +66,20 @@ export function EffectsTab() {
   const addProgram = useAppStore((s) => s.addProgram);
   const count = lamp.profile.segments;
 
-  const [effect, setEffect] = useState<EffectType>('wave');
-  const [colors, setColors] = useState<string[]>(DEFAULT_PALETTE);
-  const [selected, setSelected] = useState(0);
-  const [speed, setSpeed] = useState(50);
-  const [intensity, setIntensity] = useState(70);
-  const [direction, setDirection] = useState<Direction>('up');
-  const [name, setName] = useState('');
+  const { effect, colors, selected, speed, intensity, direction, name } = useStudioStore((s) => s.effects);
+  const setEffects = useStudioStore((s) => s.setEffects);
   const [wheel, setWheel] = useState(false);
   const [saved, setSaved] = useState(false);
 
   const opts = useMemo(() => ({ effect, colors, speed, intensity, direction, name }), [effect, colors, speed, intensity, direction, name]);
   const draft = useMemo(() => draftProgram(opts), [opts]);
   const onLamp = playerState.programId === DRAFT_ID && playerState.playing;
+  const onLampRef = useRef(onLamp);
+  onLampRef.current = onLamp;
 
   // The local preview loop: the newest draft, sampled at 20 fps from one clock, into a shared frame.
-  const frame = useSharedValue<RGB[]>(renderFrame(draft, 0, {}, count).colors);
+  const [firstFrame] = useState(() => renderFrame(draft, 0, {}, count).colors);
+  const frame = useSharedValue<RGB[]>(firstFrame);
   const draftRef = useRef(draft);
   draftRef.current = draft;
   useEffect(() => {
@@ -88,18 +90,38 @@ export function EffectsTab() {
     return () => clearInterval(id);
   }, [frame, count]);
 
-  // A structural change (effect, palette, direction) while the draft plays on the lamp restarts it;
-  // the knobs retune the running program through setParam instead.
-  const structure = `${effect}|${colors.join(',')}|${direction}`;
-  const onLampRef = useRef(onLamp);
-  onLampRef.current = onLamp;
+  // The structure the lamp last got from this tab; a structure already playing is never re-sent.
+  const played = useRef<string | null>(null);
+  // Mounting over a draft already on the lamp shows that draft (seeded from the player) instead of
+  // sending anything; the store may have been reset or edited elsewhere meanwhile.
   useEffect(() => {
-    if (onLampRef.current) void player.play(asProgram(draftRef.current));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const state = player.getState();
+    const seed = state.programId === DRAFT_ID && state.playing && state.program ? draftFromProgram(state.program, state.params) : null;
+    if (!seed) return;
+    played.current = draftStructure(seed);
+    const current = useStudioStore.getState().effects;
+    if (draftStructure(current) !== played.current || current.speed !== seed.speed || current.intensity !== seed.intensity) {
+      useStudioStore.getState().setEffects({ ...seed, selected: 0 });
+    }
+  }, []);
+  // A structural change (effect, palette, direction) while the draft plays on the lamp restarts it,
+  // once the wheel sheet is closed (wheel drags only move the local preview). Knobs use setParam.
+  // Never on mount: only a change the user makes here replays.
+  const structure = wheel ? null : draftStructure(opts);
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    if (structure === null || !onLampRef.current || structure === played.current) return;
+    played.current = structure;
+    void player.play(asProgram(draftRef.current));
   }, [structure]);
 
   const play = () => {
     haptic('light');
+    played.current = draftStructure(opts);
     void player.play(asProgram(draft));
   };
   const stop = () => {
@@ -107,7 +129,7 @@ export function EffectsTab() {
     player.stop();
   };
   const tune = (key: 'speed' | 'intensity', v: number) => {
-    (key === 'speed' ? setSpeed : setIntensity)(v);
+    setEffects({ [key]: v });
     if (onLampRef.current) player.setParam(key, v);
   };
   const save = () => {
@@ -124,29 +146,23 @@ export function EffectsTab() {
 
   const pickEffect = (e: EffectType) => {
     haptic('selection');
-    setEffect(e);
+    setEffects({ effect: e });
   };
   const pickColor = (i: number) => {
     if (i === selected) setWheel(true);
-    setSelected(i);
+    setEffects({ selected: i });
   };
   const addColor = () => {
     haptic('light');
-    setColors((c) => {
-      const next = [...c, c[selected] ?? LampSwatchColors.red];
-      setSelected(next.length - 1);
-      return next;
-    });
+    const next = [...colors, colors[selected] ?? LampSwatchColors.red];
+    setEffects({ colors: next, selected: next.length - 1 });
     setWheel(true);
   };
   const removeColor = () => {
     haptic('light');
-    setColors((c) => {
-      if (c.length <= 1) return c;
-      const next = c.filter((_, i) => i !== selected);
-      setSelected(Math.min(selected, next.length - 1));
-      return next;
-    });
+    if (colors.length <= 1) return;
+    const next = colors.filter((_, i) => i !== selected);
+    setEffects({ colors: next, selected: Math.min(selected, next.length - 1) });
   };
   const paletteFree = PALETTE_FREE.has(effect);
   const selectedRgb = parseHex(colors[selected] ?? LampSwatchColors.red)!;
@@ -154,7 +170,7 @@ export function EffectsTab() {
   return (
     <View style={styles.root}>
       <PreviewCard
-        colors={frame.get()}
+        colors={firstFrame}
         brightness={state.brightness}
         on={state.on}
         animatedFrame={frame}
@@ -204,13 +220,13 @@ export function EffectsTab() {
       {DIRECTIONAL.has(effect) ? (
         <View style={styles.wrap}>
           {DIRECTIONS.map((d) => (
-            <Chip key={d.value} label={d.label} selected={direction === d.value} onPress={() => setDirection(d.value)} testID={`studio-direction-${d.value}`} />
+            <Chip key={d.value} label={d.label} selected={direction === d.value} onPress={() => setEffects({ direction: d.value })} testID={`studio-direction-${d.value}`} />
           ))}
         </View>
       ) : null}
 
       <View style={styles.save}>
-        <TextField label="Name" value={name} onChangeText={setName} placeholder={EFFECT_LABELS[effect]} testID="studio-draft-name" />
+        <TextField label="Name" value={name} onChangeText={(t) => setEffects({ name: t })} placeholder={EFFECT_LABELS[effect]} testID="studio-draft-name" />
         <Button label="Save as program" variant="secondary" size="lg" full onPress={save} testID="studio-save-program" />
         {saved ? (
           <AppText variant="caption" color="success" center>
@@ -223,7 +239,7 @@ export function EffectsTab() {
         visible={wheel}
         title={`Colour ${selected + 1}`}
         value={selectedRgb}
-        onChange={(rgb) => setColors((c) => c.map((hex, i) => (i === selected ? toHex(rgb) : hex)))}
+        onChange={(rgb) => setEffects({ colors: colors.map((hex, i) => (i === selected ? toHex(rgb) : hex)) })}
         onClose={() => setWheel(false)}
         testID="studio-wheel"
       />
