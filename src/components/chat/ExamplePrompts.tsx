@@ -1,10 +1,9 @@
 import { StyleSheet, View } from 'react-native';
 
-import { AppText, PressableScale } from '@/components/ui';
+import { AppText, Glyph, PressableScale } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 
 import { EXAMPLE_PROMPTS } from './chatLogic';
-import { Glyph } from './Glyph';
 
 const ICON = 15;
 

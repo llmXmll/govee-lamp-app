@@ -111,6 +111,49 @@ describe('useProgramPreview', () => {
     await unmount();
   });
 
+  it('shows native programs as a lit still (the music colour, or the scene hint palette) without the clock', async () => {
+    const music = BUILTIN_PROGRAMS.find((p) => p.kind === 'native' && p.native?.kind === 'music')!;
+    const scene = BUILTIN_PROGRAMS.find((p) => p.kind === 'native' && p.native?.kind === 'scene')!;
+    const m = await renderHook(() => useProgramPreview({ program: { ...music, native: { kind: 'music', mode: 2, sensitivity: 50, autoColor: false, color: '#ff0000' } }, active: true, segments: 15 }));
+    expect(m.result.current.colors).toHaveLength(15);
+    expect(m.result.current.colors.every((c) => c.r === 255 && c.g === 0 && c.b === 0)).toBe(true);
+    expect(m.result.current.brightness).toBe(100);
+    expect(m.result.current.frame.get().map(toHex)).toEqual(m.result.current.colors.map(toHex));
+    const s = await renderHook(() => useProgramPreview({ program: scene, active: true, segments: 7 }));
+    expect(s.result.current.colors).toHaveLength(7);
+    expect(s.result.current.colors.every((c) => c.r + c.g + c.b > 0)).toBe(true);
+    expect(setSpy).not.toHaveBeenCalled();
+    expect(previewClock.size()).toBe(0);
+    await m.unmount();
+    await s.unmount();
+  });
+
+  it('params override the program defaults (the program hero edits them live)', async () => {
+    const rainbow = BUILTIN_PROGRAMS.find((p) => p.id === 'builtin-rainbow-flow')!;
+    const a = await renderHook(() => useProgramPreview({ program: rainbow, active: false, segments: 15 }));
+    const b = await renderHook(() => useProgramPreview({ program: rainbow, active: false, segments: 15, params: { pace: 100 } }));
+    expect(a.result.current.colors).toHaveLength(15);
+    expect(b.result.current.colors).toHaveLength(15);
+    await a.unmount();
+    await b.unmount();
+  });
+
+  it('a subscriber that throws is dropped; the others keep ticking', async () => {
+    const sub = (set: () => void) => ({ program: plasma, params: {}, segments: 15, period: 0, startedAt: 0, lastAt: 0, frame: { set } as never });
+    const bad = jest.fn(() => {
+      throw new Error('boom');
+    });
+    const good = jest.fn();
+    const stopBad = previewClock.subscribe(sub(bad));
+    const stopGood = previewClock.subscribe(sub(good));
+    expect(() => jest.advanceTimersByTime(TICK * 2 + 1)).not.toThrow();
+    expect(bad).toHaveBeenCalledTimes(1);
+    expect(good).toHaveBeenCalledTimes(2);
+    expect(previewClock.size()).toBe(1);
+    stopBad();
+    stopGood();
+  });
+
   it('static programs do not subscribe to the clock', async () => {
     const warm = BUILTIN_PROGRAMS.find((p) => p.kind === 'static')!;
     const { unmount } = await renderHook(() => useProgramPreview({ program: warm, active: true, segments: 15 }));

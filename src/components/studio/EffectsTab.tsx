@@ -185,7 +185,7 @@ export function EffectsTab() {
       />
 
       <View style={styles.row}>
-        <ActionButton label="Play" symbol="play.fill" glyph="▶︎" primary onPress={play} testID="studio-play" />
+        <ActionButton label="Play" symbol="play.fill" glyph="▸" primary onPress={play} testID="studio-play" />
         <ActionButton label="Stop" symbol="stop.fill" glyph="■" onPress={stop} testID="studio-stop" />
       </View>
 

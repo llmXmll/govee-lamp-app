@@ -4,10 +4,9 @@ import { FlatList, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View 
 
 import { Composer } from '@/components/chat/Composer';
 import { ExamplePrompts } from '@/components/chat/ExamplePrompts';
-import { Glyph } from '@/components/chat/Glyph';
 import { MessageBubble, TypingIndicator } from '@/components/chat/MessageBubble';
 import { aiBanners, latestAutoOpen } from '@/components/chat/chatLogic';
-import { AppText, Button, PressableScale, Screen } from '@/components/ui';
+import { AppText, Button, Glyph, PressableScale, Screen } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { useChatStatus } from '@/hooks/useChat';
 import { useConnectionStatus } from '@/hooks/useLamp';
@@ -18,8 +17,7 @@ import { useAppStore } from '@/lib/store/store';
 import type { ChatMessage } from '@/lib/store/types';
 
 const ICON = 15;
-const go = (path: string) => router.push(path as Parameters<typeof router.push>[0]);
-const openSettings = () => go('/settings');
+const openSettings = () => router.push('/settings');
 
 /** "Claude" pill at the right of the title. */
 function ClaudePill() {
@@ -62,7 +60,7 @@ export default function AIScreen() {
     const hit = latestAutoOpen(messages, mountedAt.current);
     if (hit && opened.current !== hit.messageId) {
       opened.current = hit.messageId;
-      go(`/panel/${hit.refId}`);
+      router.push(`/panel/${hit.refId}`);
     }
   }, [messages, status.busy]);
 
@@ -74,7 +72,7 @@ export default function AIScreen() {
   );
 
   return (
-    <Screen testID="ai-screen" title="Ideas" headerRight={<ClaudePill />} scroll={false}>
+    <Screen testID="ai-screen" title="Ideas" subtitle="Describe a look and Claude builds it" headerRight={<ClaudePill />} scroll={false}>
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {messages.length === 0 ? (
           <ScrollView style={styles.fill} contentContainerStyle={styles.empty} keyboardShouldPersistTaps="handled">

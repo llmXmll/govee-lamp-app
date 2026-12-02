@@ -5,7 +5,7 @@
 import { Platform } from 'react-native';
 
 export const Colors = {
-  background: '#07070B',
+  background: '#050507',
   surface: '#111118',
   surfaceRaised: '#1A1A24',
   surfacePressed: '#232331',
@@ -36,7 +36,7 @@ export const Colors = {
   /** Glass surfaces (the floating tab bar, pills over the hero) and their edge. */
   glass: 'rgba(26,26,36,0.72)',
   glassEdge: 'rgba(255,255,255,0.12)',
-  /** Pills floating over the lamp hero: darker, so the room's light shows through. */
+  /** Glass pills and tags floating over a room render (the hero, the Studio preview): darker, so the light shows through. */
   heroGlass: 'rgba(10,5,6,0.55)',
   /** The playing program's outline (cards, tiles) and the accent's soft shadow. */
   accentEdge: 'rgba(255,48,64,0.6)',
@@ -44,7 +44,10 @@ export const Colors = {
   /** Shading across the lamp bar: dark edges and a bright middle, so it reads as a glowing tube. */
   glossEdge: 'rgba(0,0,0,0.22)',
   glossShine: 'rgba(255,255,255,0.24)',
-  /** The corner-room render (RoomLamp): the backdrop behind the canvas and the lamp's dark body parts. */
+  /**
+   * The corner-room render (RoomLamp): the backdrop behind the canvas and the lamp's dark body parts.
+   * scripts/make-icon.mjs reads background, roomFoot, roomPole, roomCap and roomRim by name: keep the names.
+   */
   roomBackdrop: '#050203',
   roomFoot: '#0d0b0c',
   roomPole: '#0e0c0d',
@@ -57,10 +60,9 @@ export const Colors = {
   tileTeal: '#32ADE6',
   tileGray: '#8E8E93',
   tileGrayDark: '#636366',
-  /** The Studio preview card: a scrim over the room's bottom edge (text sits on it) and a glass tag. */
+  /** The Studio preview card: a scrim over the room's bottom edge (text sits on it); its tag is heroGlass. */
   scrimTop: 'rgba(5,2,3,0)',
   scrimBottom: 'rgba(5,2,3,0.85)',
-  glassFill: 'rgba(10,5,6,0.55)',
   /** The filled part of a knob card (Speed, Intensity): a faint red wash. */
   knobFill: 'rgba(255,48,64,0.26)',
 } as const;
@@ -181,13 +183,15 @@ export const LampArt = {
 
 /**
  * The corner-room render (RoomLamp) per size, from the approved mockup: sm is the fixed AI-card
- * chip (72 x 92 pt); md (program cards, 174 x 128) and lg (the Home hero, 361 x 432) fill their
- * width at the mockup's aspect (width / height). Picture geometry, not layout spacing.
+ * chip (72 x 92 pt); md (program cards, 174 x 128), lg (the Home hero, 361 x 432) and stage (the
+ * player page) fill their width at the mockup's aspect (width / height). Picture geometry, not layout spacing.
  */
 export const RoomLampArt = {
   sm: { width: 72, height: 92 },
   md: { aspect: 174 / 128 },
   lg: { aspect: 361 / 432 },
+  /** The player page's edge-to-edge render (the reference screenshot: 393 x 320). */
+  stage: { aspect: 393 / 320 },
 } as const;
 
 /** Space to leave at the bottom of scroll views so content clears the tab bar. */

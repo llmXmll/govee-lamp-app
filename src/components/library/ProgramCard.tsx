@@ -4,10 +4,10 @@ import { StyleSheet, View } from 'react-native';
 import { RoomLamp } from '@/components/lamp/RoomLamp';
 import { AppText, PressableScale } from '@/components/ui';
 import { Colors, Radius, Spacing, Type } from '@/constants/theme';
+import { useProgramPreview } from '@/hooks/useProgramPreview';
 import type { LightProgram } from '@/lib/engine/program';
 
 import { Icon } from './Icon';
-import { useProgramPreview } from './useProgramPreview';
 
 export type ProgramCardProps = {
   program: LightProgram;
@@ -37,7 +37,7 @@ const DESCRIPTION_LINES = 2;
  * Tap the card for the program's detail; tap the chip to play or stop it. No emoji.
  */
 export const ProgramCard = memo(function ProgramCard({ program, width, segments, playing, active = true, onPress, onLongPress, onPlay, onStop, testID }: ProgramCardProps) {
-  const preview = useProgramPreview(program, segments, undefined, active);
+  const preview = useProgramPreview({ program, active, segments });
   return (
     <PressableScale
       testID={testID}

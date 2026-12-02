@@ -68,10 +68,10 @@ export function effectNeedsColors(effect: EffectType): boolean {
   return NEEDS_COLORS.has(effect);
 }
 
-const DEFAULT_SPEED = 50;
+export const DEFAULT_SPEED = 50;
 const DEFAULT_INTENSITY = 50;
 const DEFAULT_OPACITY = 100;
-const DEFAULT_DURATION_MS = 10_000;
+export const DEFAULT_DURATION_MS = 10_000;
 const DEFAULT_BRIGHTNESS = 100;
 /** cycleMs = 4000 * 50 / speed. */
 const CYCLE_MS_TIMES_SPEED = 4000 * 50;
@@ -703,7 +703,8 @@ function meteorLevel(a: number, b: number, tail: number): number {
 // ---------------------------------------------------------------------------------------------
 // Time and randomness
 
-function cycleMs(speed: number): number {
+/** One cycle of a speed-driven effect, ms (Infinity when frozen). */
+export function cycleMs(speed: number): number {
   return speed > 0 ? CYCLE_MS_TIMES_SPEED / speed : Infinity;
 }
 

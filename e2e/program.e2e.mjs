@@ -1,6 +1,7 @@
 /**
- * Program detail: the hero preview animates on its own, Play/Stop toggles "Now playing", and
- * Duplicate makes a user copy that the Library lists.
+ * Program detail (the player page): the hero preview animates on its own, play / pause toggles
+ * "Now playing", the setlist row shows its collection, and Duplicate makes a user copy that the
+ * Library lists.
  */
 export default async (t) => {
   await t.page.emulateMedia({ reducedMotion: 'reduce' });
@@ -56,7 +57,15 @@ export default async (t) => {
     await t.page.getByTestId('program-now-playing').waitFor({ state: 'hidden', timeout: 5000 });
   });
 
+  await t.step('the setlist row holds the Everyday programs, this one marked', async () => {
+    await t.expectVisible('program-setlist');
+    const cards = await t.page.locator('[data-testid^="program-setlist-builtin-"]').count();
+    if (cards < 5) throw new Error(`setlist has ${cards} cards`);
+    await t.expectVisible('Part of Everyday');
+  });
+
   await t.step('Duplicate makes a copy the Library lists', async () => {
+    await t.page.getByTestId('program-duplicate').scrollIntoViewIfNeeded();
     await t.page.getByTestId('program-duplicate').click();
     await t.page.waitForURL(/\/program\/prog-/);
     await t.expectVisible('Rainbow Flow copy');

@@ -27,7 +27,19 @@ export type IconName =
   | 'exclamationmark.triangle.fill'
   | 'paintpalette'
   | 'plus'
-  | 'xmark';
+  | 'xmark'
+  | 'lightbulb.fill'
+  | 'flame'
+  | 'heart'
+  | 'heart.fill'
+  | 'square.and.arrow.up'
+  | 'ellipsis'
+  | 'backward.end.fill'
+  | 'forward.end.fill'
+  | 'pause.fill'
+  | 'repeat'
+  | 'chevron.down'
+  | 'chevron.up';
 
 export type IconProps = {
   name: IconName;
@@ -140,6 +152,56 @@ function Shape({ name, color }: { name: IconName; color: string }) {
       return <Path d="M12 5v14M5 12h14" {...stroke} />;
     case 'xmark':
       return <Path d="M6 6l12 12M18 6L6 18" {...stroke} strokeWidth={2.2} />;
+    case 'heart':
+      return <Path d="M12 20.5l-7.4-7.2A4.6 4.6 0 0 1 11 6.8l1 1 1-1a4.6 4.6 0 0 1 6.4 6.5z" {...stroke} />;
+    case 'heart.fill':
+      return <Path d="M12 20.5l-7.4-7.2A4.6 4.6 0 0 1 11 6.8l1 1 1-1a4.6 4.6 0 0 1 6.4 6.5z" fill={color} />;
+    case 'square.and.arrow.up':
+      return <Path d="M12 15V3.5M8 7.5l4-4 4 4M5.5 11.5v8h13v-8" {...stroke} />;
+    case 'ellipsis':
+      return (
+        <>
+          <Circle cx="5.5" cy="12" r="1.8" fill={color} />
+          <Circle cx="12" cy="12" r="1.8" fill={color} />
+          <Circle cx="18.5" cy="12" r="1.8" fill={color} />
+        </>
+      );
+    case 'backward.end.fill':
+      return (
+        <>
+          <Rect x="4.5" y="5" width="2.6" height="14" rx="1" fill={color} />
+          <Path d="M19.5 5.8v12.4a1 1 0 0 1-1.5.9l-9.6-6.2a1 1 0 0 1 0-1.7L18 4.9a1 1 0 0 1 1.5.9z" fill={color} />
+        </>
+      );
+    case 'forward.end.fill':
+      return (
+        <>
+          <Rect x="16.9" y="5" width="2.6" height="14" rx="1" fill={color} />
+          <Path d="M4.5 5.8v12.4a1 1 0 0 0 1.5.9l9.6-6.2a1 1 0 0 0 0-1.7L6 4.9a1 1 0 0 0-1.5.9z" fill={color} />
+        </>
+      );
+    case 'pause.fill':
+      return (
+        <>
+          <Rect x="5.5" y="4.5" width="4.5" height="15" rx="1.5" fill={color} />
+          <Rect x="14" y="4.5" width="4.5" height="15" rx="1.5" fill={color} />
+        </>
+      );
+    case 'repeat':
+      return <Path d="M6 8.5h10.5l-2.5-2.5M18 15.5H7.5l2.5 2.5M6 8.5v3M18 15.5v-3" {...stroke} strokeWidth={2.1} />;
+    case 'chevron.down':
+      return <Path d="M6 9.5l6 6 6-6" {...stroke} strokeWidth={2.2} />;
+    case 'chevron.up':
+      return <Path d="M6 14.5l6-6 6 6" {...stroke} strokeWidth={2.2} />;
+    case 'flame':
+      return <Path d="M12 2.5c.6 3.2 3.2 4.6 4.6 7.2a6 6 0 1 1-10.3 4.6c0-2 .9-3.1 1.7-4.1.3 1.3 1 2 2 2.4C9.7 9 10.4 5.4 12 2.5z" {...stroke} />;
+    case 'lightbulb.fill':
+      return (
+        <>
+          <Path d="M12 2.5a6.5 6.5 0 0 0-3.8 11.8c.6.5.8 1 .8 1.7v.5h6v-.5c0-.7.2-1.2.8-1.7A6.5 6.5 0 0 0 12 2.5z" fill={color} />
+          <Rect x="9" y="18" width="6" height="3.5" rx="1.5" fill={color} />
+        </>
+      );
   }
 }
 

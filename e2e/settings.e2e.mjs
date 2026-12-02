@@ -72,5 +72,7 @@ export default async (t) => {
     await t.page.waitForURL(/\/lab$/);
     await t.expectVisible('lab-screen');
     await t.page.getByText('Coming soon', { exact: false }).first().waitFor({ state: 'visible' });
+    await t.page.getByTestId('lab-close').click();
+    await t.page.waitForURL(/\/settings$/);
   });
 };

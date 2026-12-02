@@ -27,7 +27,7 @@ export type RoomLampProps = {
   brightness: number;
   on: boolean;
   /** sm ≈ 72 x 92 (AI cards), md fills its width at 174:128 (program cards), lg fills its width at the hero's 361:432. */
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'stage';
   /** Reanimated-driven frames (the player's output) applied on the UI thread, without re-rendering. */
   animatedFrame?: SharedValue<RGB[]>;
   /** thumb: the brightest channel is exposed to 0.9 (cards); stage: as the lamp is (the hero). Default by size. */
@@ -352,7 +352,7 @@ export function RoomLamp({ colors, brightness, on, size = 'md', animatedFrame, e
 
   const cam = useMemo(() => camera(aspect), [aspect]);
   const geo = useMemo(() => lampGeometry(cam, n, width, height, 1), [cam, n, width, height]);
-  const mode = exposure ?? (size === 'lg' ? 'stage' : 'thumb');
+  const mode = exposure ?? (size === 'lg' || size === 'stage' ? 'stage' : 'thumb');
   // Thumbnail exposure scales the lamp's light itself (the page's addLight); the room's exposure is separate.
   const gain = mode === 'thumb' ? thumbExposure(colors, brightness) : 1;
   const expo = exposureFor(n, aspect);

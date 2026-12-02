@@ -91,7 +91,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.sm,
     borderRadius: Radius.pill,
     borderCurve: 'continuous',
-    backgroundColor: Colors.glassFill,
+    backgroundColor: Colors.heroGlass,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Colors.glassEdge,
   },

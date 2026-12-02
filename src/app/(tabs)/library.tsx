@@ -23,11 +23,13 @@ import {
 } from "@/components/ui";
 import { gutter, MaxContentWidth, Spacing } from "@/constants/theme";
 import { usePlayerState } from "@/hooks/usePlayer";
-import { player } from "@/lib/engine/player";
 import type { LightProgram } from "@/lib/engine/program";
 import { haptic } from "@/lib/haptics";
 import { newId } from "@/lib/ids";
+import { findBuiltin } from "@/lib/engine/builtins";
+import { player } from "@/lib/engine/player";
 import { describeAction } from "@/lib/lamp/actions";
+import { missingProgramIds } from "@/lib/lamp/availability";
 import { lamp } from "@/lib/lamp/service";
 import { useAppStore } from "@/lib/store/store";
 
@@ -65,7 +67,7 @@ export default function LibraryScreen() {
   };
 
   return (
-    <Screen title="Library" testID="library-screen">
+    <Screen title="Library" subtitle="Programs, panels, favourites and ideas" testID="library-screen">
       <SegmentedControl
         options={TABS}
         value={tab}
@@ -147,7 +149,11 @@ function FavoritesTab({
 }: {
   onDelete: (id: string, name: string) => void;
 }) {
-  const favorites = useAppStore((s) => s.favorites);
+  const saved = useAppStore((s) => s.favorites);
+  const programs = useAppStore((s) => s.programs);
+  // A favourite whose program is gone (a removed built-in) is skipped.
+  const exists = (id: string) => programs.some((p) => p.id === id) || findBuiltin(id) !== undefined;
+  const favorites = saved.filter((f) => missingProgramIds(f.action, exists).length === 0);
   return (
     <View testID="library-favorites" style={styles.list}>
       {favorites.length === 0 ? (

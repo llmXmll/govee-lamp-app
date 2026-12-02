@@ -4,7 +4,7 @@
     "slug": "lamp-studio",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/icon.png",
     "scheme": "lampstudio",
     "userInterfaceStyle": "dark",
     "ios": {
@@ -24,7 +24,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#07070B",
+          "backgroundColor": "#050507",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }

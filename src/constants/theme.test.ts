@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { gridItemWidth, gutter, Motion, Type } from './theme';
+import { Colors, gridItemWidth, gutter, Motion, Type } from './theme';
 
 /** The spring table of docs/DESIGN.md §1, e.g. "| `press` | `{ duration: 250, dampingRatio: 0.7 }` |". */
 function designSprings(): Record<string, { duration: number; dampingRatio: number }> {
@@ -41,6 +41,11 @@ describe('theme', () => {
       gentle: { duration: 450, dampingRatio: 1 },
     });
     expect(Motion).toEqual(designSprings());
+  });
+
+  it('no two Colors tokens share a value (one glass set, one accentEdge)', () => {
+    const values = Object.values(Colors);
+    expect(new Set(values).size).toBe(values.length);
   });
 
   it('Type uses the Apple text-style sizes', () => {

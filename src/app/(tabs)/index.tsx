@@ -1,6 +1,6 @@
 /**
  * HOME (simple mode, docs/design/mockup.html): "Lamp Studio" with the status pill, the lamp hero,
- * power + brightness, the Red collection, more looks, the Studio entry; below the fold: white,
+ * power + brightness, the Red collection, the Fire collection, more looks (Fire first), the Studio entry; below the fold: white,
  * colours, favourites, lamp scenes and Ask AI. One obvious action per area.
  */
 import { useRouter } from 'expo-router';
@@ -22,12 +22,14 @@ import { Screen } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useConnectionStatus } from '@/hooks/useLamp';
 import { usePlayerState } from '@/hooks/usePlayer';
-import { COLLECTIONS, RED } from '@/lib/collections';
-import { BUILTIN_PROGRAMS } from '@/lib/engine/builtins';
+import { COLLECTIONS, FIRE, RED } from '@/lib/collections';
+import { BUILTIN_PROGRAMS, findBuiltin } from '@/lib/engine/builtins';
 
 /** The everyday built-ins (not in a collection), for the "More looks" chips. */
 const EVERYDAY = BUILTIN_PROGRAMS.filter((p) => !COLLECTIONS.some((c) => c.programs.includes(p)));
-const OTHER_COLLECTIONS = COLLECTIONS.filter((c) => c !== RED);
+const OTHER_COLLECTIONS = COLLECTIONS.filter((c) => c !== RED && c !== FIRE);
+/** The "Fire" quick action: one tap for the fire mode. */
+const QUICK_FIRE = findBuiltin('builtin-fire-campfire');
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -35,15 +37,19 @@ export default function HomeScreen() {
   const { programId } = usePlayerState();
 
   return (
-    <Screen testID="home-screen" title="Lamp Studio" headerRight={<StatusPill status={status} onPress={() => router.push('/connect')} />}>
+    <Screen testID="home-screen" title="Lamp Studio" subtitle="Your lamp, your looks" headerRight={<StatusPill status={status} onPress={() => router.push('/connect')} />}>
       <LampHero />
       <PowerRow />
       <CollectionRow collection={RED} />
+      <CollectionRow collection={FIRE} />
       <NowPlaying />
 
       <View style={styles.section}>
         <SectionTitle title="More looks" link={{ label: 'Library', testID: 'home-library', onPress: () => router.push('/library') }} />
         <ChipRow testID="home-looks">
+          {QUICK_FIRE ? (
+            <LookChip testID="home-quick-fire" label="Fire" icon="flame" selected={programId === QUICK_FIRE.id} onPress={() => togglePlay(QUICK_FIRE, programId)} />
+          ) : null}
           {EVERYDAY.map((program) => (
             <LookChip
               key={program.id}

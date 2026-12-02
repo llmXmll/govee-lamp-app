@@ -1,7 +1,7 @@
-import { SymbolView } from 'expo-symbols';
 import { ActivityIndicator, StyleSheet } from 'react-native';
 
 import { AppText } from '@/components/ui/AppText';
+import { Icon } from '@/components/ui/Icon';
 import { PressableScale } from '@/components/ui/PressableScale';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import type { ConnectionStatus } from '@/lib/lamp/service';
@@ -55,30 +55,14 @@ export function ConnectionBanner({ status, onPress, testID = 'connection-banner'
       {tone === 'busy' ? (
         <ActivityIndicator color={Colors.accent} />
       ) : tone === 'error' ? (
-        <SymbolView
-          name="exclamationmark.triangle.fill"
-          size={ICON}
-          weight="semibold"
-          tintColor={Colors.danger}
-          fallback={<AppText>⚠️</AppText>}
-        />
+        <Icon name="exclamationmark.triangle.fill" size={ICON} weight="semibold" color={Colors.danger} />
       ) : (
-        <SymbolView name="lightbulb.fill" size={ICON} weight="semibold" tintColor={Colors.textDim} fallback={<AppText>💡</AppText>} />
+        <Icon name="lightbulb.fill" size={ICON} weight="semibold" color={Colors.textDim} />
       )}
       <AppText style={styles.text} numberOfLines={2}>
         {text}
       </AppText>
-      <SymbolView
-        name="chevron.right"
-        size={CHEVRON}
-        weight="semibold"
-        tintColor={Colors.textDim}
-        fallback={
-          <AppText variant="h3" color="textDim">
-            ›
-          </AppText>
-        }
-      />
+      <Icon name="chevron.right" size={CHEVRON} weight="semibold" color={Colors.textDim} />
     </PressableScale>
   );
 }

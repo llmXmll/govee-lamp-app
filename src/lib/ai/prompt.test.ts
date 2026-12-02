@@ -122,6 +122,8 @@ describe('buildSystemPrompt', () => {
     const prompt = buildSystemPrompt();
     expect(prompt).toMatch(/in sparkle, colors\[0\] is the background and colors\[1\.\.\] the twinkles/);
     expect(prompt).toMatch(/fire colors can be in any order/);
+    expect(prompt).toMatch(/A fire layer also takes height \(how far up the lamp the flames reach/);
+    expect(prompt).toMatch(/ember \(the steady ember glow at the base/);
     expect(prompt).toMatch(/segments .* read bottom to top for every effect except segments/);
     expect(prompt).toMatch(/never flashes more than 2-3 times a second/);
     expect(prompt).toMatch(/fast cycles are slowed automatically/);

@@ -1,5 +1,6 @@
 import { BUILTIN_PROGRAMS } from './engine/builtins';
-import { COLLECTIONS, findCollection, RED } from './collections';
+import { FIRE_COLLECTION } from './engine/fireCollection';
+import { COLLECTIONS, FIRE, findCollection, RED } from './collections';
 
 describe('collections', () => {
   it('Red is first, with its twelve programs in tour order', () => {
@@ -8,6 +9,14 @@ describe('collections', () => {
     expect(RED.programs).toHaveLength(12);
     expect(RED.programs[0].id).toBe('builtin-red-plasma-blade');
     expect(RED.programs[11].id).toBe('builtin-red-night-red');
+  });
+
+  it('Fire comes second, right after Red, with the Fire collection programs', () => {
+    expect(COLLECTIONS[1]).toBe(FIRE);
+    expect(FIRE.id).toBe('fire');
+    expect(FIRE.title).toBe('Fire collection');
+    expect(FIRE.programs).toEqual(FIRE_COLLECTION);
+    expect(COLLECTIONS.map((c) => c.id)).toEqual(['red', 'fire', 'ocean', 'sunset', 'neon', 'aurora']);
   });
 
   it('every collection program is a built-in and every id is unique', () => {

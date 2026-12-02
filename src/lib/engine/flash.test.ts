@@ -286,6 +286,20 @@ describe('built-in programs never trip the limiter', () => {
       expect([program.id, rejected]).toEqual([program.id, 0]);
     }
   });
+
+  test.each([7, 14, 15])('every animated built-in at a 60 Hz send cadence (settings.maxFps 60), 30 s on %i segments: no frame rejected', (segments) => {
+    const CADENCE = 60;
+    for (const program of animated) {
+      const params = defaultParamValues(program);
+      const limiter = createFlashLimiter();
+      let rejected = 0;
+      for (let i = 0; i <= CADENCE * 30; i++) {
+        const t = Math.round((i * 1000) / CADENCE);
+        if (!limiter.admit(renderFrame(program, t, params, segments), t)) rejected++;
+      }
+      expect([program.id, rejected]).toEqual([program.id, 0]);
+    }
+  });
 });
 
 describe('lampLevelsOfState: the whole-lamp level the lamp state shows', () => {

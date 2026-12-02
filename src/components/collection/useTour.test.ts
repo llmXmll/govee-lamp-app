@@ -4,6 +4,13 @@ import { RED, TOUR_STEP_MS } from '@/lib/collections';
 
 import { useTour, type TourDeps } from './useTour';
 
+/** Every tour started in a test ends after it, so the module-scope running flag never leaks. */
+const started: { finish: () => void }[] = [];
+afterEach(async () => {
+  for (const d of started.splice(0)) d.finish();
+  await act(async () => {});
+});
+
 function deps() {
   let finish: () => void = () => {};
   const d: TourDeps & { finish: () => void } = {
@@ -17,6 +24,7 @@ function deps() {
     stopPlayer: jest.fn(),
     finish: () => finish(),
   };
+  started.push(d);
   return d;
 }
 
@@ -63,6 +71,23 @@ describe('useTour', () => {
     await act(async () => result.current.start());
     expect(d.run).toHaveBeenCalledTimes(2);
     expect(result.current.running).toBe(true);
+  });
+
+  it('running is per collection, not per screen instance: a fresh screen shows the tour still running and never restarts it', async () => {
+    const d = deps();
+    const a = await renderHook(() => useTour(RED, d));
+    await act(async () => a.result.current.start());
+    await a.unmount();
+    const b = await renderHook(() => useTour(RED, d));
+    expect(b.result.current.running).toBe(true);
+    await act(async () => b.result.current.start());
+    expect(d.run).toHaveBeenCalledTimes(1);
+    const other = await renderHook(() => useTour({ ...RED, id: 'ocean' }, d));
+    expect(other.result.current.running).toBe(false);
+    await act(async () => b.result.current.stop());
+    expect(b.result.current.running).toBe(false);
+    const c = await renderHook(() => useTour(RED, d));
+    expect(c.result.current.running).toBe(false);
   });
 
   it('a sequence ending after unmount does not set state', async () => {
