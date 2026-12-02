@@ -521,7 +521,8 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
       if (target && shown && framesEqual(shown, target)) target = null;
     }
     if (target === null) return; // the stream caught up: the timer rests until the next frame()
-    if (t - cadenceBusyAt > LAN_TRANSPORT_TIMING.cadenceIdleMs) return; // nothing to send for a long while: rest too
+    // nothing to send for a long while: rest too (not while a send is stuck: the target still has to go out after it)
+    if (!cadenceInFlight && t - cadenceBusyAt > LAN_TRANSPORT_TIMING.cadenceIdleMs) return;
     cadenceTimer = setTimer(tick, cadenceGapMs());
   }
 

@@ -912,6 +912,20 @@ describe('frame cadence', () => {
     expect(lampLevels(series[series.length - 1].frame).r).toBe(0);
   });
 
+  test('a send stuck for over 2 s does not rest the cadence: the pending target still goes out when the send settles', async () => {
+    const b = await streaming();
+    b.state.sendDelayMs = 2500;
+    await b.t.frame!(frameOf(solid(RED)));
+    await jest.advanceTimersByTimeAsync(100);
+    await b.t.frame!(frameOf(solid(BLUE)));
+    await jest.advanceTimersByTimeAsync(2399);
+    expect(b.sent).toHaveLength(1); // the first send still holds the queue at 2499 ms
+    await jest.advanceTimersByTimeAsync(101);
+    expect(b.sent).toHaveLength(2);
+    expect(b.sent[1].at).toBe(2500); // the tick right after the send settled
+    expect(items(b.sent[1].d)).toEqual([toBase64(segColor(BLUE, [0, 1, 2, 3, 4, 5, 6]))]);
+  });
+
   test('a tick whose previous cadence send is not handed off yet is skipped, not queued', async () => {
     const b = await streaming({ maxFps: 20 });
     b.state.sendDelayMs = 120; // the client queue is slow to hand off
