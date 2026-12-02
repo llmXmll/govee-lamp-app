@@ -684,8 +684,9 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
   /**
    * razer runs on one clock: the player's tick. Its frame, rendered for that very moment, leaves at
    * once and unchanged. (A second cadence here beat against the player's timer: a tick with nothing
-   * new, then a double step, which showed as a catch on the real lamp. The lamp fades from frame to
-   * frame by itself, so easing on top of it only added lag.) The first frame arms the channel and
+   * new, then a double step, which showed as a catch on the real lamp. The lamp applies a
+   * razer frame at once and pauses on its own several times a second, so a second easing stage on
+   * top only added lag.) The first frame arms the channel and
    * waits out the settle (§5.3 rule 1); the newest frame handed over meanwhile is the one sent.
    */
   function razerFrame() {

@@ -80,14 +80,15 @@ export const razerZones = (caps: LampCapabilities): 7 | 14 => (caps.icCount === 
 export const paintedSegments = (caps: LampCapabilities): 7 | 14 =>
   razerOpen(caps) && razerZones(caps) === 14 ? 14 : caps.segments;
 
-/** The send rate of the frame path in use: razer's ceiling when it is open, else ptReal's. */
 /**
- * The most razer frames a second that still look smooth. Measured on a real H8076A (60 fps video of
- * sweeps at 20, 30, 45 and 60): the lamp fades between frames by itself, and above 30 it starts to
- * bunch frames and jump (about 1 jump a second at 45, 3 at 60).
+ * The most razer frames a second that still look smooth. Measured on a real H8076A (60 and 120 fps
+ * video): the lamp applies each frame at once, with no fade of its own, and several times a second
+ * it goes quiet for about 100 ms and then shows the held frames in a burst. 30 a second on one
+ * clock looked best; above 30 it bunches more and jumps (about 1 jump a second at 45, 3 at 60).
  */
 export const RAZER_SMOOTH_MAX_HZ = 30;
 
+/** The send rate of the frame path in use: razer's ceiling when it is open, else ptReal's. */
 export const streamHz = (caps: LampCapabilities): number =>
   Math.max(1, razerOpen(caps) ? Math.min(caps.razerMaxHz, RAZER_SMOOTH_MAX_HZ) : caps.maxFrameHz);
 
