@@ -2152,17 +2152,36 @@ describe('turning off holds a look still waiting (plan 2 task 6)', () => {
   });
 
   test('the held look is recorded by the flash limiter only when it is sent (flashLimiter.recorded(t) unchanged while held)', async () => {
-    const { svc } = await offWithBlueWaiting();
-    const held = svc.flashLimiter.recorded(monotonicNow());
+    const { svc, log } = await lampWith({}, 30);
+    log.length = 0;
     const levels = jest.spyOn(svc.flashLimiter, 'admitLevels');
     const opaque = jest.spyOn(svc.flashLimiter, 'admitOpaque');
+    await Promise.all([svc.setColor(red), svc.setColor(blue), svc.power(false)]);
+    // Three manual controls, recorded when tapped (red, blue, off); holding blue records nothing of its own.
+    expect(levels).toHaveBeenCalledTimes(3);
+    const held = svc.flashLimiter.recorded(monotonicNow());
     await sleep(50);
     expect(svc.flashLimiter.recorded(monotonicNow())).toEqual(held); // nothing recorded while held
-    expect(levels).not.toHaveBeenCalled();
+    expect(levels).toHaveBeenCalledTimes(3);
     await svc.power(true);
-    // The power change is recorded once (a manual control); sending the held look records nothing more.
-    expect(levels).toHaveBeenCalledTimes(1);
+    // The power change is recorded once more (a manual control); sending the held look records nothing.
+    expect(levels).toHaveBeenCalledTimes(4);
     expect(opaque).not.toHaveBeenCalled();
+    expect(cmds(log).slice(2)).toEqual([
+      ['power', true],
+      ['color', blue],
+    ]);
+  });
+
+  test('an off tap then an on tap within one round trip: the transport gets [power false, power true, color blue], never a colour while off', async () => {
+    const { svc, demo, log } = await offWithBlueWaiting();
+    await Promise.all([svc.power(false), svc.power(true)]);
+    expect(cmds(log).slice(2)).toEqual([
+      ['power', false],
+      ['power', true],
+      ['color', blue],
+    ]);
+    expect(await demo.queryState()).toMatchObject({ on: true, color: blue });
   });
 
   test('a paint the lamp missed while it was being turned off is retried after power on, not while off', async () => {

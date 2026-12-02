@@ -448,13 +448,13 @@ class LampServiceImpl implements LampService {
         this.takeOver();
         this.lookEpoch++;
         if (!change.on) this.holdLook();
+        // Restored now (not after the send), so an off tap meanwhile holds it again and a new look replaces it.
         const restored = change.on && this.restoreHeldLook();
         this.commitChange(change, record);
-        // The transport keeps call order: power leaves first, then the held look.
-        await Promise.all([
-          this.send('power', (t) => t.power(change.on)),
-          restored ? this.enqueue('look', () => this.lookRound()) : undefined,
-        ]);
+        await this.send('power', (t) => t.power(change.on));
+        // The held look leaves only once the power command has: the power lane may still be busy with
+        // an earlier off, and the look lane would otherwise hand the colour to an off lamp.
+        if (restored) await this.enqueue('look', () => this.lookRound());
         return;
       }
       case 'brightness': {
