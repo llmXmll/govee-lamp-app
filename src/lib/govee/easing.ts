@@ -37,6 +37,11 @@ export interface FrameEaserOptions {
    * False holds the frame: next() returns null and tries again at the next tick.
    */
   admit?: (frame: Frame, tMs: number) => boolean;
+  /**
+   * The transport's send period (1000 / sendHz). When given it replaces the period inferred from
+   * consecutive next() calls in the pass-through rule; absent, inference is the fallback.
+   */
+  sendIntervalMs?: number;
 }
 
 const DEFAULT_INTERVAL_MS = 100;
@@ -57,6 +62,7 @@ export function createFrameEaser(o: FrameEaserOptions = {}): FrameEaser {
   const defaultIntervalMs = clamp(o.defaultIntervalMs ?? DEFAULT_INTERVAL_MS, MIN_INTERVAL_MS, MAX_INTERVAL_MS);
   const freshGapMs = Math.max(4 * defaultIntervalMs, MIN_FRESH_GAP_MS);
   const admit = o.admit;
+  const givenSendPeriodMs = o.sendIntervalMs !== undefined && o.sendIntervalMs > 0 ? o.sendIntervalMs : null;
   let target: Frame | null = null;
   /** What was shown when the line to `target` began: its start. */
   let start: Frame | null = null;
@@ -118,7 +124,8 @@ export function createFrameEaser(o: FrameEaserOptions = {}): FrameEaser {
         frame = target;
       } else {
         const u = clamp((tMs - lineStartAt) / intervalMs, 0, 1);
-        const passThrough = sendPeriodMs !== null && intervalMs <= PASS_THROUGH_PERIODS * sendPeriodMs;
+        const period = givenSendPeriodMs ?? sendPeriodMs;
+        const passThrough = period !== null && intervalMs <= PASS_THROUGH_PERIODS * period;
         frame = u >= 1 || passThrough ? target : lerpFrame(start, target, u);
         if (framesEqual(frame, shownFrame)) return null; // nothing new to send yet
       }

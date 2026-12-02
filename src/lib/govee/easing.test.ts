@@ -288,6 +288,40 @@ describe('createFrameEaser', () => {
     expect(reds(ticks(easer, 34 * I + 5, 37 * I + 5, I))).toEqual([13, 98, 183, 255]);
   });
 
+  describe('sendIntervalMs replaces the inferred send period', () => {
+    test('with sendIntervalMs 50 and targets every 100 ms, easing engages (an intermediate frame)', () => {
+      const easer = createFrameEaser({ sendIntervalMs: 50 });
+      easer.setTarget(BLACK, 0);
+      easer.next(0);
+      easer.setTarget(BLACK, 100);
+      easer.setTarget(WHITE, 200);
+      // no steady ticks happened: inference alone would see a 250 ms period and pass the target through
+      expect(easer.next(250)).toEqual(grey(128));
+      expect(easer.next(300)).toEqual(WHITE);
+    });
+
+    test('with sendIntervalMs 50 and targets every 50 ms, the target passes through', () => {
+      const easer = createFrameEaser({ sendIntervalMs: 50 });
+      easer.setTarget(BLACK, 0);
+      easer.next(0);
+      easer.setTarget(BLACK, 50);
+      easer.setTarget(WHITE, 100);
+      // the first tick after the target: inference knows no period yet and would ease (u 0.1)
+      expect(easer.next(105)).toEqual(WHITE);
+      expect(easer.next(150)).toBeNull();
+    });
+
+    test('a fresh look does not disturb a given send interval', () => {
+      const easer = createFrameEaser({ sendIntervalMs: 50 });
+      easer.setTarget(BLACK, 0);
+      easer.next(0);
+      easer.setTarget(RED, 5000); // fresh
+      expect(easer.next(5000)).toEqual(RED);
+      easer.setTarget(WHITE, 5050); // 50 ms interval at a 50 ms send period: pass-through at once
+      expect(easer.next(5055)).toEqual(WHITE);
+    });
+  });
+
   test('a target with a different colors.length replaces shown at once', () => {
     const easer = createFrameEaser();
     easer.setTarget(BLACK, 0);
