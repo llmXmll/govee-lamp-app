@@ -3,37 +3,29 @@
  * Play all", a two-column grid of live cards (RoomLamp md, name, description, Play). The one on
  * the lamp shows "Playing" and a red outline. "Play all" tours the collection in order.
  */
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { ProgramCard } from '@/components/home/ProgramCard';
+import { useTour } from '@/components/collection/useTour';
 import { togglePlay } from '@/components/home/CollectionRow';
+import { ProgramCard } from '@/components/home/ProgramCard';
 import { AppText, Button, PressableScale, Screen, Icon } from '@/components/ui';
-import { Colors, gridItemWidth, gutter, HitTarget, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Colors, gridItemWidth, gutter, HitTarget, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { usePlayerState } from '@/hooks/usePlayer';
 import { findCollection, TOUR_STEP_MS, type Collection } from '@/lib/collections';
-import { haptic } from '@/lib/haptics';
 import { lamp } from '@/lib/lamp/service';
 
 const BACK_GLYPH = 24;
-
-/** Plays every program of the collection in turn, TOUR_STEP_MS each, round and round. */
-export function playAll(collection: Collection): void {
-  haptic('light');
-  void lamp.run({
-    kind: 'sequence',
-    repeat: 1000,
-    steps: collection.programs.flatMap((p) => [
-      { kind: 'runProgram' as const, programId: p.id },
-      { kind: 'wait' as const, ms: TOUR_STEP_MS },
-    ]),
-  });
-}
+/** Stands in for an unknown id so the hooks above the early return keep their order. */
+const MISSING: Collection = { id: 'red', name: '', title: '', programs: [] };
 
 export default function CollectionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const collection = findCollection(id);
+  const collection = findCollection(id) ?? MISSING;
+  const found = collection !== MISSING;
+  const focused = useIsFocused();
+  const tour = useTour(collection);
   const { programId } = usePlayerState();
   const { width } = useWindowDimensions();
   const inner = Math.min(width, MaxContentWidth) - 2 * gutter(width);
@@ -47,12 +39,17 @@ export default function CollectionScreen() {
         <AppText color="accent">Home</AppText>
       </PressableScale>
       <AppText variant="h3" numberOfLines={1} style={styles.navTitle}>
-        {collection?.title ?? 'Collection'}
+        {found ? collection.title : 'Collection'}
       </AppText>
-      {collection ? (
-        <PressableScale testID="collection-play-all" accessibilityLabel="Play all" onPress={() => playAll(collection)} scaleTo={0.98} style={styles.playAll}>
+      {found ? (
+        <PressableScale
+          testID={tour.running ? 'collection-stop-all' : 'collection-play-all'}
+          accessibilityLabel={tour.running ? 'Stop playing all' : 'Play all'}
+          onPress={tour.running ? tour.stop : tour.start}
+          scaleTo={0.98}
+          style={styles.playAll}>
           <AppText color="accent" style={styles.playAllText}>
-            Play all
+            {tour.running ? 'Stop' : 'Play all'}
           </AppText>
         </PressableScale>
       ) : (
@@ -61,7 +58,7 @@ export default function CollectionScreen() {
     </View>
   );
 
-  if (!collection) {
+  if (!found) {
     return (
       <Screen testID="collection-screen" tabBar={false}>
         {nav}
@@ -77,6 +74,14 @@ export default function CollectionScreen() {
   return (
     <Screen testID="collection-screen" tabBar={false}>
       {nav}
+      {tour.running ? (
+        <View testID="collection-tour-hint" style={styles.hint}>
+          <View style={styles.hintDot} />
+          <AppText variant="caption" color="textDim" style={styles.hintText}>
+            {`Playing all · ${Math.round(TOUR_STEP_MS / 1000)} s each`}
+          </AppText>
+        </View>
+      ) : null}
       <View style={styles.grid}>
         {collection.programs.map((program) => (
           <ProgramCard
@@ -89,6 +94,7 @@ export default function CollectionScreen() {
             program={program}
             segments={lamp.profile.segments}
             playing={programId === program.id}
+            active={focused}
             onPress={() => togglePlay(program, programId)}
           />
         ))}
@@ -124,6 +130,28 @@ const styles = StyleSheet.create({
     minHeight: HitTarget,
   },
   playAllText: {
+    fontWeight: '600',
+  },
+  hint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    minHeight: HitTarget - Spacing.sm,
+    borderRadius: Radius.md,
+    borderCurve: 'continuous',
+    backgroundColor: Colors.accentTint,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: Colors.accentEdge,
+  },
+  hintDot: {
+    width: Spacing.sm,
+    height: Spacing.sm,
+    borderRadius: Radius.pill,
+    borderCurve: 'continuous',
+    backgroundColor: Colors.accent,
+  },
+  hintText: {
     fontWeight: '600',
   },
   missing: {

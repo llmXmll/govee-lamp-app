@@ -3,7 +3,7 @@
  * tiles in one horizontal row, tour order, the playing one outlined. Tapping a tile plays it;
  * tapping the playing one stops.
  */
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { View } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
@@ -26,6 +26,7 @@ export function togglePlay(program: LightProgram, playingId: string | null): voi
 
 export function CollectionRow({ collection }: { collection: Collection }) {
   const router = useRouter();
+  const focused = useIsFocused();
   const { programId } = usePlayerState();
   const segments = lamp.profile.segments;
   return (
@@ -47,6 +48,7 @@ export function CollectionRow({ collection }: { collection: Collection }) {
             program={program}
             segments={segments}
             playing={programId === program.id}
+            active={focused}
             onPress={() => togglePlay(program, programId)}
           />
         ))}

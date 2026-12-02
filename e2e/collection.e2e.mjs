@@ -34,11 +34,20 @@ export default async (t) => {
     await t.screenshot('collection');
   });
 
-  await t.step('Play all starts the tour from the first program', async () => {
+  await t.step('Play all starts the tour from the first program and turns into Stop', async () => {
     await t.page.getByTestId('collection-play-all').click();
     await t.page.waitForTimeout(300);
     const chip = await t.page.getByTestId('collection-play-builtin-red-plasma-blade').textContent();
     if (!chip?.includes('Playing')) throw new Error(`first chip after Play all: ${chip}`);
+    await t.expectVisible('collection-stop-all');
+    await t.expectVisible('Playing all · 30 s each');
+    if (await t.page.getByTestId('collection-play-all').count()) throw new Error('Play all still offered while the tour runs');
+    await t.page.getByTestId('collection-stop-all').click();
+    await t.page.waitForTimeout(300);
+    await t.expectVisible('collection-play-all');
+    if (await t.page.getByTestId('collection-tour-hint').count()) throw new Error('hint still shown after Stop');
+    const after = await t.page.getByTestId('collection-play-builtin-red-plasma-blade').textContent();
+    if (after?.includes('Playing')) throw new Error('first card still playing after Stop');
   });
 
   await t.step('the other collections open by id', async () => {

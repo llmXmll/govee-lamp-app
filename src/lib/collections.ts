@@ -6,6 +6,7 @@ import { AURORA_COLLECTION } from './engine/auroraCollection';
 import { NEON_COLLECTION } from './engine/neonCollection';
 import { OCEAN_COLLECTION } from './engine/oceanCollection';
 import type { LightProgram } from './engine/program';
+import type { SequenceAction } from './lamp/actions';
 import { RED_COLLECTION } from './engine/redCollection';
 import { SUNSET_COLLECTION } from './engine/sunsetCollection';
 
@@ -47,3 +48,18 @@ export function findCollection(id: string | string[] | undefined): Collection | 
 
 /** Milliseconds each program plays during "Play all". */
 export const TOUR_STEP_MS = 30_000;
+
+/** How many times the tour goes round (the lamp service clamps a sequence's repeat to its maximum). */
+export const TOUR_ROUNDS = 100;
+
+/** "Play all": every program in tour order, TOUR_STEP_MS each, round and round, as one sequence action. */
+export function tourAction(collection: Collection): SequenceAction {
+  return {
+    kind: 'sequence',
+    repeat: TOUR_ROUNDS,
+    steps: collection.programs.flatMap((p) => [
+      { kind: 'runProgram' as const, programId: p.id },
+      { kind: 'wait' as const, ms: TOUR_STEP_MS },
+    ]),
+  };
+}

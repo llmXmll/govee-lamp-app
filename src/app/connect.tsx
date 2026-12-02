@@ -14,20 +14,14 @@ import { useSecret } from '@/hooks/useSecret';
 import { discoverLamps, isLanAvailable, probeLamp } from '@/lib/govee/discovery';
 import type { DiscoveredLamp } from '@/lib/govee/types';
 import { haptic } from '@/lib/haptics';
+import { isValidIp } from '@/lib/ip';
 import { connectLamp } from '@/lib/lamp/connection';
 import { useAppStore } from '@/lib/store/store';
 
-const IP = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 const GLYPH = 18;
 const CLOSE_GLYPH = 20;
 /** Shown instead of a scan where UDP is unavailable (web, tests). */
 const SCAN_NOTE = 'Scanning works in the iPhone app';
-
-/** "192.168.1.42" with every part 0-255. */
-export function isValidIp(text: string): boolean {
-  const m = IP.exec(text.trim());
-  return !!m && m.slice(1).every((part) => Number(part) <= 255);
-}
 
 function Step({ icon, title, children }: { icon: IconName; title: string; children: React.ReactNode }) {
   return (
@@ -49,6 +43,7 @@ export default function ConnectScreen() {
   const router = useRouter();
   const status = useConnectionStatus();
   const setConnection = useAppStore((s) => s.setConnection);
+  const setSettings = useAppStore((s) => s.setSettings);
   const connection = useAppStore((s) => s.connection);
   const cloudKey = useSecret('goveeApiKey');
   const [scanning, setScanning] = useState(false);
@@ -66,6 +61,7 @@ export default function ConnectScreen() {
   const use = async (lampFound: DiscoveredLamp) => {
     setBusy(true);
     setConnection({ ip: lampFound.ip, device: lampFound.device, sku: lampFound.sku, lastSeenAt: Date.now() });
+    setSettings({ transportPreference: 'lan' });
     const result = await connectLamp();
     setBusy(false);
     haptic(result.error ? 'warning' : 'success');
@@ -80,9 +76,15 @@ export default function ConnectScreen() {
     setScanning(true);
     setScanNote(null);
     setFound([]);
-    const lamps = await discoverLamps({ onFound: (l) => setFound((prev) => (prev.some((p) => p.ip === l.ip) ? prev : [...prev, l])) });
-    setScanning(false);
-    if (lamps.length === 0) setScanNote('No lamp answered. Is LAN Control on and the phone on the same Wi-Fi?');
+    try {
+      const lamps = await discoverLamps({ onFound: (l) => setFound((prev) => (prev.some((p) => p.ip === l.ip) ? prev : [...prev, l])) });
+      if (lamps.length === 0) setScanNote('No lamp answered. Is LAN Control on and the phone on the same Wi-Fi?');
+    } catch {
+      haptic('warning');
+      setScanNote('The scan failed. Check that Local Network access is allowed for Lamp Studio.');
+    } finally {
+      setScanning(false);
+    }
   };
 
   const manual = async () => {
@@ -93,8 +95,14 @@ export default function ConnectScreen() {
     }
     setProbing(true);
     setManualError(null);
-    const lampFound = await probeLamp(text);
-    setProbing(false);
+    let lampFound: DiscoveredLamp | null = null;
+    try {
+      lampFound = await probeLamp(text);
+    } catch {
+      lampFound = null;
+    } finally {
+      setProbing(false);
+    }
     if (!lampFound) {
       haptic('warning');
       setManualError(lanAvailable ? `No lamp answered at ${text}. Check LAN Control and the IP.` : `No lamp answered at ${text}. Connecting over Wi-Fi works in the iPhone app.`);
@@ -106,6 +114,7 @@ export default function ConnectScreen() {
   const saveKey = async () => {
     setBusy(true);
     await cloudKey.save(key.trim() || null);
+    setSettings({ transportPreference: 'auto' });
     const result = await connectLamp();
     setBusy(false);
     haptic(result.error ? 'warning' : 'success');
@@ -114,6 +123,7 @@ export default function ConnectScreen() {
 
   const demo = async () => {
     setBusy(true);
+    setSettings({ transportPreference: 'demo' });
     await connectLamp();
     setBusy(false);
     goHome();

@@ -48,8 +48,10 @@ export default async (t) => {
   await t.step('a quick swatch paints the whole lamp', async () => {
     await t.page.getByTestId('swatch-#ff0000').click();
     await t.page.waitForTimeout(200);
-    const l = await label('lamp-preview-seg-7');
-    if (!l?.includes('#ff0000')) throw new Error(`seg 7 after red: ${l}`);
+    const n = await t.page.locator('[data-testid^="lamp-preview-seg-"]').count();
+    const mid = Math.floor(n / 2);
+    const l = await label(`lamp-preview-seg-${mid}`);
+    if (!l?.includes('#ff0000')) throw new Error(`seg ${mid} after red: ${l}`);
     const hero = await t.page.getByTestId('home-program-name').textContent();
     if (!hero?.includes('Red')) throw new Error(`hero name after red: ${hero}`);
   });

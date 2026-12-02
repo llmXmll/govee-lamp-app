@@ -23,3 +23,17 @@ describe('collections', () => {
     expect(findCollection(undefined)).toBeNull();
   });
 });
+
+describe('tourAction', () => {
+  it('is a long sequence of runProgram + wait pairs in tour order', () => {
+    const { tourAction, TOUR_STEP_MS } = require('./collections');
+    const action = tourAction(RED);
+    expect(action.kind).toBe('sequence');
+    expect(action.repeat).toBeGreaterThanOrEqual(100);
+    expect(action.steps).toHaveLength(24);
+    RED.programs.forEach((p, i) => {
+      expect(action.steps[2 * i]).toEqual({ kind: 'runProgram', programId: p.id });
+      expect(action.steps[2 * i + 1]).toEqual({ kind: 'wait', ms: TOUR_STEP_MS });
+    });
+  });
+});

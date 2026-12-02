@@ -16,6 +16,8 @@ export type ProgramCardProps = {
   /** lamp.profile.segments */
   segments: number;
   playing: boolean;
+  /** True while the card's screen is on view (`useIsFocused()`): its lamp animates only then. */
+  active: boolean;
   onPress: () => void;
   variant?: 'tile' | 'gallery';
   width?: number;
@@ -35,8 +37,8 @@ const BADGE_GLYPH = 10;
 const CHIP_HEIGHT = 36;
 const CHIP_GLYPH = 12;
 
-export function ProgramCard({ program, segments, playing, onPress, variant = 'tile', width, style, testID, lampTestID, playTestID }: ProgramCardProps) {
-  const { colors, frame } = useProgramPreview(program, segments);
+export function ProgramCard({ program, segments, playing, active, onPress, variant = 'tile', width, style, testID, lampTestID, playTestID }: ProgramCardProps) {
+  const { colors, frame } = useProgramPreview({ program, active, segments });
   const lamp = <RoomLamp testID={lampTestID} colors={colors} brightness={100} on size="md" animatedFrame={frame} />;
   const label = `${program.name}${playing ? ', playing' : ''}`;
 
