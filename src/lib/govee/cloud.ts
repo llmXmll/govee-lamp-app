@@ -172,11 +172,15 @@ export function createCloudTransport(o: CloudTransportOptions): CloudTransport {
       const s = await client.state(sku, device);
       if (!s) return null;
       if (s.online === false) throw new LampError(OFFLINE, 'unreachable');
-      const kelvin = typeof s.colorTemperatureK === 'number' && s.colorTemperatureK > 0 ? s.colorTemperatureK : null;
-      const color: RGB | null = kelvin === null && typeof s.colorRgb === 'number' ? fromInt(s.colorRgb) : null;
-      const state: Partial<LampState> = { reachable: true, kelvin, color, updatedAt: Date.now(), source: 'cloud' };
+      // Only what the answer carried: a partial answer must not clear a known colour.
+      const state: Partial<LampState> = { reachable: true, updatedAt: Date.now(), source: 'cloud' };
       if (typeof s.powerSwitch === 'number') state.on = s.powerSwitch === 1;
       if (typeof s.brightness === 'number') state.brightness = s.brightness;
+      if (typeof s.colorTemperatureK === 'number') state.kelvin = s.colorTemperatureK > 0 ? s.colorTemperatureK : null;
+      if (typeof s.colorRgb === 'number') {
+        const color: RGB | null = state.kelvin ? null : fromInt(s.colorRgb); // 0 K means colour mode (§7.4)
+        state.color = color;
+      }
       return state;
     },
   };

@@ -268,6 +268,12 @@ test('queryState -> {on, brightness, color | kelvin}; online false -> rejects un
   });
   await expect(run(white.t.queryState())).resolves.toMatchObject({ on: false, brightness: 50, color: null, kelvin: 2700 });
 
+  const partial = await connected({ state: [cap('online', true), cap('powerSwitch', 1), cap('brightness', 5)] });
+  const got = await run(partial.t.queryState());
+  expect(got).toMatchObject({ on: true, brightness: 5 });
+  expect(got).not.toHaveProperty('color'); // a partial answer must not clear a known colour
+  expect(got).not.toHaveProperty('kelvin');
+
   const offline = await connected({ state: [cap('online', false), cap('powerSwitch', 1)] });
   await expect(run(offline.t.queryState())).rejects.toMatchObject({ code: 'unreachable' });
 });

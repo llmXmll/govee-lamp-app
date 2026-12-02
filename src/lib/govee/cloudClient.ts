@@ -6,7 +6,8 @@
  * device, entries leave in call order. A new value for a key that is still waiting replaces that
  * entry's value in place (a slider drag sends its last value, not every tick). A caller's promise
  * resolves on success, rejects on the mapped error, or resolves at `settleMs` while its value stays
- * queued; a failure after that is reported by rejecting the device's next call once. A value still
+ * queued; a failure after that is reported by rejecting the device's next call once (that call is
+ * still sent). A value still
  * unsent after `maxWaitMs` is dropped (`rate_limited`). HTTP 429 pauses the device for `Retry-After`
  * (at most 3600 s) or 60 s. The queues live at module level, keyed by device, so two clients for the
  * same lamp share one budget.
@@ -108,7 +109,7 @@ interface Entry {
   /** false: a read nobody waits for any more is dropped instead of spending a slot. */
   keep: boolean;
   waiters: Waiter[];
-  dropTimer: ReturnType<typeof setTimeout>;
+  dropTimer: ReturnType<typeof setTimeout> | undefined;
 }
 
 interface DeviceQueue {
@@ -117,8 +118,8 @@ interface DeviceQueue {
   lastStartedAt: number;
   pausedUntil: number;
   timer: ReturnType<typeof setTimeout> | null;
-  /** A failure of a value whose callers had already settled; the next call rejects with it. */
-  deferredError: LampError | null;
+  /** A failure of a value whose callers had already settled; the device's next call (within maxWaitMs) rejects with it. */
+  deferredError: { error: LampError; at: number } | null;
 }
 
 const STATE_KEY = '\u0000state';
@@ -153,8 +154,16 @@ function settleWaiter(w: Waiter, error: unknown, value?: unknown) {
 /** Ends an entry: pending callers hear the outcome; a failure nobody can hear waits for the next call. */
 function finish(q: DeviceQueue, entry: Entry, error: LampError | null, value?: unknown) {
   const pending = entry.waiters.filter((w) => !w.settled);
-  if (error && pending.length === 0) q.deferredError = error;
+  if (error && pending.length === 0) q.deferredError = { error, at: Date.now() };
   for (const w of pending) settleWaiter(w, error, value);
+}
+
+/** Drops the entry if it is still waiting after maxWaitMs (`rate_limited`). */
+function dropLater(q: DeviceQueue, entry: Entry): ReturnType<typeof setTimeout> {
+  return setTimeout(() => {
+    removeEntry(q, entry);
+    finish(q, entry, new LampError(MESSAGES.rate_limited, 'rate_limited'));
+  }, CLOUD_TIMING.maxWaitMs);
 }
 
 function removeEntry(q: DeviceQueue, entry: Entry) {
@@ -209,6 +218,8 @@ function enqueue<T>(q: DeviceQueue, o: EnqueueOptions): Promise<T> {
     if (entry) {
       entry.run = o.run;
       entry.owner = o.owner;
+      clearTimeout(entry.dropTimer); // the new value starts its own 15 s wait
+      entry.dropTimer = dropLater(q, entry);
     } else {
       const fresh: Entry = {
         key: o.key,
@@ -216,11 +227,9 @@ function enqueue<T>(q: DeviceQueue, o: EnqueueOptions): Promise<T> {
         run: o.run,
         keep: o.keep,
         waiters: [],
-        dropTimer: setTimeout(() => {
-          removeEntry(q, fresh);
-          finish(q, fresh, new LampError(MESSAGES.rate_limited, 'rate_limited'));
-        }, CLOUD_TIMING.maxWaitMs),
+        dropTimer: undefined,
       };
+      fresh.dropTimer = dropLater(q, fresh);
       entry = fresh;
       q.entries.push(entry);
     }
@@ -316,11 +325,16 @@ export function createCloudClient(o: CloudClientOptions): CloudClient {
     payload: capability ? { sku, device, capability } : { sku, device },
   });
 
-  /** Rejects once with an error that struck after its callers had settled. */
-  function deferred(q: DeviceQueue): LampError | null {
-    const e = q.deferredError;
+  /**
+   * Takes the error that struck after its callers had settled, once; one older than maxWaitMs is
+   * forgotten. The call that reports it is still enqueued and sent: only its promise rejects.
+   */
+  function reporting<T>(q: DeviceQueue, queued: Promise<T>): Promise<T> {
+    const d = q.deferredError;
     q.deferredError = null;
-    return e;
+    if (!d || Date.now() - d.at > CLOUD_TIMING.maxWaitMs) return queued;
+    queued.catch(() => undefined); // its outcome is heard through the next call, as any settled value's
+    return Promise.reject(d.error);
   }
 
   return {
@@ -337,14 +351,12 @@ export function createCloudClient(o: CloudClientOptions): CloudClient {
 
     control(sku, device, cap, key = cap.instance) {
       const q = queueFor(device);
-      const e = deferred(q);
-      if (e) return Promise.reject(e);
       // §7.5 rule 4: a pending state read gives way to a write.
       for (const read of q.entries.filter((en) => en.key === STATE_KEY)) {
         removeEntry(q, read);
         finish(q, read, null, null);
       }
-      return enqueue<void>(q, {
+      return reporting(q, enqueue<void>(q, {
         key,
         owner,
         keep: true,
@@ -354,14 +366,12 @@ export function createCloudClient(o: CloudClientOptions): CloudClient {
           if (status !== undefined && status !== 'success') throw new LampError(MESSAGES.unsupported, 'unsupported');
         },
         onSettle: (resolve) => resolve(undefined),
-      });
+      }));
     },
 
     state(sku, device) {
       const q = queueFor(device);
-      const e = deferred(q);
-      if (e) return Promise.reject(e);
-      return enqueue<Record<string, unknown> | null>(q, {
+      return reporting(q, enqueue<Record<string, unknown> | null>(q, {
         key: STATE_KEY,
         owner,
         keep: false,
@@ -375,14 +385,12 @@ export function createCloudClient(o: CloudClientOptions): CloudClient {
           return out;
         },
         onSettle: (resolve) => resolve(null),
-      });
+      }));
     },
 
     scenes(sku, device) {
       const q = queueFor(device);
-      const e = deferred(q);
-      if (e) return Promise.reject(e);
-      return enqueue<CloudScene[]>(q, {
+      return reporting(q, enqueue<CloudScene[]>(q, {
         key: SCENES_KEY,
         owner,
         keep: false,
@@ -402,7 +410,7 @@ export function createCloudClient(o: CloudClientOptions): CloudClient {
           return out;
         },
         onSettle: (_resolve, reject) => reject(new LampError(MESSAGES.timeout, 'timeout')),
-      });
+      }));
     },
 
     close() {

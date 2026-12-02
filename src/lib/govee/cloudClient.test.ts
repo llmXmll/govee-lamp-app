@@ -138,7 +138,7 @@ test('every control() settles within 4500 ms even while its value waits for a sl
   expect(requests).toHaveLength(2);
 });
 
-test('a failure of a value whose caller already resolved rejects the next call once', async () => {
+test('a failure of a value whose caller already resolved rejects the next call once, and that call still goes out', async () => {
   const { requests, fetch } = recorder((_req, i) => (i === 1 ? { status: 401, json: null } : { json: ok() }));
   const device = nextDevice();
   const c = client(fetch);
@@ -147,11 +147,52 @@ test('a failure of a value whose caller already resolved rejects the next call o
   await jest.advanceTimersByTimeAsync(CLOUD_TIMING.settleMs);
   await expect(second).resolves.toBeUndefined(); // settled while still queued
   await jest.advanceTimersByTimeAsync(6000);
-  expect(requests).toHaveLength(2);
-  await expect(c.control(SKU, device, brightness(3))).rejects.toMatchObject({ code: 'auth' });
-  const next = c.control(SKU, device, brightness(4));
+  expect(requests).toHaveLength(2); // brightness 2 answered 401 after its caller had settled
+  const third = c.control(SKU, device, brightness(3));
+  await expect(third).rejects.toMatchObject({ code: 'auth' });
   await jest.advanceTimersByTimeAsync(6000);
-  await expect(next).resolves.toBeUndefined();
+  expect(requests).toHaveLength(3); // the rejected call's value is sent all the same
+  expect((requests[2].body as { payload: { capability: CloudCapability } }).payload.capability.value).toBe(3);
+  const fourth = c.control(SKU, device, brightness(4));
+  await jest.advanceTimersByTimeAsync(6000);
+  await expect(fourth).resolves.toBeUndefined(); // reported once
+  expect(requests).toHaveLength(4);
+});
+
+test('a deferred failure older than 15 s is forgotten: the next call is not rejected', async () => {
+  const { requests, fetch } = recorder((_req, i) => (i === 1 ? { status: 401, json: null } : { json: ok() }));
+  const device = nextDevice();
+  const c = client(fetch);
+  void c.control(SKU, device, brightness(1));
+  void c.control(SKU, device, brightness(2));
+  await jest.advanceTimersByTimeAsync(6000);
+  expect(requests).toHaveLength(2);
+  await jest.advanceTimersByTimeAsync(CLOUD_TIMING.maxWaitMs + 1);
+  const later = c.control(SKU, device, brightness(3));
+  await jest.advanceTimersByTimeAsync(0);
+  await expect(later).resolves.toBeUndefined();
+  expect(requests).toHaveLength(3);
+});
+
+test('a waiting value that keeps being replaced is not dropped at 15 s; it is dropped 15 s after its last replacement', async () => {
+  const { requests, fetch } = recorder((_req, i) =>
+    i === 0 ? { status: 429, headers: { 'Retry-After': '100' } } : { json: ok() },
+  );
+  const device = nextDevice();
+  const c = client(fetch);
+  await expect(c.control(SKU, device, brightness(1))).rejects.toMatchObject({ code: 'rate_limited' });
+  const outcomes: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    void c.control(SKU, device, brightness(10 + i)).then(
+      () => outcomes.push('ok'),
+      (e: LampError) => outcomes.push(e.code),
+    );
+    await jest.advanceTimersByTimeAsync(5000); // 30 s of slider, well past the first tick's 15 s
+  }
+  expect(outcomes).toEqual(['ok', 'ok', 'ok', 'ok', 'ok', 'ok']); // every caller settled at 4500 ms, nothing dropped yet
+  await jest.advanceTimersByTimeAsync(CLOUD_TIMING.maxWaitMs - 5000 + 1); // 15 s after the last replacement
+  await expect(c.control(SKU, device, brightness(99))).rejects.toMatchObject({ code: 'rate_limited' });
+  expect(requests).toHaveLength(1);
 });
 
 test('a value still unsent after 15000 ms is dropped and the next call rejects rate_limited', async () => {
@@ -186,9 +227,9 @@ test('429 with Retry-After: 20 pauses the device 20 s; without the header 60 s; 
     const device = nextDevice();
     const c = client(fetch);
     await expect(c.control(SKU, device, brightness(1))).rejects.toMatchObject({ code: 'rate_limited' });
-    // a fresh write every 5 s keeps a value queued without any of them waiting 15 s
+    // a fresh write every 5 s keeps one value queued; each replacement restarts its 15 s wait
     const t0 = Date.now();
-    while (Date.now() - t0 < pauseMs - 1000) {
+    while (Date.now() - t0 + 5000 < pauseMs) {
       void c.control(SKU, device, brightness(2)).catch(() => undefined);
       await jest.advanceTimersByTimeAsync(5000);
     }
