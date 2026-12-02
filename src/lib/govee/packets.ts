@@ -123,7 +123,9 @@ export function utf8Decode(b: Uint8Array): string {
 // 20-byte frames (PROTOCOL.md §3)
 // ---------------------------------------------------------------------------
 
-const clampInt = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, Math.round(v)));
+/** Rounds and clamps; a non-finite input (NaN, Infinity from a bad division) falls back to the low bound. */
+const clampInt = (v: number, lo: number, hi: number): number =>
+  Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : lo;
 
 /** A 20-byte frame: body zero-padded to byte 18, byte 19 = XOR of bytes 0-18 (§3.1). */
 export function frame(...body: number[]): Uint8Array {
@@ -183,6 +185,7 @@ export const WHITE_COMPANION: ReadonlyMap<number, RGB> = new Map<number, RGB>(
 
 const WHITE_MIN_K = 2200;
 const WHITE_MAX_K = 6500;
+const clampKelvin = (k: number): number => (Number.isFinite(k) ? Math.min(WHITE_MAX_K, Math.max(WHITE_MIN_K, k)) : WHITE_MIN_K);
 
 /**
  * `33 05 15 01 ff ff ff <K hi> <K lo> <Rw Gw Bw> <mask>` (§3.5.4). The Kelvin is clamped to
@@ -190,18 +193,21 @@ const WHITE_MAX_K = 6500;
  * the rounded value is sent and used for the companion lookup, so the two always agree.
  */
 export function white(kelvin: number, segments: number[]): Uint8Array {
-  const clamped = Math.min(WHITE_MAX_K, Math.max(WHITE_MIN_K, kelvin));
-  const k = Math.floor(clamped / 100 + 0.5) * 100;
+  const k = Math.floor(clampKelvin(kelvin) / 100 + 0.5) * 100;
   const c = WHITE_COMPANION.get(k);
   if (!c) throw new RangeError(`no white companion for ${k} K`);
   const [lo, hi] = segMask(segments);
   return frame(0x33, 0x05, 0x15, 0x01, 0xff, 0xff, 0xff, (k >> 8) & 0xff, k & 0xff, c.r, c.g, c.b, lo, hi);
 }
 
-/** `33 05 15 02 <pct> <mask>` segment brightness, clamped to 0-100 (§3.5.5). */
+/**
+ * `33 05 15 02 <pct> <mask>` segment brightness, clamped to 0-100 (§3.5.5).
+ * Level 0 is untested over the frame (the cloud allows it); callers paint black instead.
+ */
 export function segLevel(percent: number, segments: number[]): Uint8Array {
   const [lo, hi] = segMask(segments);
-  return frame(0x33, 0x05, 0x15, 0x02, clampInt(percent, 0, 100), lo, hi);
+  const level = clampInt(percent, 0, 100); // DEVICE-CHECK L12: level 0 over ptReal is unverified
+  return frame(0x33, 0x05, 0x15, 0x02, level, lo, hi);
 }
 
 /** `33 a3 <on>`: the firmware's "gradual" register (§3.5.7). */
@@ -280,10 +286,10 @@ export const lan = {
     cmd: 'colorwc',
     data: { color: { r: rgb.r, g: rgb.g, b: rgb.b }, colorTemInKelvin: 0 },
   }),
-  /** Kelvin with colour `0,0,0` (§2.4.3). */
+  /** Kelvin (clamped to 2200-6500, never the cloud's 2000/9000) with colour `0,0,0` (§2.4.3). */
   white: (kelvin: number): LanDatagram => ({
     cmd: 'colorwc',
-    data: { color: { r: 0, g: 0, b: 0 }, colorTemInKelvin: Math.round(kelvin) },
+    data: { color: { r: 0, g: 0, b: 0 }, colorTemInKelvin: Math.round(clampKelvin(kelvin)) },
   }),
   devStatus: (): LanDatagram => ({ cmd: 'devStatus', data: {} }),
   status: (): LanDatagram => ({ cmd: 'status', data: {} }),
@@ -371,6 +377,7 @@ export function parseDevStatus(d: LanDatagram): DevStatus | null {
  * the flag right after it. Null when there is no such frame.
  */
 export function parseStatusArmed(d: LanDatagram): boolean | null {
+  // DEVICE-CHECK L7: the status reply and its B2 flag are an H6008 capture, unverified on the H8076
   if (d.cmd !== 'status' || typeof d.data.pt !== 'string') return null;
   let pt: Uint8Array;
   try {

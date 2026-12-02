@@ -126,6 +126,8 @@ describe('frames', () => {
     expect(toHex(brightness(0))).toBe(vecHex('frame.brightness.pct1'));
     expect(toHex(brightness(250))).toBe(vecHex('frame.brightness.pct100'));
     expect(toHex(brightness(49.6))).toBe(vecHex('frame.brightness.pct50'));
+    expect(toHex(brightness(NaN))).toBe(vecHex('frame.brightness.pct1'));
+    expect(toHex(brightness(Infinity))).toBe(vecHex('frame.brightness.pct1')); // non-finite -> low bound
   });
 
   test('segColor', () => {
@@ -243,6 +245,8 @@ describe('frames', () => {
     expect(toHex(music({ packetCode: 0x08, sensitivity: 49.6 }))).toBe(vecHex('frame.music.bounce.auto.s50'));
     expect(music({ packetCode: 0x08, sensitivity: -3 })[4]).toBe(0);
     expect(music({ packetCode: 0x08, sensitivity: 500 })[4]).toBe(99);
+    expect(music({ packetCode: 0x08, sensitivity: NaN })[4]).toBe(0);
+    expect(segLevel(NaN, [3])[4]).toBe(0);
   });
 });
 
@@ -272,6 +276,19 @@ describe('LAN datagrams', () => {
     expect(lan.brightness(49.6).data).toEqual({ value: 50 });
     expect(lan.brightness(300).data).toEqual({ value: 100 });
     expect(lan.white(2699.6).data).toEqual({ color: { r: 0, g: 0, b: 0 }, colorTemInKelvin: 2700 });
+  });
+
+  test('lan.white clamps the Kelvin to 2200-6500: 9000 K is never sent', () => {
+    expect(lan.white(9000).data).toEqual({ color: { r: 0, g: 0, b: 0 }, colorTemInKelvin: 6500 });
+    expect(lan.white(1500).data).toEqual({ color: { r: 0, g: 0, b: 0 }, colorTemInKelvin: 2200 });
+    expect(lan.white(6500).data).toEqual({ color: { r: 0, g: 0, b: 0 }, colorTemInKelvin: 6500 });
+  });
+
+  test('non-finite numbers fall back to the low bound instead of NaN', () => {
+    expect(lan.brightness(NaN).data).toEqual({ value: 1 });
+    expect(lan.brightness(-Infinity).data).toEqual({ value: 1 });
+    expect(utf8Decode(encodeLan(lan.brightness(NaN)))).not.toContain('null');
+    expect(lan.white(NaN).data).toEqual({ color: { r: 0, g: 0, b: 0 }, colorTemInKelvin: 2200 });
     expect(lan.white(4000)).toEqual({
       cmd: 'colorwc',
       data: { color: { r: 0, g: 0, b: 0 }, colorTemInKelvin: 4000 },
