@@ -2067,3 +2067,127 @@ describe('native programs judged, manual taps recorded, waiting steps first (fix
     expect(svc.getState()).toMatchObject({ scene: null, color: red, brightness: 1 });
   });
 });
+
+describe('turning off holds a look still waiting (plan 2 task 6)', () => {
+  const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+  /** A slow lamp (30 ms): red in flight, blue waiting on the look lane, then power off; all three settled. */
+  async function offWithBlueWaiting(overrides: Partial<LampTransport> = {}) {
+    const { svc, demo, log } = await lampWith(overrides, 30);
+    log.length = 0;
+    await Promise.all([svc.setColor(red), svc.setColor(blue), svc.power(false)]);
+    return { svc, demo, log };
+  }
+
+  test('power(false) holds a look still waiting: the log after drain is [color red, power false], no blue', async () => {
+    const { svc, demo, log } = await offWithBlueWaiting();
+    expect(cmds(log)).toEqual([
+      ['color', red],
+      ['power', false],
+    ]);
+    expect(svc.getState()).toMatchObject({ on: false, color: blue });
+    expect((await demo.queryState())?.color).toEqual(red); // the lamp never saw blue
+  });
+
+  test('power(true) then sends the held look after power: log ends [power true, color blue]; state.color is blue', async () => {
+    const { svc, demo, log } = await offWithBlueWaiting();
+    await svc.power(true);
+    expect(cmds(log).slice(2)).toEqual([
+      ['power', true],
+      ['color', blue],
+    ]);
+    expect(svc.getState()).toMatchObject({ on: true, color: blue });
+    expect((await demo.queryState())?.color).toEqual(blue);
+    await svc.power(false);
+    await svc.power(true);
+    expect(cmds(log).slice(4)).toEqual([
+      ['power', false],
+      ['power', true],
+    ]); // sent once, not held again
+  });
+
+  test('a new color while off replaces the held look: power(true) path sends green, never blue', async () => {
+    const { svc, demo, log } = await offWithBlueWaiting();
+    await svc.setColor(green); // turns the lamp on itself
+    await svc.power(true);
+    expect(cmds(log).slice(2)).toEqual([
+      ['power', true],
+      ['color', green],
+      ['power', true],
+    ]);
+    expect((await demo.queryState())?.color).toEqual(green);
+  });
+
+  test('a segment paint while off sends the held look first, then the paint', async () => {
+    const { svc, demo, log } = await offWithBlueWaiting();
+    await svc.setSegments([green]);
+    expect(cmds(log).slice(2)).toEqual([
+      ['power', true],
+      ['color', blue],
+      ['segmentColors', [{ segments: [0], rgb: green }]],
+    ]);
+    expect((await demo.queryState())?.segments).toEqual([green, ...fill(blue, 14)]);
+    expect(svc.getState().segments).toEqual([green, ...fill(blue, 14)]);
+  });
+
+  test('sendFrame drops the held look', async () => {
+    const { svc, log } = await offWithBlueWaiting(noStreaming);
+    await svc.sendFrame({ colors: fill(green), brightness: 80 });
+    await svc.power(true);
+    expect(cmds(log).slice(2)).toEqual([
+      ['power', true],
+      ['color', green],
+      ['power', true],
+    ]);
+  });
+
+  test('a new transport drops the held look', async () => {
+    const { svc } = await offWithBlueWaiting();
+    const fresh = createDemoTransport({ latencyMs: 0 });
+    await fresh.connect();
+    await svc.setTransport(fresh, 'Fresh lamp');
+    fresh.log.length = 0;
+    await svc.power(true);
+    expect(cmds(fresh.log)).toEqual([['power', true]]);
+  });
+
+  test('the held look is recorded by the flash limiter only when it is sent (flashLimiter.recorded(t) unchanged while held)', async () => {
+    const { svc } = await offWithBlueWaiting();
+    const held = svc.flashLimiter.recorded(monotonicNow());
+    const levels = jest.spyOn(svc.flashLimiter, 'admitLevels');
+    const opaque = jest.spyOn(svc.flashLimiter, 'admitOpaque');
+    await sleep(50);
+    expect(svc.flashLimiter.recorded(monotonicNow())).toEqual(held); // nothing recorded while held
+    expect(levels).not.toHaveBeenCalled();
+    await svc.power(true);
+    // The power change is recorded once (a manual control); sending the held look records nothing more.
+    expect(levels).toHaveBeenCalledTimes(1);
+    expect(opaque).not.toHaveBeenCalled();
+  });
+
+  test('a paint the lamp missed while it was being turned off is retried after power on, not while off', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const demo = createDemoTransport({ latencyMs: 30 });
+    await demo.connect();
+    let failOnce = true;
+    const segmentColors = jest.fn(async (groups: Parameters<LampTransport['segmentColors']>[0]) => {
+      if (!failOnce) return demo.segmentColors(groups);
+      failOnce = false;
+      await sleep(30);
+      throw new LampError('The lamp dropped off Wi-Fi.', 'unreachable');
+    });
+    const svc = createLampService();
+    await svc.setTransport({ ...demo, segmentColors }, 'Test lamp');
+    const log = demo.log;
+    log.length = 0;
+    await Promise.all([svc.setSegments([green]), svc.power(false)]); // the paint fails while power off is in flight
+    expect(segmentColors).toHaveBeenCalledTimes(1);
+    expect(cmds(log)).toEqual([['power', false]]);
+    await svc.power(true);
+    expect(cmds(log).slice(1)).toEqual([
+      ['power', true],
+      ['segmentColors', [{ segments: [0], rgb: green }]],
+    ]);
+    expect((await demo.queryState())?.segments?.[0]).toEqual(green);
+  });
+});
