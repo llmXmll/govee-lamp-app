@@ -1,12 +1,18 @@
 /**
  * Frame easing for the LAN transport (pure: no react-native, no expo, no store).
  *
- * The player hands the transport a frame every `intervalMs` (its tick); the transport sends at
- * `sendHz`, faster than that. Between two player frames every segment channel and the brightness
- * move in equal steps from the frame last sent towards the player's latest frame, arriving exactly
- * when the next player frame is due. So one lost datagram shows at most two eased steps, never a
- * jump, and every eased frame lies on the per-channel straight line between two frames the flash
- * limiter admitted, so easing adds no swing (pinned in easing.test.ts).
+ * The player hands the transport a frame every `intervalMs` (its tick); the transport ticks at
+ * `sendHz`. When the transport ticks faster than the player, every segment channel and the
+ * brightness move in equal steps from the frame last sent towards the player's latest frame,
+ * arriving when the next player frame is due: one lost datagram shows at most two eased steps,
+ * never a jump. When the two cadences are about the same (the player's interval is not more than
+ * 1.5 send periods) there is nothing to smooth and the target passes through unchanged.
+ *
+ * Easing does not by itself keep the sent stream inside the flash rule: cut-off glides shift and
+ * pack swing completions, so a program the player's limiter throttles can send more swings per
+ * second than it admitted. The transport therefore passes `admit`, a flash limiter judging exactly
+ * what is sent: a frame it refuses is held (next() returns null, the lamp keeps shown()) and the
+ * line goes on at the next tick. A non-swing is always admitted, so a hold can never jam.
  *
  * Time is passed in as `tMs` (one monotonic clock for the easer's life); the module owns no timer.
  */
@@ -23,53 +29,101 @@ export interface FrameEaser {
   reset(): void;
 }
 
+export interface FrameEaserOptions {
+  /** The player's interval assumed before it is measured (100 ms); also sets the fresh-target bound. */
+  defaultIntervalMs?: number;
+  /**
+   * Whether `frame` may be sent at tMs (the transport's flash limiter, recording what it admits).
+   * False holds the frame: next() returns null and tries again at the next tick.
+   */
+  admit?: (frame: Frame, tMs: number) => boolean;
+}
+
 const DEFAULT_INTERVAL_MS = 100;
 const MIN_INTERVAL_MS = 16;
 const MAX_INTERVAL_MS = 2000;
+/** A target interval of at most this many send periods passes through: easing would only add lag. */
+const PASS_THROUGH_PERIODS = 1.5;
+/** A target after a gap above max(this, 4 x defaultIntervalMs) is fresh: a new look, shown at once. */
+const MIN_FRESH_GAP_MS = 250;
 
 /**
- * `intervalMs` is the time between the last two setTarget calls (clamped 16-2000 ms);
- * `defaultIntervalMs` (100) applies before the second target.
+ * `intervalMs` is the time between the last two setTarget calls (clamped 16-2000 ms), the same
+ * frame handed over again included; `defaultIntervalMs` (100) applies before the second target.
+ * A target arriving more than max(4 x defaultIntervalMs, 250 ms) after the previous one is a new
+ * look (a tap, Play after a pause): it is shown at once instead of gliding in over the idle time.
  */
-export function createFrameEaser(o: { defaultIntervalMs?: number } = {}): FrameEaser {
+export function createFrameEaser(o: FrameEaserOptions = {}): FrameEaser {
   const defaultIntervalMs = clamp(o.defaultIntervalMs ?? DEFAULT_INTERVAL_MS, MIN_INTERVAL_MS, MAX_INTERVAL_MS);
+  const freshGapMs = Math.max(4 * defaultIntervalMs, MIN_FRESH_GAP_MS);
+  const admit = o.admit;
   let target: Frame | null = null;
-  /** What was shown when the target was set: the line's start. */
+  /** What was shown when the line to `target` began: its start. */
   let start: Frame | null = null;
   let shownFrame: Frame | null = null;
-  let lastTargetAt = 0;
+  /** When the line to `target` began (the setTarget that set it). */
+  let lineStartAt = 0;
+  /** The last setTarget call, the same frame again included: the player's cadence. */
+  let lastSetAt: number | null = null;
+  /** The last next() call and the gap between the last two: the transport's cadence. */
+  let lastNextAt: number | null = null;
+  let sendPeriodMs: number | null = null;
   let intervalMs = defaultIntervalMs;
-  /** shown has not reached target yet (or the target was not sent at all yet). */
+  /** `target` has not been sent yet. */
   let pending = false;
+  /** `target` replaced shown at once (a first or fresh look) and must go out as is. */
+  let fresh = false;
 
   const reset = () => {
     target = null;
     start = null;
     shownFrame = null;
-    lastTargetAt = 0;
+    lineStartAt = 0;
+    lastSetAt = null;
+    lastNextAt = null;
+    sendPeriodMs = null;
     intervalMs = defaultIntervalMs;
     pending = false;
+    fresh = false;
   };
 
   return {
     setTarget(frame, tMs) {
-      if (target !== null) intervalMs = clamp(tMs - lastTargetAt, MIN_INTERVAL_MS, MAX_INTERVAL_MS);
-      lastTargetAt = tMs;
+      const gap = lastSetAt === null ? Infinity : tMs - lastSetAt;
+      lastSetAt = tMs;
+      if (target !== null && framesEqual(frame, target)) return; // the same frame again: the line goes on
       target = frame;
-      if (shownFrame === null || shownFrame.colors.length !== frame.colors.length) {
-        // nothing to ease from: show the target at once
+      lineStartAt = tMs;
+      if (shownFrame === null || shownFrame.colors.length !== frame.colors.length || gap > freshGapMs) {
         shownFrame = frame;
         start = frame;
+        fresh = true;
         pending = true;
+        // the transport may have stopped ticking while idle: measure its cadence again
+        lastNextAt = null;
+        sendPeriodMs = null;
         return;
       }
+      intervalMs = clamp(gap, MIN_INTERVAL_MS, MAX_INTERVAL_MS);
       start = shownFrame;
+      fresh = false;
       pending = !framesEqual(shownFrame, frame);
     },
     next(tMs) {
-      if (!pending || target === null || start === null) return null;
-      const u = clamp((tMs - lastTargetAt) / intervalMs, 0, 1);
-      const frame = u >= 1 ? target : lerpFrame(start, target, u);
+      if (lastNextAt !== null && tMs > lastNextAt) sendPeriodMs = tMs - lastNextAt;
+      lastNextAt = tMs;
+      if (!pending || target === null || start === null || shownFrame === null) return null;
+      let frame: Frame;
+      if (fresh) {
+        frame = target;
+      } else {
+        const u = clamp((tMs - lineStartAt) / intervalMs, 0, 1);
+        const passThrough = sendPeriodMs !== null && intervalMs <= PASS_THROUGH_PERIODS * sendPeriodMs;
+        frame = u >= 1 || passThrough ? target : lerpFrame(start, target, u);
+        if (framesEqual(frame, shownFrame)) return null; // nothing new to send yet
+      }
+      if (admit && !admit(frame, tMs)) return null; // held: the lamp keeps shown()
+      fresh = false;
       if (framesEqual(frame, target)) {
         shownFrame = target;
         pending = false;
