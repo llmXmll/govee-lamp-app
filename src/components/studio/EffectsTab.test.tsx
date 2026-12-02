@@ -71,3 +71,15 @@ it('replays only when the user changes the structure, and keeps the draft across
   expect(useStudioStore.getState().effects.effect).toBe('wave');
   expect(screen.getByTestId('studio-effect-wave').props.accessibilityState?.selected).toBe(true);
 });
+
+it('seeding from a palette-free draft (Fire) keeps the palette the user had, and Wave then uses it', async () => {
+  const palette = ['#00e5ff', '#0047ff'];
+  useStudioStore.getState().setEffects({ colors: palette, selected: 1 });
+  const first = await render(<EffectsTab />);
+  expect(mockPlayer.play).not.toHaveBeenCalled();
+  expect(useStudioStore.getState().effects).toMatchObject({ effect: 'fire', colors: palette, speed: 90 });
+
+  await fireEvent.press(first.getByTestId('studio-effect-wave'));
+  expect(mockPlayer.play).toHaveBeenCalledTimes(1);
+  expect((mockPlayer.play.mock.calls as unknown as unknown[][])[0]![0]).toMatchObject({ layers: [{ effect: 'wave', colors: palette }] });
+});

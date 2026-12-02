@@ -96,12 +96,15 @@ export function EffectsTab() {
   // sending anything; the store may have been reset or edited elsewhere meanwhile.
   useEffect(() => {
     const state = player.getState();
-    const seed = state.programId === DRAFT_ID && state.playing && state.program ? draftFromProgram(state.program, state.params) : null;
-    if (!seed) return;
-    played.current = draftStructure(seed);
+    const fromPlayer = state.programId === DRAFT_ID && state.playing && state.program ? draftFromProgram(state.program, state.params) : null;
+    if (!fromPlayer) return;
     const current = useStudioStore.getState().effects;
+    // A palette-free draft (fire, rainbow, aurora) carries no colours: the palette the user has stays.
+    const seed = fromPlayer.colors.length > 0 ? fromPlayer : { ...fromPlayer, colors: current.colors };
+    played.current = draftStructure(seed);
     if (draftStructure(current) !== played.current || current.speed !== seed.speed || current.intensity !== seed.intensity) {
-      useStudioStore.getState().setEffects({ ...seed, selected: 0 });
+      const selected = Math.min(current.selected, Math.max(0, seed.colors.length - 1));
+      useStudioStore.getState().setEffects({ ...seed, selected });
     }
   }, []);
   // A structural change (effect, palette, direction) while the draft plays on the lamp restarts it,
