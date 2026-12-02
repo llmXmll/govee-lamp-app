@@ -15,6 +15,7 @@ import { useAppStore } from '@/lib/store/store';
 
 const RAINBOW = BUILTIN_PROGRAMS[1];
 const NIGHT_LIGHT = findBuiltin('builtin-night-light')!;
+const NIGHT_LIGHT_CODE = NIGHT_LIGHT.native?.kind === 'scene' ? NIGHT_LIGHT.native.code : -1;
 const SNAPSHOT = { localTime: 'Tue 1 Dec, 21:40' } as AppSnapshot;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -66,7 +67,7 @@ describe('lamp service + player', () => {
     expect(NIGHT_LIGHT.kind).toBe('native');
     await player.play(NIGHT_LIGHT);
     expect(player.getState()).toMatchObject({ programId: NIGHT_LIGHT.id, playing: false });
-    await until(() => lamp.getState().scene?.code === NIGHT_LIGHT.native?.code);
+    await until(() => lamp.getState().scene?.code === NIGHT_LIGHT_CODE);
     expect(player.getState().programId).toBe(NIGHT_LIGHT.id);
   });
 

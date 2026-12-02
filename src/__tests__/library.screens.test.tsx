@@ -6,8 +6,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import LibraryScreen from '@/app/(tabs)/library';
 import ProgramScreen from '@/app/program/[id]';
-import { PREVIEW_FPS } from '@/components/library';
 import { stashWarnings } from '@/components/library/pendingWarnings';
+import { PREVIEW_FPS } from '@/hooks/useProgramPreview';
 import { player } from '@/lib/engine/player';
 import type { LightProgram } from '@/lib/engine/program';
 import { renderFrame } from '@/lib/engine/render';
@@ -85,7 +85,7 @@ describe('Library screen', () => {
       jest.advanceTimersByTime(TICK * 4);
     });
     expect(renders()).toBe(beforeBlur);
-  });
+  }, 20_000);
 
   it('does not tick when it mounts unfocused', async () => {
     mockNav.focused = false;

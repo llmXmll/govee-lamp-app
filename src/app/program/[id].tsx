@@ -10,10 +10,11 @@ import { QUICK_COLORS } from '@/components/color/palettes';
 import { Slider } from '@/components/color/Slider';
 import { Swatches } from '@/components/color/Swatches';
 import { RoomLamp } from '@/components/lamp/RoomLamp';
-import { ActionRow, ConfirmSheet, Empty, groupTitleOf, Icon, JsonSheet, NavBar, stashWarnings, takeWarnings, useProgramPreview } from '@/components/library';
+import { ActionRow, ConfirmSheet, Empty, groupTitleOf, Icon, JsonSheet, NavBar, stashWarnings, takeWarnings } from '@/components/library';
 import { AppText, Button, Card, PressableScale, Screen, SwitchRow } from '@/components/ui';
 import { Colors, HitTarget, Radius, Spacing } from '@/constants/theme';
 import { usePlayerState } from '@/hooks/usePlayer';
+import { useProgramPreview } from '@/hooks/useProgramPreview';
 import { findBuiltin } from '@/lib/engine/builtins';
 import { defaultParamValues, normalizeProgram } from '@/lib/engine/normalize';
 import { player } from '@/lib/engine/player';
@@ -69,7 +70,7 @@ function ProgramDetail({ program, isUser }: { program: LightProgram; isUser: boo
   // Warnings stashed by an Edit JSON that landed here (a built-in's edit saves a copy and navigates).
   const [warnings, setWarnings] = useState<string[]>(() => takeWarnings(program.id));
   const focused = useIsFocused();
-  const preview = useProgramPreview(program, segments, params, focused);
+  const preview = useProgramPreview({ program, active: focused, segments, params });
   const json = useMemo(() => JSON.stringify(specOf(program), null, 2), [program]);
 
   const setParam = (key: string, value: string | number | boolean) => {

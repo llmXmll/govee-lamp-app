@@ -8,4 +8,3 @@ export { NavBar, type NavBarProps } from './NavBar';
 export { ProgramCard, type ProgramCardProps } from './ProgramCard';
 export { ProgramGrid, type ProgramGridProps } from './ProgramGrid';
 export { stashWarnings, takeWarnings } from './pendingWarnings';
-export { PREVIEW_FPS, stillFrame, subscribePreviewTick, useProgramPreview, type ProgramPreview } from './useProgramPreview';
