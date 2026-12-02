@@ -1,4 +1,4 @@
-/** White: a kelvin slider over the warm-to-cool track (2000-9000 K), in a card. */
+/** White: a kelvin slider over the warm-to-cool track (the profile's 2200-6500 K), in a card. */
 import { StyleSheet, View } from 'react-native';
 
 import { KELVIN_TRACK } from '@/components/color/palettes';

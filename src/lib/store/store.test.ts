@@ -303,14 +303,28 @@ describe('capabilities and Lamp Lab', () => {
     expect(s().lampLab).toBeNull();
     expect(s().capabilities).toEqual(MEASURED);
   });
-  it('capabilities and lampLab are persisted and exported; an import never replaces them', () => {
+  it('capabilities and lampLab are persisted and exported; an import restores them, sanitized', () => {
     s().setLampLab(labResult(MEASURED));
     const json = s().exportData();
     expect(JSON.parse(json).data).toMatchObject({ capabilities: MEASURED, lampLab: labResult(MEASURED) });
     useAppStore.setState(INITIAL_DATA);
     expect(s().importData(json)).toEqual({ ok: true });
-    expect(s().capabilities).toEqual(DEFAULT_CAPABILITIES);
-    expect(s().lampLab).toBeNull();
+    expect(s().capabilities).toEqual(MEASURED);
+    expect(s().lampLab).toEqual(labResult(MEASURED));
+
+    // junk in a backup falls back one field at a time; a backup without them leaves them alone
+    const junk = json.replaceAll('"segments":14', '"segments":9').replaceAll('"maxFrameHz":40', '"maxFrameHz":"fast"');
+    expect(s().importData(junk)).toEqual({ ok: true });
+    expect(s().capabilities).toEqual({ ...MEASURED, segments: 7, maxFrameHz: 20 });
+    expect(s().lampLab?.capabilities).toEqual({ ...MEASURED, segments: 7, maxFrameHz: 20 });
+    s().setLampLab(labResult(MEASURED));
+    expect(s().importData('{"settings":{"haptics":false}}')).toEqual({ ok: true });
+    expect(s().capabilities).toEqual(MEASURED);
+    expect(s().lampLab).toEqual(labResult(MEASURED));
+  });
+  it('setCapabilities sanitizes the merged result', () => {
+    s().setCapabilities({ segments: 9 as unknown as 14, maxFrameHz: Infinity, lanPtReal: 'confirmed' });
+    expect(s().capabilities).toEqual({ ...DEFAULT_CAPABILITIES, lanPtReal: 'confirmed' });
   });
   it('rehydrate without capabilities -> DEFAULT_CAPABILITIES; with segments 14 -> 14; junk -> defaults', async () => {
     await AsyncStorage.setItem('lamp-studio', JSON.stringify({ state: { settings: { haptics: false } }, version: 1 }));

@@ -19,7 +19,7 @@
  *
  * Colour: `blackbody(heat)` follows a glowing body from 1000 K (deep ember red, dim) through orange
  * and amber to 2700 K (pale yellow, the lamp's warm white) at full heat; brightness
- * (`flameLevel`) rises with heat but stays high enough at the cool end for the embers to show red. The 15-segment H8076 cannot drive its warm-white LEDs per segment, so the core
+ * (`flameLevel`) rises with heat but stays high enough at the cool end for the embers to show red. The H8076 cannot drive its warm-white LEDs per segment, so the core
  * is the warm white's RGB match; a program's own palette can replace the ramp (sorted dim -> hot).
  *
  * No React Native imports.

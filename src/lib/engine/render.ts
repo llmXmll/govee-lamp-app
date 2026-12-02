@@ -22,7 +22,7 @@
  * - Program brightness is returned as Frame.brightness (the lamp applies it); layer opacity and
  *   keyframe brightness scale colors. Frame.kelvin is set when the whole lamp shows exactly one
  *   white temperature taken from the program's colors and no drawn layer moves, clamped to the
- *   lamp's 2000-9000 K.
+ *   lamp's kelvin range (2200-6500 K).
  */
 import {
   BLACK,

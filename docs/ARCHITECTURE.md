@@ -13,7 +13,8 @@ Owner: Apurv (GitHub `llmXmll`). Repo: private `llmXmll/govee-lamp-app`.
   - No paid Apple capabilities: no push, no app groups, no iCloud, and **no multicast entitlement**.
     LAN discovery must use **unicast** (manual IP and a unicast sweep of the /24), never multicast.
   - Info.plist needs `NSLocalNetworkUsageDescription` (UDP to the lamp) and
-    `NSBluetoothAlwaysUsageDescription` (only if BLE ships).
+    `NSBluetoothAlwaysUsageDescription` (only if BLE ships); add `NSMicrophoneUsageDescription` when
+    phone-microphone sync ships (PROTOCOL.md §9.9).
 - **Expo Go cannot run this app** (custom native UDP), but the whole UI must also run on **web**
   (`npx expo export -p web`) with the demo lamp, for screenshots and fast UI checks.
   Native-only modules must be behind `Platform.OS` checks or `.native.ts` / `.web.ts` files.
@@ -41,7 +42,7 @@ src/lib/ideas/      idea inbox -> optional GitHub issue
 ```
 
 Pure modules (`color`, `engine/*` except player timing, `ai/schema`, `panels/panel`, `lamp/actions`,
-`govee/packets`) must not import React Native so they are unit-testable in Node.
+`govee/packets`, `govee/capabilities`) must not import React Native so they are unit-testable in Node.
 
 ## Core contracts (already written, do not change shapes without updating every user)
 
@@ -281,8 +282,8 @@ progressive disclosure (simple Home; everything else in Studio).
 - **Studio** (segmented control): Segments (tap/drag to paint 7 segments, gradient fill, mirror,
   per-segment brightness), Effects (pick effect + palette + speed/intensity with live preview -> save
   as program), Scenes (searchable lamp scene catalog), Music (6 modes, sensitivity, auto color),
-  Advanced (gradient toggle, DreamView/streaming toggle when supported, raw packet console in
-  developer mode, state JSON).
+  Advanced (gradient toggle, raw packet console in developer mode, state JSON). No DreamView switch
+  (PROTOCOL.md §5.1); "Streaming" is shown only once `razerStreaming` is confirmed by Lamp Lab (§5.3).
 - **AI**: chat; each assistant message shows result chips ("Saved program Sunset Drift - Play",
   "Panel Movie Night - Open"); suggestion chips; empty state with 6 example prompts; settings shortcut
   when no API key.
@@ -336,7 +337,8 @@ signatures; `docs/superpowers/plans/2026-12-01-lamp-studio-v1.md` says which tas
   Rapid commands are coalesced per command kind (one call in flight + latest pending value), so slider
   drags never queue up. `setGradient` and `setBrightness` do not stop a running program.
 - **Connection.** `connectLamp()` only reads the store; it never rejects (failures are in the returned
-  status). `AUTO_ORDER = ['lan','cloud','demo']`; `describeTransport(kind, connection)`.
+  status). `AUTO_ORDER = ['lan','cloud','demo']` (becomes `['lan','ble','cloud','demo']` when BLE ships,
+  PROTOCOL.md §1.2); `describeTransport(kind, connection)`.
 - **Frames and brightness.** `renderFrame` returns `brightness` = the program's brightness (1-100) or 100
   when unset; layer/keyframe brightness scales colors. The player sends frames with the lamp's current
   brightness when `program.brightness` is unset ("leave as is").

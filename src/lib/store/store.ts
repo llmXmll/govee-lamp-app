@@ -52,6 +52,7 @@ export interface AppActions {
   setConnection(patch: Partial<LampConnection>): void;
   /** maxFps is clamped into MAX_FPS_RANGE. */
   setSettings(patch: Partial<Settings>): void;
+  /** The merged result is sanitized (out-of-range fields take their defaults). */
   setCapabilities(patch: Partial<LampCapabilities>): void;
   /** Stores the run; when non-null its capabilities become the store's. null clears the run only. */
   setLampLab(result: LampLabResult | null): void;
@@ -314,8 +315,8 @@ const pickData = (s: AppData): AppData => ({
   onboardingDone: s.onboardingDone,
 });
 
-/** Fields an import may replace (never the lamp connection, what Lamp Lab measured, chat or onboarding state). */
-const IMPORT_KEYS = ['settings', 'favorites', 'programs', 'panels', 'ideas', 'recentColors'] as const;
+/** Fields an import may replace (never the lamp connection, chat or onboarding state); capabilities and lampLab arrive sanitized. */
+const IMPORT_KEYS = ['settings', 'capabilities', 'lampLab', 'favorites', 'programs', 'panels', 'ideas', 'recentColors'] as const;
 
 export const useAppStore = create<AppStore>()(
   persist(
@@ -343,7 +344,7 @@ export const useAppStore = create<AppStore>()(
           const settings = { ...s.settings, ...patch };
           return { settings: { ...settings, maxFps: clampFps(settings.maxFps) } };
         }),
-      setCapabilities: (patch) => set((s) => ({ capabilities: { ...s.capabilities, ...patch } })),
+      setCapabilities: (patch) => set((s) => ({ capabilities: sanitizeCapabilities({ ...s.capabilities, ...patch }) })),
       setLampLab: (result) =>
         set((s) => ({ lampLab: result, capabilities: result ? result.capabilities : s.capabilities })),
       addRecentColor: (hex) =>
