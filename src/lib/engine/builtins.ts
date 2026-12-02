@@ -4,6 +4,7 @@
  */
 import { PROGRAM_VERSION, type LightProgram, type ProgramSpec } from './program';
 import { AURORA_COLLECTION } from './auroraCollection';
+import { FIRE_COLLECTION } from './fireCollection';
 import { NEON_COLLECTION } from './neonCollection';
 import { OCEAN_COLLECTION } from './oceanCollection';
 import { RED_COLLECTION } from './redCollection';
@@ -13,7 +14,7 @@ function builtin(slug: string, spec: ProgramSpec): LightProgram {
   return { id: `builtin-${slug}`, version: PROGRAM_VERSION, createdBy: 'builtin', ...spec };
 }
 
-/** Every built-in program, in display order: the everyday ones, then the Red, Ocean, Sunset, Neon and Aurora collections. */
+/** Every built-in program, in display order: the everyday ones, then the Red, Fire, Ocean, Sunset, Neon and Aurora collections. */
 export const BUILTIN_PROGRAMS: LightProgram[] = [
   builtin('warm-evening', {
     name: 'Warm Evening',
@@ -44,18 +45,6 @@ export const BUILTIN_PROGRAMS: LightProgram[] = [
     description: 'Soft blue waves rolling up the lamp over deep navy water.',
     kind: 'animated',
     layers: [{ effect: 'wave', colors: ['#2fd4ff', '#06246b'], speed: 25, intensity: 75 }],
-  }),
-  builtin('campfire', {
-    name: 'Campfire',
-    emoji: '🔥',
-    description: 'A cozy fire flickering at the bottom of the lamp above glowing embers.',
-    kind: 'animated',
-    layers: [
-      { effect: 'solid', colors: ['#1f0600'] },
-      { effect: 'fire', colors: [], speed: 45, intensity: '$height', seed: 7 },
-    ],
-    params: [{ key: 'height', label: 'Flame height', type: 'number', default: 55, min: 10, max: 100, step: 5 }],
-    fps: 20,
   }),
   builtin('aurora-night', {
     name: 'Aurora Night',
@@ -144,6 +133,7 @@ export const BUILTIN_PROGRAMS: LightProgram[] = [
     native: { kind: 'music', mode: 2, sensitivity: 60, autoColor: true },
   }),
   ...RED_COLLECTION,
+  ...FIRE_COLLECTION,
   ...OCEAN_COLLECTION,
   ...SUNSET_COLLECTION,
   ...NEON_COLLECTION,

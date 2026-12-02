@@ -58,7 +58,7 @@ export const EffectTypeSchema = z.enum(EFFECT_TYPES).describe(
     'chase: a block of colors[0] (length from intensity) running along the lamp over colors[1].',
     'meteor: bright head with a fading tail shooting along the lamp.',
     'sparkle: random segments twinkle in palette colors over colors[0] background (intensity = density).',
-    'fire: flickering flame from the bottom using the palette (default warm reds/oranges/yellows).',
+    'fire: a real flame model from the bottom: blackbody colors (ember red -> orange -> pale yellow) unless colors are given; intensity = liveliness, height = reach, ember = base glow.',
     'strobe: flashes colors[0] on/off (speed = rate). Use sparingly.',
     'aurora: slow drifting blend of palette colors, like northern lights.',
     'segments: static explicit colors, colors[i] = segment i of the layer ("" or "off" = black).',
@@ -84,7 +84,7 @@ export const LayerSchema = z.object({
   colors: z.array(ColorValueSchema).describe('Palette for the effect, usually 1-6 colors.'),
   speed: NumValueSchema.optional().describe('0-100, default 50. 0 = frozen. Roughly 50 = one cycle every ~4 s.'),
   intensity: NumValueSchema.optional().describe(
-    '0-100, default 50. Meaning depends on effect: sparkle density, chase/meteor length, wave depth, fire height, breathe depth.',
+    '0-100, default 50. Meaning depends on effect: sparkle density, chase/meteor length, wave depth, fire liveliness, breathe depth.',
   ),
   direction: z.enum(['up', 'down', 'bounce']).optional().describe('Movement along the lamp; up = bottom to top. Default up.'),
   segments: z
@@ -95,6 +95,8 @@ export const LayerSchema = z.object({
   blend: z.enum(['normal', 'add', 'multiply', 'screen', 'max']).optional().describe('How this layer mixes with the layers below it. Default normal.'),
   keyframes: z.array(KeyframeSchema).optional().describe('Required for effect "keyframes"; ignored otherwise.'),
   seed: z.number().optional().describe('Random seed for sparkle/fire/aurora.'),
+  height: NumValueSchema.optional().describe('fire only: how far up the lamp the flames reach, 0-100 (default: intensity).'),
+  ember: NumValueSchema.optional().describe('fire only: the steady ember glow at the base, 0-100 (default 40).'),
 });
 
 export const ParamDefSchema = z.object({

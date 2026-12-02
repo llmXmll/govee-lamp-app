@@ -93,6 +93,8 @@ const LAYER_KEYS = new Set([
   'blend',
   'keyframes',
   'seed',
+  'height',
+  'ember',
 ]);
 const KEYFRAME_KEYS = new Set(['at', 'colors', 'brightness', 'easing']);
 const PARAM_KEYS = new Set(['key', 'label', 'type', 'default', 'min', 'max', 'step']);
@@ -492,7 +494,7 @@ function normalizeLayer(raw: unknown, where: string, refs: Refs, warn: Warn): La
   if (notes.length > 0) warn(`${where}: colors: ${notes.join('; ')}.`);
 
   const layer: Layer = { effect, colors };
-  for (const field of ['speed', 'intensity', 'opacity'] as const) {
+  for (const field of ['speed', 'intensity', 'opacity', 'height', 'ember'] as const) {
     const v = normalizeNumValue(raw[field], PROGRAM_RANGES.percent, `${where}: ${field}`, refs, warn);
     if (v !== undefined) layer[field] = v;
   }

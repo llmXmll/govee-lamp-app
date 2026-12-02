@@ -6,6 +6,7 @@ import { defaultParamValues, normalizeProgram } from './normalize';
 import { EFFECT_TYPES } from './program';
 import { renderFrame } from './render';
 import { AURORA_COLLECTION } from './auroraCollection';
+import { FIRE_COLLECTION } from './fireCollection';
 import { NEON_COLLECTION } from './neonCollection';
 import { OCEAN_COLLECTION } from './oceanCollection';
 import { RED_COLLECTION } from './redCollection';
@@ -83,8 +84,15 @@ test('findBuiltin("builtin-…") returns it; unknown -> undefined', () => {
   for (const p of BUILTIN_PROGRAMS) expect(findBuiltin(p.id)).toBe(p);
 });
 
-test('BUILTIN_PROGRAMS order is [the everyday ones, RED, OCEAN, SUNSET, NEON, AURORA]', () => {
-  const collections = [RED_COLLECTION, OCEAN_COLLECTION, SUNSET_COLLECTION, NEON_COLLECTION, AURORA_COLLECTION];
+test('names are unique across every built-in (the Fire collection owns Campfire)', () => {
+  const names = BUILTIN_PROGRAMS.map((p) => p.name.toLowerCase());
+  expect(new Set(names).size).toBe(names.length);
+  expect(findBuiltin('builtin-campfire')).toBeUndefined();
+  expect(findBuiltin('builtin-fire-campfire')?.name).toBe('Campfire');
+});
+
+test('BUILTIN_PROGRAMS order is [the everyday ones, RED, FIRE, OCEAN, SUNSET, NEON, AURORA]', () => {
+  const collections = [RED_COLLECTION, FIRE_COLLECTION, OCEAN_COLLECTION, SUNSET_COLLECTION, NEON_COLLECTION, AURORA_COLLECTION];
   const tail = collections.flat();
   expect(BUILTIN_PROGRAMS.slice(-tail.length)).toEqual(tail);
   const everyday = BUILTIN_PROGRAMS.slice(0, -tail.length);
@@ -94,6 +102,7 @@ test('BUILTIN_PROGRAMS order is [the everyday ones, RED, OCEAN, SUNSET, NEON, AU
 
 test('findBuiltin finds one program from each collection', () => {
   expect(findBuiltin('builtin-red-night-red')?.name).toBe('Night Red');
+  expect(findBuiltin('builtin-fire-campfire')?.name).toBe('Campfire');
   expect(findBuiltin('builtin-ocean-deep-water')?.name).toBe('Deep Water');
   expect(findBuiltin('builtin-sunset-golden-hour')?.name).toBe('Golden Hour');
   expect(findBuiltin('builtin-neon-neon-sign')?.name).toBe('Neon Sign');
