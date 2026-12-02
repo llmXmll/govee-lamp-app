@@ -1358,10 +1358,19 @@ describe('razer streaming (caps.razer confirmed)', () => {
     expect(razers(b.sent)).toHaveLength(1);
   });
 
-  test('a stream that rested for more than 2 s sends the arm again with its first frame (a lamp that left the channel recovers)', async () => {
+  test('a stream that rested a few seconds goes on without a second arm (on the real lamp an arm blanks it until the next frame)', async () => {
     const b = await open();
     await b.t.frame!(frameOf(solid(RED, 14)));
     await jest.advanceTimersByTimeAsync(5000);
+    b.sent.length = 0;
+    await b.t.frame!(frameOf(solid(BLUE, 14)));
+    expect(razers(b.sent).map(pt)).toEqual([b0(solid(BLUE, 14))]);
+  });
+
+  test('a stream that rested for more than 30 s sends the arm again with its first frame (a lamp that left the channel recovers)', async () => {
+    const b = await open();
+    await b.t.frame!(frameOf(solid(RED, 14)));
+    await jest.advanceTimersByTimeAsync(40_000);
     b.sent.length = 0;
     await b.t.frame!(frameOf(solid(BLUE, 14)));
     expect(razers(b.sent).map(pt)).toEqual([ARM, b0(solid(BLUE, 14))]);

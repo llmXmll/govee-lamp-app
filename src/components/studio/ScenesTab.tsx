@@ -209,6 +209,7 @@ const styles = StyleSheet.create({
     width: PLAYING_DOT,
     height: PLAYING_DOT,
     borderRadius: Radius.pill,
+    borderCurve: 'continuous',
     backgroundColor: Colors.accent,
   },
 });

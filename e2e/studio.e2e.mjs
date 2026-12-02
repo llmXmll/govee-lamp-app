@@ -102,6 +102,15 @@ export default async (t) => {
 
   await t.step('Scenes search filters the catalog', async () => {
     await t.page.getByTestId('studio-tab-scenes').click();
+    // grouped view: the open pill's scenes only; Life holds Night Light (2), Nature holds Rainbow (22)
+    await t.expectVisible('studio-scene-view-grouped');
+    await t.page.getByTestId('studio-scene-pill-nature').click();
+    await t.expectVisible('studio-scene-22');
+    await t.page.getByTestId('studio-scene-2').waitFor({ state: 'hidden' });
+    await t.page.getByTestId('studio-scene-pill-life').click();
+    await t.expectVisible('studio-scene-2');
+    // All: everything in one list, as before
+    await t.page.getByTestId('studio-scene-view-all').click();
     await t.expectVisible('studio-scene-22');
     await t.expectVisible('studio-scene-2');
     await t.page.getByTestId('studio-scene-search').fill('rain');

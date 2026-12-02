@@ -14,6 +14,10 @@ import {
   formatSpeed,
   gradientFill,
   groupScenes,
+  pushRecent,
+  recentScenes,
+  sceneShelf,
+  shelveScenes,
   mirrorBottomToTop,
 } from './studioLogic';
 
@@ -172,5 +176,33 @@ describe('draftFromProgram (seeding the Effects draft from a playing draft)', ()
   it('returns null for programs Studio cannot edit (no layers, keyframes)', () => {
     expect(draftFromProgram({ name: 'x', kind: 'native', layers: [] }, {})).toBeNull();
     expect(draftFromProgram({ name: 'x', kind: 'animated', layers: [{ effect: 'keyframes', colors: [], keyframes: [] }] }, {})).toBeNull();
+  });
+});
+
+describe('scene shelves (the grouped Scenes view)', () => {
+  it('every scene sits on exactly one shelf, in the fixed order, and no shelf is empty', () => {
+    const shelves = shelveScenes(SCENE_CATALOG);
+    expect(shelves.map((s) => s.id)).toEqual(['nature', 'life', 'mood', 'festival', 'fun', 'art']);
+    expect(shelves.map((s) => s.label)).toEqual(['Nature', 'Life', 'Mood', 'Festival', 'Fun', 'Art']);
+    expect(shelves.flatMap((s) => s.scenes).length).toBe(SCENE_CATALOG.length);
+    expect(new Set(shelves.flatMap((s) => s.scenes.map((x) => x.code))).size).toBe(SCENE_CATALOG.length);
+    for (const s of shelves) expect(s.scenes.length).toBeGreaterThan(0);
+  });
+
+  it('follows the library group; a scene without one goes to Nature', () => {
+    expect(sceneShelf({ code: 1, name: 'X', group: 'Emotion' })).toBe('mood');
+    expect(sceneShelf({ code: 1, name: 'X', group: 'Art Styles' })).toBe('art');
+    expect(sceneShelf({ code: 1, name: 'X', group: 'Funny' })).toBe('fun');
+    expect(sceneShelf({ code: 1, name: 'X' })).toBe('nature');
+    expect(sceneShelf({ code: 1, name: 'X', group: 'Something new' })).toBe('nature');
+    expect(shelveScenes([{ code: 1, name: 'X', group: 'Festival' }])).toEqual([{ id: 'festival', label: 'Festival', scenes: [{ code: 1, name: 'X', group: 'Festival' }] }]);
+  });
+
+  it('recent: newest first, no doubles, at most 8, and only scenes the catalog still has', () => {
+    expect(pushRecent([1, 2, 3], 2)).toEqual([2, 1, 3]);
+    expect(pushRecent([1, 2, 3, 4, 5, 6, 7, 8], 9)).toEqual([9, 1, 2, 3, 4, 5, 6, 7]);
+    const [a, b] = SCENE_CATALOG;
+    expect(recentScenes([b.code, 999_999, a.code], SCENE_CATALOG)).toEqual([b, a]);
+    expect(recentScenes([], SCENE_CATALOG)).toEqual([]);
   });
 });

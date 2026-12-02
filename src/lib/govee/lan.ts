@@ -112,6 +112,11 @@ export const LAN_TRANSPORT_TIMING = {
   streamIdleMs: 2000,
   /** The cadence rests after this long without anything to send (longer than a flash-limiter hold can last). */
   cadenceIdleMs: 2000,
+  /**
+   * A razer stream that rested this long sends the arm again with its next frame. On the real H8076A a
+   * second arm turns the lamp dark until the next colour frame, so a short rest never re-arms.
+   */
+  rearmAfterMs: 30_000,
   /** After the razer arm before the first colour frame (§5.3 rule 1: at least 100 ms). */
   armSettleMs: 120,
   /** Between two warnings from frame(). */
@@ -249,7 +254,7 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
   /** The arm in flight (or done); null when the channel is not wanted. */
   let armPromise: Promise<void> | null = null;
   let armGeneration = 0;
-  /** The stream rested: the next frame sends the arm again (cheap, and it recovers a lamp that left the channel by itself). */
+  /** The stream rested for a long while: the next frame sends the arm again (it recovers a lamp that left the channel by itself). */
   let rearm = false;
   /** The colours the lamp shows as far as this transport knows, for a partial segment paint over razer. */
   let lookColors: RGB[] | null = null;
@@ -695,8 +700,8 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
     const e = currentEaser();
     if (lastFrameAt !== null && t - lastFrameAt > LAN_TRANSPORT_TIMING.streamIdleMs) {
       e.reset(); // a new program: no glide in
-      rearm = armed;
     }
+    if (lastFrameAt !== null && t - lastFrameAt > LAN_TRANSPORT_TIMING.rearmAfterMs) rearm = armed;
     lastFrameAt = t;
     cadenceBusyAt = t;
     target = f;
