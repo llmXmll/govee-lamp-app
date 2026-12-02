@@ -73,7 +73,9 @@ test('ids are unique, start with builtin-red- and do not collide with other buil
   const others = BUILTIN_PROGRAMS.filter((p) => !RED_COLLECTION.includes(p));
   expect(others.length).toBeGreaterThan(0);
   for (const p of others) expect(ids).not.toContain(p.id);
-  expect(BUILTIN_PROGRAMS.slice(-RED_COLLECTION.length)).toEqual(RED_COLLECTION);
+  const start = BUILTIN_PROGRAMS.indexOf(RED_COLLECTION[0]);
+  expect(start).toBeGreaterThan(0);
+  expect(BUILTIN_PROGRAMS.slice(start, start + RED_COLLECTION.length)).toEqual(RED_COLLECTION);
 });
 
 test('findBuiltin("builtin-red-night-red") returns Night Red', () => {

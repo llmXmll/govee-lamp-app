@@ -5,6 +5,11 @@ import { BUILTIN_PROGRAMS, findBuiltin } from './builtins';
 import { defaultParamValues, normalizeProgram } from './normalize';
 import { EFFECT_TYPES } from './program';
 import { renderFrame } from './render';
+import { AURORA_COLLECTION } from './auroraCollection';
+import { NEON_COLLECTION } from './neonCollection';
+import { OCEAN_COLLECTION } from './oceanCollection';
+import { RED_COLLECTION } from './redCollection';
+import { SUNSET_COLLECTION } from './sunsetCollection';
 
 const graphemes = (s: string): number => [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(s)].length;
 
@@ -76,4 +81,21 @@ test('findBuiltin("builtin-…") returns it; unknown -> undefined', () => {
   expect(findBuiltin('')).toBeUndefined();
   expect(BUILTIN_PROGRAMS.length).toBeGreaterThan(1);
   for (const p of BUILTIN_PROGRAMS) expect(findBuiltin(p.id)).toBe(p);
+});
+
+test('BUILTIN_PROGRAMS order is [the everyday ones, RED, OCEAN, SUNSET, NEON, AURORA]', () => {
+  const collections = [RED_COLLECTION, OCEAN_COLLECTION, SUNSET_COLLECTION, NEON_COLLECTION, AURORA_COLLECTION];
+  const tail = collections.flat();
+  expect(BUILTIN_PROGRAMS.slice(-tail.length)).toEqual(tail);
+  const everyday = BUILTIN_PROGRAMS.slice(0, -tail.length);
+  expect(everyday.length).toBeGreaterThan(0);
+  for (const p of everyday) expect(tail.map((q) => q.id)).not.toContain(p.id);
+});
+
+test('findBuiltin finds one program from each collection', () => {
+  expect(findBuiltin('builtin-red-night-red')?.name).toBe('Night Red');
+  expect(findBuiltin('builtin-ocean-deep-water')?.name).toBe('Deep Water');
+  expect(findBuiltin('builtin-sunset-golden-hour')?.name).toBe('Golden Hour');
+  expect(findBuiltin('builtin-neon-neon-sign')?.name).toBe('Neon Sign');
+  expect(findBuiltin('builtin-aurora-northern-lights')?.name).toBe('Northern Lights');
 });
