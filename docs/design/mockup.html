@@ -51,7 +51,7 @@ h1,h2,h3,p{margin:0}
 .setrow{display:flex;gap:12px;margin:12px calc(-1 * var(--gut)) 0;padding:0 var(--gut);overflow:hidden}
 .scard{flex:none;border-radius:var(--r-md);background:var(--surface);border:1px solid var(--border);overflow:hidden;display:flex;flex-direction:column}
 .setrow .scard{flex:none;width:150px}
-.scard canvas{flex:none;width:100%;height:128px}
+.scard canvas{flex:none;width:100%;height:125px}
 .setrow .scard canvas{height:110px}
 .scard .body{padding:10px 12px 12px;display:flex;flex-direction:column;gap:4px}
 .scard .nm{font-size:17px;line-height:22px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -93,6 +93,7 @@ h1,h2,h3,p{margin:0}
 .home-ind{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);width:139px;height:5px;border-radius:3px;background:rgba(255,255,255,.9);z-index:40}
 
 .content{position:absolute;inset:0;padding:54px var(--gut) 0;display:flex;flex-direction:column}
+.content > *{flex:none}
 .lt{height:64px;display:flex;align-items:flex-end;justify-content:space-between;padding-bottom:8px}
 .lt.compact{height:52px;padding-bottom:6px}
 .lt h1{font-size:34px;line-height:41px;font-weight:700;letter-spacing:-.012em}
@@ -157,7 +158,7 @@ canvas.room{display:block;background:#050203}
 .fade{position:absolute;left:0;right:0;bottom:0;height:150px;background:linear-gradient(180deg,rgba(5,5,7,0),rgba(5,5,7,.92) 70%);z-index:20;pointer-events:none}
 
 /* ---------- segmented control ---------- */
-.segc{display:grid;grid-template-columns:repeat(4,1fr);height:36px;padding:2px;border-radius:var(--r-sm);background:var(--surface);border:1px solid var(--border);font-size:13px;line-height:18px;font-weight:600;color:var(--dim)}
+.segc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));height:36px;padding:2px;border-radius:var(--r-sm);background:var(--surface);border:1px solid var(--border);font-size:13px;line-height:18px;font-weight:600;color:var(--dim)}
 .segc span{display:grid;place-items:center;border-radius:8px}
 .segc .on{background:var(--raised);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.06)}
 
@@ -237,6 +238,62 @@ canvas.room{display:block;background:#050203}
 .labfoot{display:flex;flex-direction:column;gap:2px;padding:8px 4px 0;font-size:13px;line-height:18px;color:var(--dim)}
 .labfoot span{color:var(--faint);white-space:nowrap;font-variant-numeric:tabular-nums}
 
+/* ---------- v4: as built ---------- */
+.lt2{display:flex;align-items:flex-start;justify-content:space-between;padding-top:4px}
+.lt2 > div{min-width:0}
+.lt2 h1{font-size:34px;line-height:41px;font-weight:700;letter-spacing:-.012em}
+.lt2 .subtitle{margin-top:2px;font-size:17px;line-height:22px;color:var(--dim);white-space:nowrap}
+.lt2 .pill{margin-top:6px}
+.pill.magic{color:var(--magic)}
+.dot.grey{background:var(--faint);box-shadow:none}
+.bright{flex:1;height:75px;border-radius:var(--r-md);background:var(--surface);border:1px solid var(--border);padding:12px 16px 0;display:flex;flex-direction:column;gap:12px}
+.bright .row{display:flex;justify-content:space-between;align-items:baseline;font-size:17px;line-height:22px;color:var(--dim)}
+.bright .row b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.bright .track{position:relative;height:8px;border-radius:4px;background:var(--raised)}
+.bright .track i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--accent)}
+.bright .track u{position:absolute;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;background:#F5F5F7;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+.sec.big{height:auto;padding-top:0;align-items:center}
+.sec.big h2{font-size:22px;line-height:28px}
+.sec.big span{font-size:17px}
+.pcard{width:111px;height:115px}
+.pcard canvas{width:111px;height:75px}
+.pcard .name{height:40px;justify-content:flex-start;padding:0 12px;font-size:15px;border-top:0}
+.chip.sel{background:var(--accent-tint);border-color:rgba(255,48,64,.5);color:var(--text)}
+.chip .chev{margin-right:-6px}
+.segc.tall{height:52px;padding:4px;border-radius:var(--r-md);font-size:16px}
+.segc.tall span{border-radius:10px}
+.segc.tall .on{background:var(--accent);color:#fff;box-shadow:0 8px 20px -8px rgba(255,48,64,.8)}
+.preview{height:262px}
+.preview .meta b{font-size:28px;line-height:34px}
+.preview .meta small{font-size:15px;line-height:20px}
+.sec2 h2{font-size:22px;line-height:28px;font-weight:700}
+.sec2 small{display:block;font-size:17px;line-height:22px;color:var(--dim)}
+.swrow{display:flex;gap:12px}
+.swrow .sw{width:44px;height:44px;border-radius:12px}
+.swrow .sw.sel::after{border-radius:16px}
+.chip.sm{height:36px;font-size:15px}
+.h3{font-size:17px;line-height:22px;font-weight:600}
+.ideas{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.idea{display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 14px 8px 16px;border-radius:var(--r-lg);background:var(--surface);border:1px solid var(--border);font-size:17px;line-height:22px}
+.idea span{flex:none;color:var(--magic);display:flex}
+.keycard{margin-top:12px;display:flex;align-items:center;gap:10px;padding:14px 12px 14px 14px;border-radius:var(--r-lg);background:var(--surface);border:1px solid var(--border)}
+.keycard .k{flex:none;color:var(--magic);display:flex}
+.keycard .t{flex:1;display:flex;flex-direction:column;gap:2px}
+.keycard .t b{font-size:16px;line-height:22px;font-weight:600;white-space:nowrap}
+.keycard .t small{font-size:15px;line-height:20px;color:var(--dim)}
+.keycard .go{flex:none;height:40px;padding:0 14px;border-radius:999px;background:var(--magic);color:var(--magic-text);font-size:17px;font-weight:600;display:flex;align-items:center}
+.libgrid .scard .desc{font-size:15px;line-height:20px;color:var(--dim);height:40px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.libgrid .scard .play{align-self:stretch;justify-content:center;height:36px;margin-top:8px}
+.srow{height:53px}
+.srow .ic{width:29px;height:29px}
+.srow.tall{height:60px}
+.sw-toggle.off{background:var(--raised)}
+.sw-toggle.off::after{left:2px}
+.xbtn{color:var(--dim);display:flex;margin-top:8px}
+.empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;margin-top:64px;padding:0 24px}
+.empty .tile{width:62px;height:62px;border-radius:18px;background:var(--surface);border:1px solid var(--border);display:grid;place-items:center;color:var(--success);margin-bottom:8px}
+.empty b{font-size:17px;line-height:22px;font-weight:600}
+.empty p{font-size:17px;line-height:22px;color:var(--dim)}
 /* ---------- settings ---------- */
 .grp{display:flex;flex-direction:column;gap:6px}
 .grp .h{font-size:13px;line-height:18px;color:var(--dim);font-weight:600;letter-spacing:.04em;text-transform:uppercase;padding:0 16px}
@@ -266,7 +323,7 @@ canvas.room{display:block;background:#050203}
 <div class="page">
   <header class="page-title">
     <h1>Lamp Studio — <em>how the app will look</em></h1>
-    <p>Six screens of the iPhone app for the Govee H8076 floor lamp. Every lamp you see is the real one, lit in its room corner by the real program engine.</p>
+    <p>The screens of the iPhone app for the Govee H8076 floor lamp. Every lamp you see is the real one, lit in its room corner by the real program engine.</p>
   </header>
 
   <div class="row-wrap"><div class="stage" id="stage">
@@ -277,33 +334,57 @@ canvas.room{display:block;background:#050203}
       <div class="island"></div>
       <div class="status"><span>9:41</span><span class="right" data-status></span></div>
       <div class="content">
-        <div class="lt compact"><h1>Lamp Studio</h1><span class="pill"><span class="dot"></span>Connected · LAN</span></div>
-        <div class="hero">
-          <canvas class="room" data-room="red-fifteen-reds" data-size="hero" data-expo="stage"></canvas>
-          <span class="glass"><span class="dot red"></span>Stacked Reds</span>
-          <span class="glass fps">14 segments</span>
+        <div class="lt2"><div><h1>Lamp Studio</h1><p class="subtitle">Your lamp, your looks</p></div><span class="pill"><span class="dot grey"></span>Demo lamp</span></div>
+        <div class="hero" style="margin-top:16px">
+          <canvas class="room" data-room="home-warm-white" data-size="hero" data-expo="stage"></canvas>
+          <span class="glass"><span class="dot"></span>Warm white</span>
+          <span class="glass fps">15 segments</span>
         </div>
-        <div class="ctrl" style="margin-top:8px">
+        <div class="ctrl" style="margin-top:16px">
           <div class="power" aria-label="Power, on"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v8"/><path d="M17.7 6.3a8 8 0 1 1-11.4 0"/></svg></div>
-          <div class="slider"><div class="fill" style="width:72%"></div><span class="lab"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>Brightness</span><span>72%</span></div>
+          <div class="bright"><div class="row"><span>Brightness</span><b>80%</b></div><div class="track"><i style="width:80%"></i><u style="left:80%"></u></div></div>
         </div>
-        <div class="sec"><h2>Red collection</h2><span>See all 12</span></div>
-        <div class="hrow" style="margin-top:8px" data-cards="red"></div>
-        <div class="sec"><h2>More looks</h2><span>Library</span></div>
-        <div class="hrow" style="margin-top:8px">
-          <span class="chip">Warm Evening</span><span class="chip">Campfire</span><span class="chip">Aurora Night</span><span class="chip">Ocean Wave</span>
-        </div>
-        <div class="lrow" style="margin-top:12px">
-          <span class="ic" data-icon="sliders"></span>
-          <span class="tx"><b>Studio</b><small>Paint segments, effects, scenes, music</small></span>
-          <span class="chev" data-icon="chev"></span>
-        </div>
+        <div class="sec big" style="margin-top:24px"><h2>Red collection</h2><span>See all 12</span></div>
+        <div class="hrow" style="margin-top:12px" data-cards="red"></div>
+        <div class="sec big" style="margin-top:20px"><h2>Fire collection</h2><span>See all 4</span></div>
+        <div class="hrow" style="margin-top:12px" data-cards="fire"></div>
       </div>
       <div class="fade"></div>
       <nav class="tabbar" data-tabs="0"></nav>
       <div class="home-ind"></div>
     </div></div>
-    <p class="caption"><b>Home.</b> The lamp in its corner, lit live, fills half the screen. Power and brightness under it, the Red collection next. Scroll for more looks and Studio.</p>
+    <p class="caption"><b>Home.</b> The lamp in its corner fills the top half; power and brightness, then the Red collection, with Fire right after it.</p>
+  </section>
+
+  <!-- ================= 1b. HOME, BELOW THE FOLD ================= -->
+  <section class="shot">
+    <div class="phone"><div class="screen">
+      <div class="island"></div>
+      <div class="status"><span>9:41</span><span class="right" data-status></span></div>
+      <div class="content">
+        <div class="hrow" style="margin-top:-28px" data-cards="red"></div>
+        <div class="sec big" style="margin-top:20px"><h2>Fire collection</h2><span>See all 4</span></div>
+        <div class="hrow" style="margin-top:12px" data-cards="fire"></div>
+        <div class="sec big" style="margin-top:20px"><h2>More looks</h2><span>Library</span></div>
+        <div class="hrow" style="margin-top:12px">
+          <span class="chip sel"><span data-icon="flame"></span>Fire</span><span class="chip">Warm Evening</span><span class="chip">Rainbow Flow</span><span class="chip">Sunset Gradient</span>
+        </div>
+        <div class="sec big" style="margin-top:20px"><h2>Collections</h2></div>
+        <div class="hrow" style="margin-top:12px">
+          <span class="chip">Ocean<span class="chev" data-icon="chev-sm"></span></span><span class="chip">Sunset<span class="chev" data-icon="chev-sm"></span></span><span class="chip">Neon<span class="chev" data-icon="chev-sm"></span></span><span class="chip">Aurora<span class="chev" data-icon="chev-sm"></span></span>
+        </div>
+        <div class="lrow" style="margin-top:20px">
+          <span class="ic" data-icon="sliders"></span>
+          <span class="tx"><b>Studio</b><small>Paint segments, effects, scenes, music</small></span>
+          <span class="chev" data-icon="chev"></span>
+        </div>
+        <div class="sec big" style="margin-top:20px"><h2>White</h2></div>
+      </div>
+      <div class="fade"></div>
+      <nav class="tabbar" data-tabs="0"></nav>
+      <div class="home-ind"></div>
+    </div></div>
+    <p class="caption"><b>Home, scrolled.</b> Below the fold: the Fire collection, More looks with the Fire chip first, the other collections, then the Studio entry.</p>
   </section>
 
   <!-- ================= 2. RED COLLECTION (player page) ================= -->
@@ -314,27 +395,49 @@ canvas.room{display:block;background:#050203}
       <div class="content">
         <div class="player">
           <canvas class="room" data-room="red-blood-moon" data-size="stage" data-expo="stage"></canvas>
-          <span class="circ close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span>
-          <span class="pillset"><span class="circ"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></span><span class="circ"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 12v8h14v-8"/></svg></span><span class="circ"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></span></span>
-          
+          <span class="circ close" data-icon="x"></span>
+          <span class="pillset"><span class="circ" data-icon="heart"></span><span class="circ" data-icon="share"></span><span class="circ" data-icon="more"></span></span>
         </div>
-        <div class="progress"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="progress"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <div class="eyebrow">Red collection · 12 programs</div>
         <div class="ptitle">Blood Moon</div>
         <div class="pdesc">A copper moon climbs and darkens into a blood-red eclipse.</div>
-        <div class="controls"><span class="sec-btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM19 5.5v13a1 1 0 0 1-1.6.8L9.5 13a1 1 0 0 1 0-1.6l7.9-6.3a1 1 0 0 1 1.6.8z"/></svg></span><span class="main"><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4.5" height="16" rx="1.5"/><rect x="13.5" y="4" width="4.5" height="16" rx="1.5"/></svg></span><span class="sec-btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM5 5.5v13a1 1 0 0 0 1.6.8l7.9-6.3a1 1 0 0 0 0-1.6L6.6 4.7A1 1 0 0 0 5 5.5z"/></svg></span><span class="sec-btn loop"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3l3 3-3 3"/><path d="M4 11V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 13v2a3 3 0 0 1-3 3H4"/></svg></span></div>
+        <div class="controls"><span class="sec-btn" data-icon="prev"></span><span class="main" data-icon="pause"></span><span class="sec-btn" data-icon="next"></span><span class="sec-btn loop" data-icon="loop"></span></div>
         <div class="h2">Setlist</div>
-        <div class="setlist" data-setlist></div>
-        <div class="how">How it's made<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></div>
-        <div class="foot">Tap a card to put it on the lamp. The loop plays the whole collection, 30 s each.</div>
+        <div class="setlist" data-setlist="red"></div>
       </div>
       <div class="fade"></div>
       <div class="home-ind"></div>
     </div></div>
-    <p class="caption"><b>Red collection.</b> A player page: the room edge to edge, the loop's progress under it, the program's name and one line, circular controls (previous, play/pause, next, loop all) and the setlist as a grid. The one on the lamp is outlined red.</p>
+    <p class="caption"><b>Red collection.</b> The player page: the room edge to edge, the loop's progress, name and one line, circular controls, then the setlist as a grid.</p>
   </section>
 
-  <!-- ================= 2b. PROGRAM ================= -->
+  <!-- ================= 2b. FIRE COLLECTION (player page) ================= -->
+  <section class="shot">
+    <div class="phone"><div class="screen">
+      <div class="island"></div>
+      <div class="status"><span>9:41</span><span class="right" data-status></span></div>
+      <div class="content">
+        <div class="player">
+          <canvas class="room" data-room="fire-campfire" data-size="stage" data-expo="thumb"></canvas>
+          <span class="circ close" data-icon="x"></span>
+          <span class="pillset"><span class="circ" data-icon="heart"></span><span class="circ" data-icon="share"></span><span class="circ" data-icon="more"></span></span>
+        </div>
+        <div class="progress"><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="eyebrow">Fire collection · 4 programs</div>
+        <div class="ptitle">Campfire</div>
+        <div class="pdesc">A lively campfire: flames lick up the lamp, flare and settle over glowing embers.</div>
+        <div class="controls"><span class="sec-btn" data-icon="prev"></span><span class="main" data-icon="pause"></span><span class="sec-btn" data-icon="next"></span><span class="sec-btn loop" data-icon="loop"></span></div>
+        <div class="h2">Setlist</div>
+        <div class="setlist" data-setlist="fire"></div>
+      </div>
+      <div class="fade"></div>
+      <div class="home-ind"></div>
+    </div></div>
+    <p class="caption"><b>Fire collection.</b> The same player with Campfire on the lamp: warm amber walls, and the playing card outlined red with a Stop chip.</p>
+  </section>
+
+  <!-- ================= 3. PROGRAM ================= -->
   <section class="shot">
     <div class="phone"><div class="screen">
       <div class="island"></div>
@@ -342,119 +445,135 @@ canvas.room{display:block;background:#050203}
       <div class="content">
         <div class="player">
           <canvas class="room" data-room="red-blood-moon" data-size="stage" data-expo="stage"></canvas>
-          <span class="circ close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></span>
-          <span class="pillset"><span class="circ"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></span><span class="circ"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 12v8h14v-8"/></svg></span><span class="circ"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></span></span>
+          <span class="circ close" data-icon="x"></span>
+          <span class="pillset"><span class="circ" data-icon="heart"></span><span class="circ" data-icon="share"></span><span class="circ" data-icon="more"></span></span>
           <span class="glass badge"><span class="dot red"></span>Now playing · 10 fps</span>
         </div>
-        <div class="progress"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="progress"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         <div class="eyebrow">Red collection</div>
         <div class="ptitle">Blood Moon</div>
         <div class="pdesc">A copper moon climbs and darkens into a blood-red eclipse.</div>
-        <div class="controls"><span class="sec-btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM19 5.5v13a1 1 0 0 1-1.6.8L9.5 13a1 1 0 0 1 0-1.6l7.9-6.3a1 1 0 0 1 1.6.8z"/></svg></span><span class="main"><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4.5" height="16" rx="1.5"/><rect x="13.5" y="4" width="4.5" height="16" rx="1.5"/></svg></span><span class="sec-btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM5 5.5v13a1 1 0 0 0 1.6.8l7.9-6.3a1 1 0 0 0 0-1.6L6.6 4.7A1 1 0 0 0 5 5.5z"/></svg></span><span class="sec-btn loop"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3l3 3-3 3"/><path d="M4 11V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 13v2a3 3 0 0 1-3 3H4"/></svg></span></div>
+        <div class="controls"><span class="sec-btn" data-icon="prev"></span><span class="main" data-icon="pause"></span><span class="sec-btn" data-icon="next"></span><span class="sec-btn loop" data-icon="loop"></span></div>
         <div class="h2">Setlist</div>
         <div class="setrow" data-setrow></div>
-        <div class="how">How it's made<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></div>
-        <div class="rows">
-          <div class="lrow"><span class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span><span class="tx"><b>Duplicate</b></span></div>
-          <div class="lrow"><span class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H7a2 2 0 0 0-2 2v4a2 2 0 0 1-2 2 2 2 0 0 1 2 2v4a2 2 0 0 0 2 2h1M16 4h1a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2 2 2 0 0 0-2 2v4a2 2 0 0 1-2 2h-1"/></svg></span><span class="tx"><b>Edit JSON</b></span></div>
-        </div>
-        <div class="foot">Part of Red collection · 12 programs</div>
+        <div class="how">How it's made<span data-icon="chev-down"></span></div>
       </div>
       <div class="fade"></div>
       <div class="home-ind"></div>
     </div></div>
-    <p class="caption"><b>Program.</b> The same player page for one program: its collection scrolls sideways as the setlist; params, Duplicate, Edit JSON and Delete sit under "How it's made" as rows.</p>
+    <p class="caption"><b>Program.</b> One program on the player page: "Now playing" over the room, its collection as a sideways setlist, and "How it's made" below.</p>
   </section>
 
-  <!-- ================= 3. STUDIO ================= -->
+  <!-- ================= 4. STUDIO ================= -->
   <section class="shot">
     <div class="phone"><div class="screen">
       <div class="island"></div>
       <div class="status"><span>9:41</span><span class="right" data-status></span></div>
       <div class="content">
         <div class="nav"><span class="back"><span data-icon="back"></span>Studio</span><span class="title">Editing</span><span class="done">Done</span></div>
-        <div class="segc"><span>Segments</span><span class="on">Effects</span><span>Scenes</span><span>Music</span></div>
-        <div class="card preview" style="margin-top:12px">
-          <canvas class="room" data-room="red-ember-hearth" data-size="preview" data-expo="stage"></canvas>
+        <div class="segc tall" style="margin-top:4px"><span>Segments</span><span class="on">Effects</span><span>Scenes</span><span>Music</span></div>
+        <div class="card preview" style="margin-top:16px">
+          <canvas class="room" data-room="studio-wave" data-size="preview" data-expo="stage"></canvas>
           <div class="scrim"></div>
-          <span class="tag"><span class="dot red"></span>Playing · 20 fps</span>
-          <div class="meta"><b>Ember Hearth</b><small>Glowing coals, lazy flames and a lone spark drifting up.</small></div>
+          <span class="tag">Preview · 20 fps</span>
+          <div class="meta"><b>Wave</b><small>Wave · 3 colours · up</small></div>
         </div>
-        <div class="btnrow" style="margin-top:12px">
-          <div class="btn primary"><span data-icon="play"></span>Play</div>
+        <div class="btnrow" style="margin-top:16px">
+          <div class="btn primary"><span data-icon="play-sm"></span>Play</div>
           <div class="btn ghost"><span data-icon="stop"></span>Stop</div>
         </div>
-        <div class="knobs" style="margin-top:12px">
-          <div class="knob"><div class="fill" style="width:38%"></div><small>Speed</small><b>0.8×</b></div>
+        <div class="knobs" style="margin-top:16px">
+          <div class="knob"><div class="fill" style="width:50%"></div><small>Speed</small><b>1.0×</b></div>
           <div class="knob"><div class="fill" style="width:70%"></div><small>Intensity</small><b>70%</b></div>
         </div>
-        <div class="sec"><h2>Colours</h2><span>Palette</span></div>
-        <div class="swatches" style="margin-top:8px">
-          <span class="sw sel" style="--c:#ff3040"></span><span class="sw" style="--c:#ff6a2a"></span><span class="sw" style="--c:#ff8c3c"></span><span class="sw" style="--c:#c81e10"></span><span class="sw" style="--c:#6a0010"></span><span class="sw" style="--c:#ffb547"></span><span class="sw add" data-icon="plus"></span>
+        <div class="sec2" style="margin-top:20px"><h2>Colours</h2><small>Palette</small></div>
+        <div class="swrow" style="margin-top:12px">
+          <span class="sw sel" style="--c:#ff0000"></span><span class="sw" style="--c:#ff7a00"></span><span class="sw" style="--c:#ffb547"></span><span class="sw add" data-icon="plus"></span>
         </div>
-        <div class="sec"><h2>Segments</h2><span>14</span></div>
-        <div class="painter" style="margin-top:8px" data-painter></div>
-        <div class="tools" style="margin-top:10px"><span class="tool on">Gradient fill</span><span class="tool">Mirror</span><span class="hint">Tap or drag to paint</span></div>
+        <div class="hrow" style="margin-top:12px"><span class="chip sm"><span class="dot red"></span>Edit colour</span><span class="chip sm">Remove</span></div>
+        <div class="sec2" style="margin-top:20px"><h2>Effect</h2><small>Wave</small></div>
+        <div class="hrow" style="margin-top:12px"><span class="chip">Solid</span><span class="chip">Gradient</span><span class="chip">Rainbow</span><span class="chip">Breathe</span></div>
       </div>
       <div class="fade"></div>
       <nav class="tabbar" data-tabs="1"></nav>
       <div class="home-ind"></div>
     </div></div>
-    <p class="caption"><b>Studio.</b> A program open for editing: the live room preview, Play/Stop, speed and intensity, the palette, and a 14-segment painter.</p>
+    <p class="caption"><b>Studio.</b> Effects tab: live preview of a Wave, Play/Stop, speed and intensity, the palette with Edit colour and Remove, then the effect picker.</p>
   </section>
 
-  <!-- ================= 4. AI ================= -->
+  <!-- ================= 5. IDEAS ================= -->
   <section class="shot">
     <div class="phone"><div class="screen">
       <div class="island"></div>
       <div class="status"><span>9:41</span><span class="right" data-status></span></div>
       <div class="content">
-        <div class="lt"><h1>Ideas</h1><span class="pill" style="color:var(--magic)"><span data-icon="sparkle"></span>Claude</span></div>
-        <div class="chat">
-          <div class="msg me">make a slow ember that breathes</div>
-          <div class="who"><span class="spark" data-icon="sparkle-sm"></span>Lamp Studio</div>
-          <div class="msg ai">Here is <b>Ember Breath</b>: deep coals at the floor that swell to a warm orange and settle back every 6 seconds. No blue light, so it is fine for late nights.</div>
-          <div class="pc">
-            <div class="top">
-              <canvas class="room" data-room="red-ember-hearth" data-size="chip" data-expo="thumb"></canvas>
-              <div class="t"><b>Ember Breath</b><small>6 s loop · 2 layers</small></div>
-            </div>
-            <div class="acts"><span class="act play"><span data-icon="play-sm"></span>Play</span><span class="act save"><span data-icon="save"></span>Save</span></div>
-          </div>
-          <div class="sugg"><span class="chip">Slower</span><span class="chip">Add a spark</span><span class="chip">Make it deeper red</span></div>
+        <div class="lt2"><div><h1>Ideas</h1><p class="subtitle">Describe a look and Claude builds it</p></div><span class="pill magic"><span data-icon="sparkle"></span>Claude</span></div>
+        <div class="h3" style="margin-top:16px">Try one of these</div>
+        <div class="ideas">
+          <div class="idea"><span data-icon="sparkle"></span>Make a slow sunset that fades to warm white over 20 minutes</div>
+          <div class="idea"><span data-icon="sparkle"></span>A deep red ember that breathes every 6 seconds</div>
+          <div class="idea"><span data-icon="sparkle"></span>Ocean waves rolling up the lamp in teal and navy</div>
+          <div class="idea"><span data-icon="sparkle"></span>Something calm for reading, no blue light</div>
+          <div class="idea"><span data-icon="sparkle"></span>A party look: fast rainbow sparkles</div>
+          <div class="idea"><span data-icon="sparkle"></span>Northern lights drifting slowly in green and violet</div>
         </div>
-        <div style="height:118px"></div>
+        <div class="keycard">
+          <span class="k" data-icon="key"></span>
+          <div class="t"><b>Add your Claude API key</b><small>Ideas need a key from console.anthropic.com. It stays on this phone.</small></div>
+          <span class="go">Settings</span>
+        </div>
       </div>
       <div class="fade" style="height:190px"></div>
-      <div class="compose" style="position:absolute;left:16px;right:16px;bottom:102px;z-index:36">
+      <div class="compose" style="position:absolute;left:16px;right:16px;bottom:100px;z-index:36">
         <div class="input"><span>Describe a look…</span></div>
         <div class="send" data-icon="up"></div>
       </div>
       <nav class="tabbar" data-tabs="2"></nav>
       <div class="home-ind"></div>
     </div></div>
-    <p class="caption"><b>AI.</b> Type an idea in plain words. The app answers with a program card you can Play on the lamp right away or Save to the Library.</p>
+    <p class="caption"><b>Ideas.</b> Six example prompts to tap, the Claude key card when none is set, and the composer. Claude builds the program and puts it on the lamp.</p>
   </section>
 
-  <!-- ================= 5. SETTINGS ================= -->
+  <!-- ================= 6. LIBRARY ================= -->
   <section class="shot">
     <div class="phone"><div class="screen">
       <div class="island"></div>
       <div class="status"><span>9:41</span><span class="right" data-status></span></div>
       <div class="content">
-        <div class="lt"><h1>Settings</h1></div>
-        <div class="grp" style="margin-top:8px">
+        <div class="lt2"><div><h1>Library</h1><p class="subtitle">Programs, panels, favourites and ideas</p></div></div>
+        <div class="segc tall" style="margin-top:12px"><span class="on">Programs</span><span>Panels</span><span>Favorites</span><span>Ideas</span></div>
+        <div class="h2" style="margin-top:20px">Red collection</div>
+        <div class="setlist libgrid" data-library="red"></div>
+        <div class="h2" style="margin-top:20px">Fire collection</div>
+        <div class="setlist libgrid" data-library="fire"></div>
+      </div>
+      <div class="fade"></div>
+      <nav class="tabbar" data-tabs="3"></nav>
+      <div class="home-ind"></div>
+    </div></div>
+    <p class="caption"><b>Library.</b> Programs grouped by collection, Red first, then Fire, Ocean and the rest; the one playing is outlined red.</p>
+  </section>
+
+  <!-- ================= 7. SETTINGS ================= -->
+  <section class="shot">
+    <div class="phone"><div class="screen">
+      <div class="island"></div>
+      <div class="status"><span>9:41</span><span class="right" data-status></span></div>
+      <div class="content">
+        <div class="lt2"><div><h1>Settings</h1><p class="subtitle">Lamp, Claude and the app</p></div></div>
+        <div class="grp" style="margin-top:12px">
           <div class="h">Lamp</div>
           <div class="list">
-            <div class="srow tall"><span class="ic" style="background:var(--accent)" data-icon="lamp"></span><span class="tx"><b>Govee H8076</b><small>LAN · 192.168.1.42</small></span><span class="val"><span class="dot"></span>Connected</span><span class="chev" data-icon="chev"></span></div>
-            <div class="srow"><span class="ic" style="background:#5E5CE6" data-icon="segments"></span><span class="tx"><b>Segments</b></span><span class="val">14</span><span class="chev" data-icon="chev"></span></div>
-            <div class="srow action"><span class="ic" style="background:#34C759" data-icon="pulse"></span><span class="tx"><b>Check my lamp</b><small>Lamp Lab</small></span><span class="chev" data-icon="chev"></span></div>
+            <div class="srow tall"><span class="ic" style="background:var(--accent)" data-icon="lamp"></span><span class="tx"><b>Govee H8076</b><small>Demo lamp</small></span><span class="val"><span class="dot"></span>Demo</span><span class="chev" data-icon="chev"></span></div>
+            <div class="srow"><span class="ic" style="background:#5E5CE6" data-icon="segments"></span><span class="tx"><b>Segments</b></span><span class="val">15</span></div>
+            <div class="srow"><span class="ic" style="background:#32ADE6" data-icon="link"></span><span class="tx"><b>Connection</b></span><span class="val">Auto</span><span class="chev" data-icon="chev"></span></div>
+            <div class="srow tall action"><span class="ic" style="background:#34C759" data-icon="wave"></span><span class="tx"><b>Check my lamp</b><small>Lamp Lab</small></span><span class="chev" data-icon="chev"></span></div>
           </div>
         </div>
         <div class="grp" style="margin-top:20px">
           <div class="h">AI</div>
           <div class="list">
-            <div class="srow"><span class="ic" style="background:var(--magic);color:var(--magic-text)" data-icon="key"></span><span class="tx"><b>Claude API key</b></span><span class="val"><span class="mono">sk-ant-…9f2</span></span><span class="chev" data-icon="chev"></span></div>
+            <div class="srow"><span class="ic" style="background:var(--magic);color:var(--magic-text)" data-icon="key"></span><span class="tx"><b>Claude API key</b></span><span class="val">Not set</span><span class="chev" data-icon="chev"></span></div>
             <div class="srow"><span class="ic" style="background:#FF9F0A" data-icon="brain"></span><span class="tx"><b>Model</b></span><span class="val">Opus · Medium</span><span class="chev" data-icon="chev"></span></div>
           </div>
         </div>
@@ -462,53 +581,36 @@ canvas.room{display:block;background:#050203}
           <div class="h">App</div>
           <div class="list">
             <div class="srow"><span class="ic" style="background:#32ADE6" data-icon="haptic"></span><span class="tx"><b>Haptics</b></span><span class="sw-toggle"></span></div>
-            <div class="srow"><span class="ic" style="background:#8E8E93" data-icon="info"></span><span class="tx"><b>About</b></span><span class="val">Lamp Studio 1.0</span><span class="chev" data-icon="chev"></span></div>
+            <div class="srow"><span class="ic" style="background:#5E5CE6" data-icon="fps"></span><span class="tx"><b>Max frame rate</b></span><span class="val">30 fps</span><span class="chev" data-icon="chev"></span></div>
+            <div class="srow tall"><span class="ic" style="background:#636366" data-icon="hash"></span><span class="tx"><b>Developer mode</b><small>Raw packet tools in Studio</small></span><span class="sw-toggle off"></span></div>
+            <div class="srow"><span class="ic" style="background:#636366" data-icon="info"></span><span class="tx"><b>About</b></span><span class="val">Lamp Studio 1.0.0</span></div>
             <div class="srow"><span class="ic" style="background:#636366" data-icon="export"></span><span class="tx"><b>Export &amp; import</b></span><span class="chev" data-icon="chev"></span></div>
           </div>
         </div>
-        <p class="foot-note" style="margin-top:20px">Installed with Sideloadly · refresh every 7 days</p>
       </div>
       <div class="fade"></div>
       <nav class="tabbar" data-tabs="4"></nav>
       <div class="home-ind"></div>
     </div></div>
-    <p class="caption"><b>Settings.</b> The lamp (LAN), its 14 segments, the Claude key, Lamp Lab, and About. Nothing you need day to day.</p>
+    <p class="caption"><b>Settings.</b> Lamp (demo until a lamp is found), segments, connection, Lamp Lab; the Claude key and model; haptics, frame rate, developer mode, About.</p>
   </section>
 
-  <!-- ================= 6. LAMP LAB ================= -->
+  <!-- ================= 8. LAMP LAB ================= -->
   <section class="shot">
     <div class="phone"><div class="screen">
       <div class="island"></div>
       <div class="status"><span>9:41</span><span class="right" data-status></span></div>
       <div class="content">
-        <div class="nav"><span class="back"><span data-icon="back"></span>Settings</span><span class="title"></span><span class="done"></span></div>
-        <div class="lt compact" style="height:40px;padding-bottom:2px"><h1>Lamp Lab</h1></div>
-        <p class="subtitle">What your lamp can really do</p>
-        <div class="labhero" style="margin-top:12px">
-          <canvas class="room" data-room="lab-sweep" data-size="lab" data-expo="stage"></canvas>
-          <span class="glass"><span class="dot red"></span>Probing · frame rate</span>
-          <div class="prog"><i></i></div>
+        <div class="lt2"><div><h1>Lamp Lab</h1><p class="subtitle">What your lamp can really do</p></div><span class="xbtn" data-icon="x"></span></div>
+        <div class="empty">
+          <span class="tile" data-icon="wave-lg"></span>
+          <b>Coming soon</b>
+          <p>The Lab will probe your lamp's real limits: frame rate, latency, segments, colour, whites, scenes and streaming, then tune the app to what it finds.</p>
         </div>
-        <div class="btnrow" style="margin-top:12px">
-          <div class="btn primary"><span data-icon="pulse-sm"></span>Run all tests</div>
-          <div class="btn ghost"><span data-icon="stop"></span>Stop</div>
-        </div>
-        <div class="list" style="margin-top:12px">
-          <div class="probe"><span class="st ok"></span><span class="tx"><b>Frame rate ceiling</b><small>Govee app: ~15 fps</small></span><span class="res">42 fps · no drops</span></div>
-          <div class="probe"><span class="st ok"></span><span class="tx"><b>Latency</b></span><span class="res">18 ms round trip</span></div>
-          <div class="probe"><span class="st ok"></span><span class="tx"><b>Segments</b></span><span class="res">14 addressable · 7 pairs</span></div>
-          <div class="probe"><span class="st ok"></span><span class="tx"><b>Colour range</b></span><span class="res">16.7M colours · min 1%</span></div>
-          <div class="probe"><span class="st ok"></span><span class="tx"><b>Warm white</b></span><span class="res">2200–6500 K</span></div>
-          <div class="probe"><span class="st warn"></span><span class="tx"><b>Scenes &amp; music</b></span><span class="res">9 scenes · 6 modes</span></div>
-          <div class="probe"><span class="st wait"></span><span class="tx"><b>Streaming</b></span><span class="res dim">DreamView: supported</span></div>
-        </div>
-        <div class="labfoot"><div>Results are saved. The engine tunes itself to the measured ceiling.</div><span>Last run · today 05:40</span></div>
       </div>
-      <div class="fade"></div>
-      <nav class="tabbar" data-tabs="4"></nav>
       <div class="home-ind"></div>
     </div></div>
-    <p class="caption"><b>Lamp Lab.</b> Opened from Settings. The app probes the lamp's real limits (frame rate, latency, segments, colour, whites, scenes, streaming) while the room shows the probe pattern, and tunes itself to what it finds.</p>
+    <p class="caption"><b>Lamp Lab.</b> Opened from Settings as a sheet. In this build it is a placeholder; the probes come in a later task.</p>
   </section>
 
   </div></div>
@@ -521,7 +623,7 @@ canvas.room{display:block;background:#050203}
 // frames, addLight, createScene). Only change: the segment count is the constant NS (14).
 // ======================================================================================
 const Red = (function () {
-const NS = 14;
+const NS = 15;
 const LampRenderer = (function () {
 // ---- Lamp Studio renderer, plain JS (generated by gen-renderer.mjs; do not edit by hand) ----
 // task/5-renderer 9cff236: color.ts, govee/profile.ts, engine/render.ts
@@ -1441,6 +1543,13 @@ return { renderFrame, defaultParamValues, parseColorValue, kelvinToRgb, luminanc
 const PROGRAMS = [{"id":"red-plasma-blade","name":"Plasma Blade","emoji":"⚔️","description":"An energy blade snaps on, hums, takes two hits and powers down.","kind":"animated","durationMs":16000,"loop":true,"brightness":100,"fps":20,"params":[{"key":"blade","label":"Blade color","type":"color","default":"#ff0808"}],"tags":["red","cinema","sci-fi","blade"],"layers":[{"effect":"keyframes","colors":["$blade"],"segments":[0,1,2],"keyframes":[{"at":0,"colors":["#a01008","#000000","#000000"],"easing":"step"},{"at":0.0256,"colors":["#ff3d20","#ff7d58","#ffa080"],"easing":"easeOut"},{"at":0.0538,"colors":["#e01810","#ff3a20","#ff3a20"],"easing":"easeInOut"},{"at":0.0975,"colors":["#c8000e","$blade","$blade"],"easing":"linear"},{"at":0.8931,"colors":["#c8000e","$blade","$blade"],"easing":"step"},{"at":0.9187,"colors":["#e41d15","#ff3a1c","#59140a"],"easing":"easeOut"},{"at":0.9443,"colors":["#4a0600","#000000","#000000"],"easing":"linear"},{"at":0.9699,"colors":["#200000","#000000","#000000"],"easing":"easeIn"},{"at":1,"colors":["#a01008","#000000","#000000"],"easing":"linear"}]},{"effect":"keyframes","colors":["$blade"],"segments":[3,4,5],"keyframes":[{"at":0,"colors":["#000000"],"easing":"step"},{"at":0.03,"colors":["#ff3d20","#ff7d58","#ffa080"],"easing":"easeOut"},{"at":0.0581,"colors":["#ff3a20"],"easing":"easeInOut"},{"at":0.1019,"colors":["$blade"],"easing":"linear"},{"at":0.8888,"colors":["$blade"],"easing":"step"},{"at":0.9144,"colors":["#ff2112","#ff3a1c","#59140a"],"easing":"easeOut"},{"at":0.9401,"colors":["#000000"],"easing":"linear"},{"at":1,"colors":["#000000"],"easing":"linear"}]},{"effect":"keyframes","colors":["$blade"],"segments":[6,7,8],"keyframes":[{"at":0,"colors":["#000000"],"easing":"step"},{"at":0.0351,"colors":["#ff3d20","#ff7d58","#ffa080"],"easing":"easeOut"},{"at":0.0632,"colors":["#ff3a20"],"easing":"easeInOut"},{"at":0.1069,"colors":["$blade"],"easing":"linear"},{"at":0.8839,"colors":["$blade"],"easing":"step"},{"at":0.9096,"colors":["#ff2112","#ff3a1c","#59140a"],"easing":"easeOut"},{"at":0.9352,"colors":["#000000"],"easing":"linear"},{"at":1,"colors":["#000000"],"easing":"linear"}]},{"effect":"keyframes","colors":["$blade"],"segments":[9,10,11],"keyframes":[{"at":0,"colors":["#000000"],"easing":"step"},{"at":0.0411,"colors":["#ff3d20","#ff7d58","#ffa080"],"easing":"easeOut"},{"at":0.0693,"colors":["#ff3a20"],"easing":"easeInOut"},{"at":0.113,"colors":["$blade"],"easing":"linear"},{"at":0.878,"colors":["$blade"],"easing":"step"},{"at":0.9036,"colors":["#ff2112","#ff3a1c","#59140a"],"easing":"easeOut"},{"at":0.9293,"colors":["#000000"],"easing":"linear"},{"at":1,"colors":["#000000"],"easing":"linear"}]},{"effect":"keyframes","colors":["$blade"],"segments":[12,13,14],"keyframes":[{"at":0,"colors":["#000000"],"easing":"step"},{"at":0.0493,"colors":["#ff3d20","#ff7d58","#ffa080"],"easing":"easeOut"},{"at":0.0774,"colors":["#ff3a20"],"easing":"easeInOut"},{"at":0.1211,"colors":["$blade","$blade","#ff200c"],"easing":"linear"},{"at":0.8698,"colors":["$blade","$blade","#ff200c"],"easing":"step"},{"at":0.8954,"colors":["#ff2112","#ff3a1c","#59140a"],"easing":"easeOut"},{"at":0.921,"colors":["#000000"],"easing":"linear"},{"at":1,"colors":["#000000"],"easing":"linear"}]},{"effect":"wave","colors":["#ffffff","#c4c4c4"],"speed":40,"intensity":60,"direction":"up","blend":"multiply"},{"effect":"aurora","colors":["#ffffff","#d8d0d0","#ffffff","#ece4dc"],"speed":22,"seed":23,"blend":"multiply","opacity":15},{"effect":"keyframes","colors":["#ff8c3c"],"blend":"add","keyframes":[{"at":0,"colors":["#000000"],"easing":"linear"},{"at":0.3244,"colors":["#000000"],"easing":"step"},{"at":0.35,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#010100","#0b0603","#341c0c","#904f22","#ef8338","#ef8338","#904f22","#341c0c","#0b0603"],"easing":"linear"},{"at":0.355,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#010100","#0b0603","#341c0c","#904f22","#ef8338","#ef8338","#904f22","#341c0c","#0b0603"],"easing":"easeOut"},{"at":0.3806,"colors":["#000000","#000000","#010000","#020100","#050301","#0b0603","#180d06","#2b180a","#432510","#5b3215","#693a19","#693a19","#5b3215","#432510","#2b180a"],"easing":"easeIn"},{"at":0.4063,"colors":["#000000"],"easing":"linear"},{"at":0.6181,"colors":["#000000"],"easing":"step"},{"at":0.6438,"colors":["#000000","#010100","#0b0603","#341c0c","#904f22","#ef8338","#ef8338","#904f22","#341c0c","#0b0603","#010100","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.6488,"colors":["#000000","#010100","#0b0603","#341c0c","#904f22","#ef8338","#ef8338","#904f22","#341c0c","#0b0603","#010100","#000000","#000000","#000000","#000000"],"easing":"easeOut"},{"at":0.6744,"colors":["#0b0603","#180d06","#2b180a","#432510","#5b3215","#693a19","#693a19","#5b3215","#432510","#2b180a","#180d06","#0b0603","#050301","#020100","#010000"],"easing":"easeIn"},{"at":0.7,"colors":["#000000"],"easing":"linear"},{"at":1,"colors":["#000000"],"easing":"linear"}]}],"createdBy":"builtin","version":1},{"id":"red-heartbeat","name":"Heartbeat","emoji":"🫀","description":"A slow heartbeat thumps at chest height and ripples outward.","kind":"animated","durationMs":1100,"loop":true,"brightness":100,"fps":20,"tags":["red","cinema","heartbeat","pulse","drama"],"layers":[{"effect":"aurora","colors":["#26000a","#4a000e","#1a0004","#3c0010"],"speed":8,"seed":11},{"effect":"keyframes","colors":["#ff1018"],"blend":"add","keyframes":[{"at":0.0909,"colors":["#000000","#000000","#010000","#040000","#0f0101","#2a0304","#5c0609","#a20a0f","#e40e15","#ff1018","#e40e15","#a20a0f","#5c0609","#2a0304","#0f0101"],"easing":"linear"},{"at":0.1818,"colors":["#000000","#000000","#010000","#040000","#0f0101","#2a0304","#5c0609","#a20a0f","#e40e15","#ff1018","#e40e15","#a20a0f","#5c0609","#2a0304","#0f0101"],"easing":"easeInOut"},{"at":0.6,"colors":["#000000","#000000","#000000","#000000","#010000","#040000","#090101","#100102","#170102","#1a0202","#170102","#100102","#090101","#040000","#010000"],"easing":"step"}]},{"effect":"keyframes","colors":["#e0000c"],"blend":"max","keyframes":[{"at":0.3,"colors":["#000000","#000000","#010000","#0a0001","#2c0002","#750006","#bb000a","#ba000a","#790006","#3d0003","#790006","#ba000a","#bb000a","#750006","#2c0002"],"easing":"linear"},{"at":0.3909,"colors":["#000000","#000000","#010000","#0a0001","#2c0002","#750006","#bb000a","#ba000a","#790006","#3d0003","#790006","#ba000a","#bb000a","#750006","#2c0002"],"easing":"easeOut"},{"at":0.8182,"colors":["#000000","#010000","#060000","#120001","#1f0002","#210002","#160001","#0a0001","#060000","#050000","#060000","#0a0001","#160001","#210002","#1f0002"],"easing":"step"}]},{"effect":"segments","colors":["#5a5a5a","#787878","#999999","#bbbbbb","#dddddd","#f4f4f4","#ffffff","#ffffff","#ffffff","#ffffff","#ffffff","#ffffff","#f4f4f4","#e4e4e4","#d0d0d0"],"blend":"multiply"}],"createdBy":"builtin","version":1},{"id":"red-fifteen-reds","name":"Fifteen Reds","emoji":"🎨","description":"Fifteen reds, one per segment, from deep wine to scarlet.","kind":"static","brightness":100,"tags":["red","static","art","gradient"],"layers":[{"effect":"segments","colors":["#66001f","#76001f","#83001e","#8f001c","#9b0018","#a60014","#b0000f","#bb0009","#c50003","#cf0400","#d90c00","#e31500","#ec1e00","#f62800","#ff3300"]}],"createdBy":"builtin","version":1},{"id":"red-magma-drift","name":"Magma Drift","emoji":"🌋","description":"Molten blobs rise, kiss, cool to crimson and sink back.","kind":"animated","durationMs":120000,"loop":true,"brightness":90,"fps":10,"tags":["red","lava","calm","hypnotic","cozy"],"layers":[{"effect":"gradient","colors":["#4a0800","#22000a","#160008","#0c0006"],"speed":0},{"effect":"breathe","colors":["#8c1000"],"speed":8,"intensity":45,"segments":[0,1],"blend":"max"},{"effect":"keyframes","colors":["#ff1206"],"blend":"screen","keyframes":[{"at":0,"colors":["#791a03","#ef3406","#dd3005","#621502","#190501","#040100","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.0333,"colors":["#420d02","#b72504","#fe3306","#a32104","#360b01","#0b0200","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.0667,"colors":["#070100","#270601","#861603","#f62806","#d22205","#560e02","#150300","#030100","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.1,"colors":["#000000","#010000","#090100","#2d0501","#921003","#fb1b06","#c71505","#4d0802","#120200","#030000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.1333,"colors":["#000000","#000000","#000000","#010000","#070000","#240201","#7d0804","#ed0f08","#d10d07","#590503","#160101","#040000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.1667,"colors":["#000000","#000000","#000000","#000000","#000000","#010000","#050000","#1e0102","#6d0407","#d8080f","#c8070d","#580306","#160102","#040000","#000000"],"easing":"linear"},{"at":0.2,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#090001","#2d0104","#8a020d","#d70315","#9b020f","#380105","#0c0001"],"easing":"linear"},{"at":0.2333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#090001","#2d0005","#86000f","#d00018","#940011","#350006"],"easing":"linear"},{"at":0.2667,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#070001","#230004","#73000d","#cb0017","#a60013","#420008"],"easing":"linear"},{"at":0.3,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#040001","#190003","#5d000b","#bf0016","#b90015","#55000a"],"easing":"linear"},{"at":0.3333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#030000","#140002","#500009","#b40015","#c30017","#63000b"],"easing":"linear"},{"at":0.3667,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#080001","#280005","#7e000f","#ce0018","#9b0012","#3a0007"],"easing":"linear"},{"at":0.4,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#020000","#0c0001","#340006","#900011","#c70018","#7e000f","#290005","#090001"],"easing":"linear"},{"at":0.4333,"colors":["#000000","#000000","#000000","#000000","#000000","#010000","#070001","#220004","#6d000e","#b80017","#900012","#370007","#0d0002","#020000","#000000"],"easing":"linear"},{"at":0.4667,"colors":["#000000","#000000","#000000","#010000","#060001","#1f0004","#63000d","#a90017","#860012","#340007","#0c0002","#020000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.5,"colors":["#000000","#010000","#050001","#1b0004","#59000d","#9a0016","#7c0012","#310007","#0b0002","#020000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.5333,"colors":["#030000","#110003","#3f000a","#830014","#820014","#3d0009","#100002","#030000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.5667,"colors":["#1b0103","#5a020a","#a10412","#86030f","#360106","#0d0001","#020000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.6,"colors":["#4d1002","#c62905","#fb3306","#931e03","#2d0901","#090200","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.6333,"colors":["#460404","#a9090b","#c60a0c","#6c0507","#200202","#060000","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.6667,"colors":["#621502","#dd2f05","#ef3206","#791903","#220701","#060100","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.7,"colors":["#270701","#851903","#f62f06","#d32805","#581102","#150401","#030100","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.7333,"colors":["#020000","#0e0200","#410902","#b51a04","#ff2506","#a41804","#370801","#0b0200","#020000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.7667,"colors":["#000000","#000000","#030000","#130200","#520802","#cd1305","#f91706","#8c0d03","#2a0401","#080100","#010000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.8,"colors":["#000000","#000000","#000000","#020000","#0c0100","#3a0402","#a90b05","#fb1008","#ab0b05","#3b0402","#0d0100","#020000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.8333,"colors":["#000000","#000000","#000000","#010000","#070001","#210004","#67000e","#aa0017","#810011","#310007","#0b0001","#020000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.8667,"colors":["#000000","#000000","#000000","#020000","#0c0100","#3b0402","#aa0b05","#fb1008","#aa0b05","#3b0402","#0c0100","#020000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.9,"colors":["#000000","#000000","#010000","#070001","#200004","#65000e","#a30017","#7a0011","#2d0006","#0a0001","#010000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.9333,"colors":["#010000","#050001","#1b0004","#56000d","#930016","#740011","#2d0007","#0a0002","#020000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.9667,"colors":["#1a0103","#58020a","#a00412","#86030f","#360106","#0d0001","#020000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":1,"colors":["#791a03","#ef3406","#dd3005","#621502","#190501","#040100","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"}]},{"effect":"keyframes","colors":["#d00018"],"blend":"screen","keyframes":[{"at":0,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#030000","#1a0003","#6f000d","#a10013","#450008"],"easing":"linear"},{"at":0.0333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#050001","#250004","#83000f","#950011","#330006"],"easing":"linear"},{"at":0.0667,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#070001","#330006","#950011","#83000f","#250004"],"easing":"linear"},{"at":0.1,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#030000","#1c0003","#73000d","#9d0012","#400007","#0a0001"],"easing":"linear"},{"at":0.1333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#0d0002","#4a0009","#990013","#5d000b","#140002","#020000","#000000"],"easing":"linear"},{"at":0.1667,"colors":["#000000","#000000","#000000","#000000","#000000","#020000","#130002","#56000b","#8b0012","#420009","#0c0002","#010000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.2,"colors":["#000000","#000000","#000000","#040001","#1e0004","#67000f","#700010","#250005","#050001","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.2333,"colors":["#000000","#030001","#1b0004","#5d000e","#670010","#230005","#050001","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.2667,"colors":["#060001","#290105","#72020e","#62020c","#1b0103","#030000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.3,"colors":["#0b0001","#3d0206","#87040d","#580309","#140102","#020000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.3333,"colors":["#140102","#5c0407","#97060c","#480306","#0d0101","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.3667,"colors":["#230202","#800707","#990809","#370303","#080000","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.4,"colors":["#270801","#961f04","#be2704","#480f02","#0b0200","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.4333,"colors":["#0b0200","#450d02","#bc2404","#991d04","#290801","#050100","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.4667,"colors":["#000000","#080100","#370901","#ae1b04","#ab1b04","#340801","#070100","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.5,"colors":["#000000","#000000","#020000","#170301","#700d03","#ca1705","#6b0c03","#150200","#020000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.5333,"colors":["#000000","#000000","#000000","#000000","#050000","#280301","#980a04","#bb0d05","#450502","#0b0100","#010000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.5667,"colors":["#000000","#000000","#000000","#000000","#000000","#010000","#090000","#3c0303","#ac0809","#960708","#2a0202","#050000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.6,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#020000","#130101","#600307","#b2050e","#610307","#130101","#020000","#000000"],"easing":"linear"},{"at":0.6333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#090001","#3a0106","#9d0210","#81010d","#220004","#040000"],"easing":"linear"},{"at":0.6667,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#0a0001","#3f0007","#9e0012","#75000e","#1d0003"],"easing":"linear"},{"at":0.7,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#050001","#250004","#83000f","#950011","#330006"],"easing":"linear"},{"at":0.7333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#050001","#250004","#83000f","#950011","#340006"],"easing":"linear"},{"at":0.7667,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#040001","#240004","#81000f","#970011","#350006"],"easing":"linear"},{"at":0.8,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#040000","#220004","#7e000f","#990012","#380006"],"easing":"linear"},{"at":0.8333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#040000","#200004","#7b000e","#9b0012","#3a0007"],"easing":"linear"},{"at":0.8667,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#040000","#1e0003","#77000e","#9d0012","#3d0007"],"easing":"linear"},{"at":0.9,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#030000","#1d0003","#74000d","#9e0012","#400007"],"easing":"linear"},{"at":0.9333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#030000","#1b0003","#71000d","#a00012","#430008"],"easing":"linear"},{"at":0.9667,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#030000","#1a0003","#6f000d","#a00013","#440008"],"easing":"linear"},{"at":1,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#030000","#1a0003","#6f000d","#a10013","#450008"],"easing":"linear"}]},{"effect":"keyframes","colors":["#ff3a06"],"blend":"screen","keyframes":[{"at":0,"colors":["#000000"],"easing":"linear"},{"at":0.4167,"colors":["#000000"],"easing":"linear"},{"at":0.4333,"colors":["#260901","#3f0e01","#0e0300","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.45,"colors":["#000000","#0a0200","#661202","#931a03","#180401","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.4667,"colors":["#000000","#000000","#000000","#010000","#1c0301","#9b1004","#5b0a02","#080100","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.4833,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#020000","#270202","#9d0807","#420303","#050000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.5,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#060001","#4c0107","#86030c","#1a0002","#010000","#000000"],"easing":"linear"},{"at":0.5167,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#070001","#4b0009","#6b000c","#120002"],"easing":"linear"},{"at":0.5333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#090001","#350006","#2b0005"],"easing":"linear"},{"at":0.55,"colors":["#000000"],"easing":"linear"},{"at":0.5542,"colors":["#000000"],"easing":"linear"},{"at":0.8333,"colors":["#000000"],"easing":"linear"},{"at":0.85,"colors":["#230801","#5e1502","#1e0701","#020000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.8667,"colors":["#000000","#010000","#160401","#901703","#6a1102","#0b0200","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.8833,"colors":["#000000","#000000","#000000","#000000","#000000","#0f0100","#7e0903","#7e0903","#0f0100","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.9,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#090001","#5f0307","#810409","#140101","#010000","#000000","#000000"],"easing":"linear"},{"at":0.9167,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#020000","#290005","#8a0010","#300006","#030000"],"easing":"linear"},{"at":0.9333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#020000","#1f0004","#5e000b","#1f0004"],"easing":"linear"},{"at":0.95,"colors":["#000000"],"easing":"linear"},{"at":0.9542,"colors":["#000000"],"easing":"linear"},{"at":1,"colors":["#000000"],"easing":"linear"}]},{"effect":"aurora","colors":["#000000","#3a000e","#4a0c00"],"speed":6,"seed":4,"blend":"add","opacity":50}],"createdBy":"builtin","version":1},{"id":"red-ember-hearth","name":"Ember Hearth","emoji":"🔥","description":"Glowing coals, lazy flames and a lone spark drifting up.","kind":"animated","brightness":85,"fps":10,"params":[{"key":"flame","label":"Flame","type":"number","default":50,"min":20,"max":100,"step":5}],"tags":["red","fire","cozy","evening","nature"],"layers":[{"effect":"gradient","colors":["#6a0800","#300200","#120000","#050000"],"speed":0},{"effect":"aurora","colors":["#5a0000","#c01000","#ff3000","#900800"],"speed":14,"seed":7,"segments":[0,1,2,3],"blend":"max"},{"effect":"fire","colors":["#180000","#880200","#e01000","#ff3000","#ff5a0a"],"speed":25,"intensity":"$flame","seed":13,"blend":"max","opacity":90},{"effect":"meteor","colors":["#ff5a10","#801000"],"speed":8,"intensity":12,"direction":"up","segments":[4,5,6,7,8,9,10,11,12,13,14],"blend":"add","opacity":80}],"createdBy":"builtin","version":1},{"id":"red-rubies","name":"Rubies","emoji":"💎","description":"Ruby sparks twinkle all over a slowly shifting garnet glow.","kind":"animated","brightness":100,"fps":10,"params":[{"key":"density","label":"Sparkle","type":"number","default":35,"min":10,"max":85,"step":5}],"tags":["red","sparkle","party","art"],"layers":[{"effect":"aurora","colors":["#2c0008","#5a000f","#8a0a18","#3a000c"],"speed":16,"seed":11},{"effect":"sparkle","colors":["#000000","#ff0014","#ff1428","#c8000a"],"speed":26,"intensity":"$density","seed":7,"blend":"screen"},{"effect":"sparkle","colors":["#000000","#ff3a1c","#ff2440"],"speed":34,"intensity":4,"seed":23,"blend":"add"}],"createdBy":"builtin","version":1},{"id":"red-red-sunrise","name":"Red Sunrise","emoji":"🌄","description":"A 10-minute dawn from a faint ember to orange and warm white.","kind":"animated","durationMs":600000,"loop":false,"brightness":"$peak","fps":2,"params":[{"key":"peak","label":"Peak","type":"number","default":100,"min":20,"max":100,"step":5}],"tags":["red","sunrise","wake","morning","wellness"],"layers":[{"effect":"keyframes","colors":["#ff2a00"],"keyframes":[{"at":0,"colors":["#b00000","#480000","#180000","#080000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.05,"colors":["#b80000","#600000","#2c0000","#120000","#060000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.12,"colors":["#c00000","#800000","#4c0000","#2a0000","#160000","#0a0000","#040000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.24,"colors":["#d00600","#880000","#3c0000","#100000"],"easing":"linear"},{"at":0.36,"colors":["#ff1400","#c00600","#700000","#300000"],"easing":"linear"},{"at":0.48,"colors":["#ff2a00","#f01000","#b00800","#600000"],"easing":"linear"},{"at":0.6,"colors":["#ff4400","#ff2800","#e01400","#a00800"],"easing":"linear"},{"at":0.72,"colors":["#ff6010","#ff4808","#ff3000","#e02000"],"easing":"linear"},{"at":0.82,"colors":["#ff7e2c","#ff6c20","#ff5a14","#ff4a0c"],"easing":"linear"},{"at":0.9,"colors":["#ff9a4c","#ff9244","#ff8a3c","#ff8234"],"easing":"linear"},{"at":0.96,"colors":["#ffa757"],"easing":"linear"},{"at":1,"colors":["kelvin:2700"],"easing":"linear"}]}],"createdBy":"builtin","version":1},{"id":"red-siren","name":"Siren","emoji":"🚨","description":"Red surges to the ceiling and drains away every two seconds.","kind":"animated","durationMs":2000,"loop":true,"brightness":100,"fps":20,"tags":["red","cinema","alarm","sweep","energy"],"layers":[{"effect":"gradient","colors":["#2a0000","#0c0000","#080000","#0c0000","#200000"],"speed":0},{"effect":"solid","colors":["#500000"],"segments":[0,14],"blend":"max"},{"effect":"keyframes","colors":["#ff0000"],"segments":[0,1,2],"blend":"add","keyframes":[{"at":0.1165,"colors":["#ff2413","#ff5a30","#8c321a"],"easing":"easeOut"},{"at":0.3215,"colors":["#ff0000"],"easing":"linear"},{"at":0.69,"colors":["#ff0000"],"easing":"linear"},{"at":0.895,"colors":["#000000"],"easing":"linear"},{"at":0.9115,"colors":["#000000"],"easing":"step"}]},{"effect":"keyframes","colors":["#ff0000"],"segments":[3,4,5],"blend":"add","keyframes":[{"at":0.177,"colors":["#ff2413","#ff5a30","#8c321a"],"easing":"easeOut"},{"at":0.382,"colors":["#ff0000"],"easing":"linear"},{"at":0.6425,"colors":["#ff0000"],"easing":"linear"},{"at":0.8475,"colors":["#000000"],"easing":"linear"},{"at":0.972,"colors":["#000000"],"easing":"step"}]},{"effect":"keyframes","colors":["#ff0000"],"segments":[6,7,8],"blend":"add","keyframes":[{"at":0.0165,"colors":["#000000"],"easing":"step"},{"at":0.2215,"colors":["#ff2413","#ff5a30","#8c321a"],"easing":"easeOut"},{"at":0.4265,"colors":["#ff0000"],"easing":"linear"},{"at":0.595,"colors":["#ff0000"],"easing":"linear"},{"at":0.8,"colors":["#000000"],"easing":"linear"}]},{"effect":"keyframes","colors":["#ff0000"],"segments":[9,10,11],"blend":"add","keyframes":[{"at":0.0535,"colors":["#000000"],"easing":"step"},{"at":0.2585,"colors":["#ff2413","#ff5a30","#8c321a"],"easing":"easeOut"},{"at":0.4635,"colors":["#ff0000"],"easing":"linear"},{"at":0.5475,"colors":["#ff0000"],"easing":"linear"},{"at":0.7525,"colors":["#000000"],"easing":"linear"}]},{"effect":"keyframes","colors":["#ff0000"],"segments":[12,13,14],"blend":"add","keyframes":[{"at":0.086,"colors":["#000000"],"easing":"step"},{"at":0.291,"colors":["#ff2413","#ff5a30","#8c321a"],"easing":"easeOut"},{"at":0.496,"colors":["#ff0000"],"easing":"linear"},{"at":0.5,"colors":["#ff0000"],"easing":"linear"},{"at":0.705,"colors":["#000000"],"easing":"linear"}]},{"effect":"keyframes","colors":["#ff7030"],"segments":[10,11,12,13,14],"blend":"add","keyframes":[{"at":0.095,"colors":["#000000"],"easing":"step"},{"at":0.3,"colors":["#000000","#200400","#602008","#c04010","#ff7030"],"easing":"easeOut"},{"at":0.505,"colors":["#000000"],"easing":"linear"}]}],"createdBy":"builtin","version":1},{"id":"red-red-rhythm","name":"Red Rhythm","emoji":"🔊","description":"Follows the music: the lamp's mic pumps a column of pure red.","kind":"native","layers":[],"native":{"kind":"music","mode":2,"sensitivity":38,"autoColor":false,"color":"#ff0000"},"brightness":100,"tags":["red","music","party","mic"],"createdBy":"builtin","version":1},{"id":"red-wine-dark-sea","name":"Wine-Dark Sea","emoji":"🌊","description":"Crimson swells roll up the wall, slow enough to breathe with.","kind":"animated","brightness":85,"fps":10,"tags":["red","ocean","calm","breathe","nature"],"layers":[{"effect":"wave","colors":["#a8000a","#000000"],"speed":20,"intensity":100,"direction":"up"},{"effect":"wave","colors":["#ffffff","#000000"],"speed":20,"intensity":100,"direction":"up","blend":"multiply"},{"effect":"gradient","colors":["#1c0008","#120007","#0a0004"],"speed":0,"blend":"add"},{"effect":"aurora","colors":["#000000","#1e0008","#2a0004"],"speed":7,"seed":21,"blend":"add","opacity":70},{"effect":"wave","colors":["#2a0006","#000000"],"speed":3,"intensity":100,"direction":"up","blend":"add"},{"effect":"wave","colors":["#3c000e","#000000"],"speed":13,"intensity":100,"direction":"down","blend":"add"},{"effect":"sparkle","colors":["#000000","#ff2a40","#ff4a58"],"speed":10,"intensity":8,"seed":17,"blend":"max","opacity":55}],"createdBy":"builtin","version":1},{"id":"red-blood-moon","name":"Blood Moon","emoji":"🌕","description":"A copper moon climbs and darkens into a blood-red eclipse.","kind":"animated","durationMs":60000,"loop":true,"brightness":100,"fps":10,"tags":["red","cinema","moon","eclipse","slow"],"layers":[{"effect":"gradient","colors":["#3a0800","#240306","#120206","#0a0004","#060003"],"speed":0},{"effect":"aurora","colors":["#500800","#300400","#661000","#200200"],"segments":[0,1,2,3,4],"speed":6,"seed":7,"blend":"screen","opacity":55},{"effect":"keyframes","colors":["#ffffff"],"blend":"multiply","keyframes":[{"at":0,"colors":["#ffffff"],"easing":"linear"},{"at":0.25,"colors":["#ffffff"],"easing":"easeInOut"},{"at":0.3833,"colors":["#8c8c8c"],"easing":"linear"},{"at":0.6833,"colors":["#8c8c8c"],"easing":"easeInOut"},{"at":0.8167,"colors":["#ffffff"],"easing":"linear"},{"at":1,"colors":["#ffffff"],"easing":"linear"}]},{"effect":"sparkle","colors":["#000000","#a04434","#8a3a3c"],"segments":[8,9,10,11,12,13,14],"intensity":16,"speed":9,"seed":42,"blend":"add","opacity":50},{"effect":"keyframes","colors":["#86000f"],"segments":[1,2,3,4,5,6,7,8,9,10],"blend":"screen","keyframes":[{"at":0,"colors":["#000000"],"easing":"linear"},{"at":0.2833,"colors":["#000000"],"easing":"easeInOut"},{"at":0.4167,"colors":["#1b0003","#230003","#2c0005","#350006","#3f0007","#490008","#530009","#5d000a","#67000c","#72000d"],"easing":"easeInOut"},{"at":0.55,"colors":["#200003","#290004","#340005","#3e0007","#4a0008","#550009","#61000b","#6d000c","#7a000e","#86000f"],"easing":"easeInOut"},{"at":0.6667,"colors":["#1a0002","#210003","#290004","#320005","#3b0006","#440007","#4e0009","#57000a","#61000b","#6b000c"],"easing":"easeInOut"},{"at":0.8,"colors":["#000000"],"easing":"linear"},{"at":1,"colors":["#000000"],"easing":"linear"}]},{"effect":"keyframes","colors":["#ff5a2a"],"blend":"screen","keyframes":[{"at":0,"colors":["#551d0d","#1e0803","#0c0301","#030100","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.0167,"colors":["#60210f","#f85729","#290b04","#140602","#070201","#020000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.0333,"colors":["#0e0401","#401408","#ff5a2a","#832c14","#1d0803","#0b0301","#030100","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.05,"colors":["#030100","#100502","#240a04","#cc4721","#ce4821","#240a04","#110502","#050101","#010000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.0667,"colors":["#000000","#030100","#0c0301","#1e0803","#933217","#ff5a2a","#2f0e05","#150602","#070201","#020000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.0833,"colors":["#000000","#000000","#030100","#0a0301","#1a0703","#6b230f","#ff5a2a","#591d0c","#190702","#090301","#020100","#000000","#000000","#000000","#000000"],"easing":"linear"},{"at":0.1,"colors":["#000000","#000000","#000000","#020100","#090201","#190702","#561b0c","#ff5a2a","#6f2510","#1b0703","#0a0301","#030100","#000000","#000000","#000000"],"easing":"linear"},{"at":0.1167,"colors":["#000000","#000000","#000000","#000000","#020100","#090201","#180702","#551b0c","#ff5a2a","#702510","#1b0703","#0a0301","#030100","#000000","#000000"],"easing":"linear"},{"at":0.1333,"colors":["#000000","#000000","#000000","#000000","#000000","#030100","#0a0301","#1a0703","#69230f","#ff5a2a","#5b1d0d","#190703","#090301","#020100","#000000"],"easing":"linear"},{"at":0.15,"colors":["#000000","#000000","#000000","#000000","#000000","#010000","#030100","#0c0301","#1e0803","#933217","#ff5a2a","#2f0e05","#150602","#070201","#020000"],"easing":"linear"},{"at":0.1667,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#010000","#050101","#110502","#250a04","#d14922","#c84620","#240a04","#100402","#050100"],"easing":"linear"},{"at":0.1833,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#020100","#090201","#180702","#531b0b","#ff5a2a","#712511","#1b0703","#0a0301"],"easing":"linear"},{"at":0.2,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#050100","#100402","#230a04","#c64520","#d34a22","#250a04","#110502"],"easing":"linear"},{"at":0.2167,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#030100","#0b0301","#1d0803","#822c13","#ff5a2a","#421408","#170602"],"easing":"linear"},{"at":0.2333,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#020100","#0a0301","#1a0703","#62200e","#ff5a2a","#62200e","#1a0703"],"easing":"linear"},{"at":0.275,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#020100","#0a0301","#170602","#53170b","#cc351c","#460f08","#0f0201"],"easing":"linear"},{"at":0.3167,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#020000","#060101","#0f0201","#3a0805","#920e0d","#2f0203","#0a0001"],"easing":"linear"},{"at":0.3583,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#040000","#0a0001","#2e0203","#83050a","#2e0203","#0a0001"],"easing":"easeInOut"},{"at":0.5167,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#050000","#0c0001","#3a0204","#a5070c","#3a0204","#0c0001"],"easing":"easeInOut"},{"at":0.6667,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#010000","#040000","#0a0001","#310203","#8a060a","#310203","#0a0001"],"easing":"linear"},{"at":0.725,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#020000","#070201","#110302","#400c07","#a11811","#350505","#0a0001"],"easing":"linear"},{"at":0.7833,"colors":["#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#020100","#0a0301","#1a0703","#62200e","#ff5a2a","#62200e","#1a0703"],"easing":"easeIn"},{"at":0.8833,"colors":["#000000"],"easing":"linear"},{"at":0.95,"colors":["#000000"],"easing":"easeIn"},{"at":1,"colors":["#551d0d","#1e0803","#0c0301","#030100","#010000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000","#000000"],"easing":"linear"}]}],"createdBy":"builtin","version":1},{"id":"red-night-red","name":"Night Red","emoji":"🌙","description":"Whisper-dim pure red pools at the floor, with no blue light.","kind":"static","brightness":"$glow","params":[{"key":"glow","label":"Glow","type":"number","default":6,"min":1,"max":30,"step":1}],"tags":["red","night","sleep","calm","wellness"],"layers":[{"effect":"gradient","colors":["#ff0000","#f00000","#a80000","#500000","#1c0000"],"speed":0}],"createdBy":"builtin","version":1}];
 // Lamp Lab probe pattern: a slow red-to-warm-white gradient sweeping up the lamp.
 PROGRAMS.push({"id":"lab-sweep","name":"Probe","emoji":"","description":"Probe pattern","kind":"animated","brightness":100,"fps":20,"tags":[],"layers":[{"effect":"gradient","colors":["#ff3040","#ff8c3c","#fff4e0","#ff3040"],"speed":10,"direction":"up"}],"createdBy":"builtin","version":1});
+// As-built extras: the Home warm white, the Fire collection (src/lib/engine/fireCollection.ts) and the Studio wave.
+PROGRAMS.push({"id":"home-warm-white","name":"Warm white","emoji":"","description":"Warm white","kind":"static","brightness":80,"tags":[],"layers":[{"effect":"solid","colors":["#ffb547"]}],"createdBy":"builtin","version":1});
+PROGRAMS.push({"id":"fire-hearth","name":"Hearth","emoji":"","description":"A low fire settled into deep embers, breathing slowly on the walls.","kind":"animated","brightness":80,"fps":20,"tags":[],"layers":[{"effect":"fire","colors":[],"speed":30,"intensity":35,"seed":101}],"createdBy":"builtin","version":1});
+PROGRAMS.push({"id":"fire-campfire","name":"Campfire","emoji":"","description":"A lively campfire: flames lick up the lamp, flare and settle over glowing embers.","kind":"animated","brightness":100,"fps":20,"tags":[],"layers":[{"effect":"fire","colors":[],"speed":50,"intensity":60,"seed":7}],"createdBy":"builtin","version":1});
+PROGRAMS.push({"id":"fire-candle","name":"Candle","emoji":"","description":"One soft candle flame: a small, slow, steady glow for bedtime.","kind":"animated","brightness":45,"fps":15,"tags":[],"layers":[{"effect":"fire","colors":[],"speed":22,"intensity":20,"seed":31}],"createdBy":"builtin","version":1});
+PROGRAMS.push({"id":"fire-wildfire","name":"Wildfire","emoji":"","description":"Tall, fast flames that roar up the whole lamp with bright flares.","kind":"animated","brightness":100,"fps":20,"tags":[],"layers":[{"effect":"fire","colors":[],"speed":80,"intensity":90,"seed":1979}],"createdBy":"builtin","version":1});
+PROGRAMS.push({"id":"studio-wave","name":"Wave","emoji":"","description":"Wave","kind":"animated","brightness":100,"fps":20,"tags":[],"layers":[{"effect":"wave","colors":["#ff0000","#ff7a00","#ffb547"],"speed":50,"intensity":70,"direction":"up"}],"createdBy":"builtin","version":1});
 // ---- Red collection preview: lamp scene, music simulation, player and page ----
 // PROGRAMS (the collection, tour order) and LampRenderer (the app's renderer, task/5-renderer 9cff236)
 // are declared above.
@@ -2006,19 +2115,20 @@ return { NS, R, PROGRAMS, META, metaOf, rawFrame, heldTime, heldFrame, addLight,
   };
   for (const p of PROGRAMS) if (APP[p.id]) { p.name = APP[p.id][0]; p.description = APP[p.id][1]; }
 
-  // ---- the lamp frame that Ember Hearth shows (for the painter) ----
-  const EMBER = ['#ff7a2a','#ff4a1c','#e02a12','#8a1208','#3a0804','#1a0402','#120202','#0e0101','#0c0101','#ff8c3c','#0c0101','#0a0101','#0a0101','#0a0101'];
-  document.querySelectorAll('[data-painter]').forEach(p=>{p.innerHTML=EMBER.map((c,i)=>'<div style="--c:'+c+'"'+(i===9?' class="on"':'')+'></div>').join('')});
-
-  // ---- Red collection cards on Home (first six) and the full gallery ----
-  const HOME_ORDER = ['red-fifteen-reds','red-plasma-blade','red-heartbeat','red-ember-hearth','red-magma-drift','red-rubies'];
-  document.querySelectorAll('[data-cards="red"]').forEach(row=>{
-    row.innerHTML=HOME_ORDER.map(id=>{const p=PROGRAMS[byId[id]];return '<div class="pcard'+(id==='red-fifteen-reds'?' active':'')+'"><canvas class="room" data-room="'+id+'" data-size="card" data-expo="thumb"></canvas>'+(id==='red-fifteen-reds'?'<span class="playing"><svg width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.9l11.3-7.2a1 1 0 0 0 0-1.7L8.5 3.9A1 1 0 0 0 7 4.8z"/></svg></span>':'')+'<div class="name"><span>'+p.name+'</span></div></div>'}).join('');
-  });
+  // ---- Home collection rows, player setlists and the Library grid (as built) ----
   const KIND=p=>p.kind==='animated'?'Animated':p.kind==='native'?'Music mode':'Still';
-  const setCard=(p,size,pill)=>{const on=p.id==='red-blood-moon';return '<div class="scard'+(on?' active':'')+'"><canvas class="room" data-room="'+p.id+'" data-size="'+size+'" data-expo="thumb"></canvas><div class="body"><div class="nm">'+p.name+'</div><div class="kind">'+(on?'Playing':KIND(p))+'</div>'+(pill?'<div class="play">'+(on?'<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>Stop':'<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.9l11.3-7.2a1 1 0 0 0 0-1.7L8.5 3.9A1 1 0 0 0 7 4.8z"/></svg>Play')+'</div>':'')+'</div></div>'};
-  document.querySelectorAll('[data-setlist]').forEach(g=>{g.innerHTML=PROGRAMS.filter(p=>p.id.startsWith('red-')).slice(0,4).map(p=>setCard(p,'gallery',true)).join('')});
-  document.querySelectorAll('[data-setrow]').forEach(g=>{g.innerHTML=PROGRAMS.filter(p=>p.id.startsWith('red-')).slice(0,3).map(p=>setCard(p,'set',false)).join('')});
+  const PLAYING={red:'red-fifteen-reds',fire:'fire-campfire'};
+  const SVG_PLAY='<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.9l11.3-7.2a1 1 0 0 0 0-1.7L8.5 3.9A1 1 0 0 0 7 4.8z"/></svg>';
+  const SVG_STOP='<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="3"/></svg>';
+  const coll=key=>PROGRAMS.filter(p=>p.id.startsWith(key+'-'));
+  document.querySelectorAll('[data-cards]').forEach(row=>{
+    row.innerHTML=coll(row.dataset.cards).slice(0,4).map(p=>'<div class="pcard"><canvas class="room" data-room="'+p.id+'" data-size="card" data-expo="thumb"></canvas><div class="name"><span>'+p.name+'</span></div></div>').join('');
+  });
+  const setCard=(p,size,pill,on)=>'<div class="scard'+(on?' active':'')+'"><canvas class="room" data-room="'+p.id+'" data-size="'+size+'" data-expo="thumb"></canvas><div class="body"><div class="nm">'+p.name+'</div><div class="kind">'+(on?'Playing':KIND(p))+'</div>'+(pill?'<div class="play">'+(on?SVG_STOP+'Stop':SVG_PLAY+'Play')+'</div>':'')+'</div></div>';
+  document.querySelectorAll('[data-setlist]').forEach(g=>{const k=g.dataset.setlist;g.innerHTML=coll(k).slice(0,4).map(p=>setCard(p,'gallery',true,k==='fire'&&p.id==='fire-campfire')).join('')});
+  document.querySelectorAll('[data-setrow]').forEach(g=>{g.innerHTML=coll('red').slice(0,3).map(p=>setCard(p,'set',false,false)).join('')});
+  const libCard=(p,on)=>'<div class="scard'+(on?' active':'')+'"><canvas class="room" data-room="'+p.id+'" data-size="gallery" data-expo="thumb"></canvas><div class="body"><div class="nm">'+p.name+'</div><div class="desc">'+p.description+'</div><div class="play">'+(on?SVG_STOP+'Stop':SVG_PLAY+'Play')+'</div></div></div>';
+  document.querySelectorAll('[data-library]').forEach(g=>{const k=g.dataset.library;g.innerHTML=coll(k).slice(0,k==='red'?6:4).map(p=>libCard(p,p.id===PLAYING[k])).join('')});
 
   // ---- icons (SF-Symbol-like strokes) ----
   const S=(d,extra='')=>'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" '+extra+'>'+d+'</svg>';
@@ -2041,6 +2151,22 @@ return { NS, R, PROGRAMS, META, metaOf, rawFrame, heldTime, heldFrame, addLight,
     up:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5.5M5.5 12 12 5.5 18.5 12"/></svg>',
     lamp:'<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="9" y="2.5" width="6" height="13" rx="3"/><rect x="11" y="15" width="2" height="4.5"/><rect x="6.5" y="19" width="11" height="2.5" rx="1.25"/></svg>',
     segments:'<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><rect x="9" y="3" width="6" height="4" rx="1"/><rect x="9" y="8.5" width="6" height="4" rx="1"/><rect x="9" y="14" width="6" height="4" rx="1"/><rect x="7" y="19.5" width="10" height="2" rx="1"/></svg>',
+    x:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+    heart:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
+    share:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 12v8h14v-8"/></svg>',
+    more:'<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
+    prev:'<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM19 5.5v13a1 1 0 0 1-1.6.8L9.5 13a1 1 0 0 1 0-1.6l7.9-6.3a1 1 0 0 1 1.6.8z"/></svg>',
+    next:'<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM5 5.5v13a1 1 0 0 0 1.6.8l7.9-6.3a1 1 0 0 0 0-1.6L6.6 4.7A1 1 0 0 0 5 5.5z"/></svg>',
+    pause:'<svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4.5" height="16" rx="1.5"/><rect x="13.5" y="4" width="4.5" height="16" rx="1.5"/></svg>',
+    loop:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3l3 3-3 3"/><path d="M4 11V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 13v2a3 3 0 0 1-3 3H4"/></svg>',
+    'chev-down':'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+    'chev-sm':'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 6l6 6-6 6"/></svg>',
+    flame:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c1 3 4 4.5 4 8.5a4 4 0 0 1-8 0c0-1.5.6-2.5 1.5-3.5.3 1.2.9 2 1.9 2.3C11 8.5 11 5.5 12 3z"/></svg>',
+    link:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="8.5" opacity=".55"/></svg>',
+    wave:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 12c2-4 4-4 6 0s4 4 6 0 3-3 4 0"/></svg>',
+    'wave-lg':'<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 12c2-4 4-4 6 0s4 4 6 0 3-3 4 0"/></svg>',
+    fps:'<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M4 18 11 7l3 5 2-3 4 9z"/></svg>',
+    hash:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16"/></svg>',
     'pulse-sm':'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h3.5l2.5-6 3.5 12 3-9 1.8 3H21"/></svg>',
     pulse:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h3.5l2.5-6 3.5 12 3-9 1.8 3H21"/></svg>',
     key:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="14" r="4.5"/><path d="M11.5 10.5 20 2.5M17 5.5l2.5 2.5M14.5 8l2.5 2.5"/></svg>',
@@ -2059,7 +2185,7 @@ return { NS, R, PROGRAMS, META, metaOf, rawFrame, heldTime, heldFrame, addLight,
 
   // ---- fit: laptop shows all five phones; a phone shows one and scrolls sideways ----
   const stage=document.getElementById('stage');
-  const PHONES=7;
+  const PHONES=10;
   function fit(){
     const vw=document.documentElement.clientWidth;
     const natural=PHONES*417+(PHONES-1)*28;
@@ -2071,7 +2197,7 @@ return { NS, R, PROGRAMS, META, metaOf, rawFrame, heldTime, heldFrame, addLight,
   // Live room renders. One offscreen scene per canvas size (the page does the same for its
   // thumbnails): precompute the room once, then every lamp frame is a weighted sum.
   // ======================================================================================
-  const SIZES={ hero:[361,432], stage:[393,320], preview:[361,238], card:[112,82], gallery:[174.5,128], set:[150,110], chip:[72,92], lab:[361,140] };
+  const SIZES={ hero:[361,428], stage:[393,320], preview:[361,262], card:[111,75], gallery:[174.5,125], set:[150,110] };
   const scenes={};
   const targets=Array.from(document.querySelectorAll('canvas.room')).map(cv=>{
     const [w,h]=SIZES[cv.dataset.size];
@@ -2098,7 +2224,7 @@ return { NS, R, PROGRAMS, META, metaOf, rawFrame, heldTime, heldFrame, addLight,
     tg.ctx.drawImage(sc.canvas,0,0);
   }
   // precompute scene by scene (largest first) so the page paints between them
-  const order=['hero','stage','preview','lab','gallery','set','card','chip'];
+  const order=['hero','stage','preview','gallery','set','card'];
   let k=0;
   function buildNext(){
     if(k>=order.length){ window.__mockReady=true; return; }
