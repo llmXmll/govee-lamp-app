@@ -8,6 +8,7 @@ import { renderFrame } from './render';
 import { AURORA_COLLECTION } from './auroraCollection';
 import { FIRE_COLLECTION } from './fireCollection';
 import { NEON_COLLECTION } from './neonCollection';
+import { TRIP_COLLECTION } from './tripCollection';
 import { OCEAN_COLLECTION } from './oceanCollection';
 import { RED_COLLECTION } from './redCollection';
 import { SUNSET_COLLECTION } from './sunsetCollection';
@@ -91,8 +92,8 @@ test('names are unique across every built-in (the Fire collection owns Campfire)
   expect(findBuiltin('builtin-fire-campfire')?.name).toBe('Campfire');
 });
 
-test('BUILTIN_PROGRAMS order is [the everyday ones, RED, FIRE, OCEAN, SUNSET, NEON, AURORA]', () => {
-  const collections = [RED_COLLECTION, FIRE_COLLECTION, OCEAN_COLLECTION, SUNSET_COLLECTION, NEON_COLLECTION, AURORA_COLLECTION];
+test('BUILTIN_PROGRAMS order is [the everyday ones, RED, FIRE, OCEAN, SUNSET, NEON, AURORA, TRIP]', () => {
+  const collections = [RED_COLLECTION, FIRE_COLLECTION, OCEAN_COLLECTION, SUNSET_COLLECTION, NEON_COLLECTION, AURORA_COLLECTION, TRIP_COLLECTION];
   const tail = collections.flat();
   expect(BUILTIN_PROGRAMS.slice(-tail.length)).toEqual(tail);
   const everyday = BUILTIN_PROGRAMS.slice(0, -tail.length);
@@ -107,4 +108,5 @@ test('findBuiltin finds one program from each collection', () => {
   expect(findBuiltin('builtin-sunset-golden-hour')?.name).toBe('Golden Hour');
   expect(findBuiltin('builtin-neon-neon-sign')?.name).toBe('Neon Sign');
   expect(findBuiltin('builtin-aurora-northern-lights')?.name).toBe('Northern Lights');
+  expect(findBuiltin('builtin-trip-acid-river')?.name).toBe('Acid River');
 });

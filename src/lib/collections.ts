@@ -10,8 +10,9 @@ import type { LightProgram } from './engine/program';
 import type { SequenceAction } from './lamp/actions';
 import { RED_COLLECTION } from './engine/redCollection';
 import { SUNSET_COLLECTION } from './engine/sunsetCollection';
+import { TRIP_COLLECTION } from './engine/tripCollection';
 
-export type CollectionId = 'red' | 'fire' | 'ocean' | 'sunset' | 'neon' | 'aurora';
+export type CollectionId = 'red' | 'fire' | 'ocean' | 'sunset' | 'neon' | 'aurora' | 'trip';
 
 export interface Collection {
   id: CollectionId;
@@ -34,6 +35,7 @@ const collection = (id: CollectionId, name: string, programs: LightProgram[]): C
 export const COLLECTIONS: Collection[] = [
   collection('red', 'Red', RED_COLLECTION),
   collection('fire', 'Fire', FIRE_COLLECTION),
+  collection('trip', 'Trip', TRIP_COLLECTION),
   collection('ocean', 'Ocean', OCEAN_COLLECTION),
   collection('sunset', 'Sunset', SUNSET_COLLECTION),
   collection('neon', 'Neon', NEON_COLLECTION),

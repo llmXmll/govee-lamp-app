@@ -10,8 +10,8 @@ import { COLLECTION_DEFS, COLLECTIONS, EVERYDAY_PROGRAMS, groupTitleOf, programG
 const mine: LightProgram = { id: 'prog-1', name: 'Mine', kind: 'static', layers: [], createdBy: 'user' };
 
 describe('Library program groups', () => {
-  it('orders the collections Red, Fire, Ocean, Sunset, Neon, Aurora', () => {
-    expect(COLLECTIONS.map((c) => c.id)).toEqual(['red', 'fire', 'ocean', 'sunset', 'neon', 'aurora']);
+  it('orders the collections Red, Fire, Trip, Ocean, Sunset, Neon, Aurora', () => {
+    expect(COLLECTIONS.map((c) => c.id)).toEqual(['red', 'fire', 'trip', 'ocean', 'sunset', 'neon', 'aurora']);
     expect(COLLECTIONS[0].programs).toEqual(RED_COLLECTION);
     expect(COLLECTIONS[1].programs).toEqual(FIRE_COLLECTION);
   });
@@ -28,7 +28,7 @@ describe('Library program groups', () => {
   });
 
   it('lists the user programs last, newest first, and only when there are any', () => {
-    expect(programGroups([]).map((g) => g.id)).toEqual(['red', 'fire', 'ocean', 'sunset', 'neon', 'aurora', 'everyday']);
+    expect(programGroups([]).map((g) => g.id)).toEqual(['red', 'fire', 'trip', 'ocean', 'sunset', 'neon', 'aurora', 'everyday']);
     const groups = programGroups([mine, { ...mine, id: 'prog-2', name: 'Newer' }]);
     expect(groups[groups.length - 1].title).toBe(USER_GROUP_TITLE);
     expect(groups[groups.length - 1].programs.map((p) => p.id)).toEqual(['prog-2', 'prog-1']);
@@ -38,7 +38,7 @@ describe('Library program groups', () => {
     const fire: LightProgram = { id: 'builtin-fire-embers', name: 'Embers', kind: 'static', layers: [], createdBy: 'builtin', tags: ['fire'] };
     const tagged: LightProgram = { id: 'builtin-hearth', name: 'Hearth', kind: 'static', layers: [], createdBy: 'builtin', tags: ['fire'] };
     const groups = programGroups([], [...BUILTIN_PROGRAMS, fire, tagged]);
-    expect(groups.map((g) => g.id)).toEqual(['red', 'fire', 'ocean', 'sunset', 'neon', 'aurora', 'everyday']);
+    expect(groups.map((g) => g.id)).toEqual(['red', 'fire', 'trip', 'ocean', 'sunset', 'neon', 'aurora', 'everyday']);
     expect(groups[1].title).toBe('Fire collection');
     expect(groups[1].programs.map((p) => p.id)).toEqual([...FIRE_COLLECTION.map((p) => p.id), 'builtin-fire-embers', 'builtin-hearth']);
     expect(groups.find((g) => g.id === 'everyday')!.programs).not.toContain(tagged);

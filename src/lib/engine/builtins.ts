@@ -6,6 +6,7 @@ import { PROGRAM_VERSION, type LightProgram, type ProgramSpec } from './program'
 import { AURORA_COLLECTION } from './auroraCollection';
 import { FIRE_COLLECTION } from './fireCollection';
 import { NEON_COLLECTION } from './neonCollection';
+import { TRIP_COLLECTION } from './tripCollection';
 import { OCEAN_COLLECTION } from './oceanCollection';
 import { RED_COLLECTION } from './redCollection';
 import { SUNSET_COLLECTION } from './sunsetCollection';
@@ -138,6 +139,7 @@ export const BUILTIN_PROGRAMS: LightProgram[] = [
   ...SUNSET_COLLECTION,
   ...NEON_COLLECTION,
   ...AURORA_COLLECTION,
+  ...TRIP_COLLECTION,
 ];
 
 /** The built-in program with this id, or undefined. */

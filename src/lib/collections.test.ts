@@ -16,7 +16,7 @@ describe('collections', () => {
     expect(FIRE.id).toBe('fire');
     expect(FIRE.title).toBe('Fire collection');
     expect(FIRE.programs).toEqual(FIRE_COLLECTION);
-    expect(COLLECTIONS.map((c) => c.id)).toEqual(['red', 'fire', 'ocean', 'sunset', 'neon', 'aurora']);
+    expect(COLLECTIONS.map((c) => c.id)).toEqual(['red', 'fire', 'trip', 'ocean', 'sunset', 'neon', 'aurora']);
   });
 
   it('every collection program is a built-in and every id is unique', () => {
