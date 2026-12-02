@@ -81,7 +81,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aiModel: 'claude-opus-5-5',
   aiEffort: 'medium',
   transportPreference: 'auto',
-  maxFps: 10,
+  maxFps: 30,
   haptics: true,
   githubRepo: 'llmXmll/govee-lamp-app',
   developerMode: false,

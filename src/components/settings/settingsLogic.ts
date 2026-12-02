@@ -1,0 +1,52 @@
+/** Pure helpers for Settings: masking, model and effort labels, the lamp row's summary. */
+import type { ConnectionStatus } from '@/lib/lamp/service';
+import type { LampConnection, Settings } from '@/lib/store/types';
+
+const MASK_TAIL = 3;
+
+/** Known vendor prefixes that may stay visible in a mask; anything else shows only its tail. */
+const VENDOR_PREFIX = /^(sk-ant-|github_pat_|ghp_|gho_)/;
+
+/** "sk-ant-api03-…" -> "sk-ant-…9f2": an allowlisted vendor prefix and the last three characters. */
+export function maskSecret(value: string | null): string | null {
+  if (!value) return null;
+  if (value.length <= MASK_TAIL * 2) return '•••';
+  const prefix = VENDOR_PREFIX.exec(value)?.[1] ?? '';
+  return `${prefix}…${value.slice(-MASK_TAIL)}`;
+}
+
+export const MODEL_OPTIONS: { value: string; label: string }[] = [
+  { value: 'claude-opus-5-5', label: 'Opus' },
+  { value: 'claude-sonnet-5-5', label: 'Sonnet' },
+  { value: 'claude-haiku-5-5', label: 'Haiku' },
+];
+
+export const EFFORT_OPTIONS: { value: Settings['aiEffort']; label: string }[] = [
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' },
+  { value: 'xhigh', label: 'Extra high' },
+];
+
+/** "Opus · Medium" (an unknown model id is shown as is). */
+export function modelSummary(model: string, effort: Settings['aiEffort']): string {
+  const m = MODEL_OPTIONS.find((o) => o.value === model)?.label ?? model;
+  const e = EFFORT_OPTIONS.find((o) => o.value === effort)?.label ?? effort;
+  return `${m} · ${e}`;
+}
+
+export type LampTone = 'ok' | 'busy' | 'error' | 'off';
+
+const TRANSPORT_NAME = { lan: 'LAN', cloud: 'Cloud', ble: 'Bluetooth', demo: 'Demo lamp' } as const;
+
+/** The Lamp row: "LAN · 192.168.1.42" / "Connected" and a tone for the status dot. */
+export function lampSummary(status: ConnectionStatus, connection: LampConnection): { subtitle: string; value: string; tone: LampTone } {
+  if (status.connecting) return { subtitle: 'Looking for your lamp', value: 'Connecting…', tone: 'busy' };
+  if (status.error) return { subtitle: status.error, value: 'Error', tone: 'error' };
+  if (status.connected && status.kind) {
+    const name = TRANSPORT_NAME[status.kind];
+    const subtitle = status.kind === 'lan' && connection.ip ? `${name} · ${connection.ip}` : name;
+    return { subtitle, value: status.kind === 'demo' ? 'Demo' : 'Connected', tone: 'ok' };
+  }
+  return { subtitle: connection.ip ? `LAN · ${connection.ip}` : 'Tap to set up', value: 'Not connected', tone: 'off' };
+}
