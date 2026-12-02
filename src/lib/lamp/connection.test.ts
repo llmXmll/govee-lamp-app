@@ -45,6 +45,12 @@ test('demo is registered when the module loads', () => {
   expect(conn.hasTransportFactory('lan')).toBe(false);
 });
 
+test('hasRealTransport(): false in this build (demo only); true once a lan or cloud factory registers', () => {
+  expect(conn.hasRealTransport()).toBe(false);
+  conn.registerTransportFactory('cloud', async () => null);
+  expect(conn.hasRealTransport()).toBe(true);
+});
+
 test('auto: lan factory returns null, cloud not registered -> demo connected; detail "Demo lamp (not your real lamp)"', async () => {
   const lan = jest.fn(async () => null);
   conn.registerTransportFactory('lan', lan);

@@ -22,6 +22,7 @@ Free. No developer account. Takes about 10 minutes the first time.
 9. Open **Lamp Studio**.
 10. When it asks for **Local Network**, tap **Allow**. The app needs it to find the lamp.
 11. In the **Govee Home** app: open the lamp > settings > turn on **LAN Control**.
+12. This first version (v1) drives the **demo lamp** inside the app; connecting to your real lamp arrives in the next update. Tap **Use demo lamp for now** and try every look.
 
 ## Every 7 days
 
