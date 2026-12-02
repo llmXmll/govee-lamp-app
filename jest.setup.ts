@@ -55,3 +55,37 @@ jest.mock('react-native-worklets', () => require('react-native-worklets/src/mock
   }
 }
 require('react-native-reanimated').setUpTests();
+
+/*
+ * Skia, as its jest docs describe: the library's own mock (Canvas is a View) over `global.CanvasKit`.
+ * jest.skia-env.js provides a real CanvasKit to tests that declare it with a `@jest-environment`
+ * docblock (RoomLamp.test compiles the SkSL that way). Under the default environment there is no
+ * CanvasKit: `Skia.RuntimeEffect.Make` then returns a stub effect, so any screen that shows the lamp
+ * renders in a plain test file.
+ */
+jest.mock('@shopify/react-native-skia', () => {
+  jest.mock('@shopify/react-native-skia/lib/commonjs/Platform', () => {
+    const Noop = () => undefined;
+    return { OS: 'web', PixelRatio: 1, requireNativeComponent: Noop, resolveAsset: Noop, findNodeHandle: Noop, NativeModules: Noop, View: Noop };
+  });
+  jest.mock('@shopify/react-native-skia/lib/commonjs/skia/core/Font', () => ({
+    useFont: () => null,
+    matchFont: () => null,
+    listFontFamilies: () => [],
+    useFonts: () => null,
+  }));
+  const CanvasKit = (global as { CanvasKit?: unknown }).CanvasKit;
+  // Skia's jestSetup.js, but from the CommonJS build (its ESM mock cannot be required here).
+  const mock = require('@shopify/react-native-skia/lib/commonjs/mock').Mock(CanvasKit);
+  if (!CanvasKit) {
+    const stubEffect = {
+      getUniformCount: () => 0,
+      getUniformFloatCount: () => 0,
+      getUniformName: () => '',
+      getUniform: () => ({ columns: 0, rows: 0, slot: 0, isInteger: false }),
+      source: () => '',
+    };
+    mock.Skia = { ...mock.Skia, RuntimeEffect: { Make: () => stubEffect } };
+  }
+  return mock;
+});
