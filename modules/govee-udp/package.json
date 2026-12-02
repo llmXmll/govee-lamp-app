@@ -1,0 +1,10 @@
+{
+  "name": "govee-udp",
+  "version": "1.0.0",
+  "description": "Lamp Studio local Expo module: one unicast UDP socket for Govee LAN control (iOS only)",
+  "main": "index.ts",
+  "private": true,
+  "license": "MIT",
+  "author": "Lamp Studio",
+  "homepage": "https://github.com/llmXmll/govee-lamp-app"
+}
