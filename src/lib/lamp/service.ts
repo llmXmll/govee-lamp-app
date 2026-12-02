@@ -7,7 +7,10 @@
  *   into UI handlers (every public method resolves, even on bad input).
  * - Manual controls stop a running animated program first (via the registered ProgramRunner) and
  *   cancel a running sequence, except brightness (and gradient).
- * - If the lamp is off, color / white / segment / scene / music commands turn it on first.
+ * - If the lamp is off, color / white / segment / scene / music commands turn it on first. A look or
+ *   paint still waiting when the lamp is turned off is held, not sent (whether a write wakes an off
+ *   lamp is unverified, DEVICE-CHECK L3), and goes out after the next power on; a new whole look, a
+ *   frame or a new transport drops it.
  * - Rapid commands are coalesced per lane: one transport call in flight plus the latest pending
  *   one, so slider drags never queue up. Color, white, scene, music and segment paints share the
  *   look lane, in order: a paint never overtakes an older look, and a newer look or a frame
@@ -129,7 +132,7 @@ export interface LampService {
   /** Clamped to profile.brightness (1-100). */
   setBrightness(percent: number): Promise<void>;
   setColor(rgb: RGB): Promise<void>;
-  /** Clamped to profile.kelvin (2000-9000). */
+  /** Clamped to profile.kelvin. */
   setWhite(kelvin: number): Promise<void>;
   /** One entry per segment (index 0 = bottom); null = leave unchanged. Equal colors are grouped. */
   setSegments(colors: (RGB | null)[]): Promise<void>;
@@ -297,6 +300,8 @@ class LampServiceImpl implements LampService {
   private lanes = new Map<LaneKind, Lane>();
   /** The latest color / white / scene / music not sent yet: the look lane sends it before any paint. */
   private pendingLook: PendingLook | null = null;
+  /** What was still waiting when the lamp was turned off: sent after the next power on, unless repainted. */
+  private heldLook: { look: PendingLook | null; painted: number[] } | null = null;
   /** The whole-lamp color of the last look or frame handed to the transport (what the lamp keeps). */
   private sentColor: RGB | null = INITIAL_LAMP_STATE.color;
   /**
@@ -460,11 +465,19 @@ class LampServiceImpl implements LampService {
    */
   private async runChange(change: LampChange, record = true): Promise<void> {
     switch (change.kind) {
-      case 'power':
+      case 'power': {
         this.takeOver();
         this.lookEpoch++;
+        if (!change.on) this.holdLook();
+        // Restored now (not after the send), so an off tap meanwhile holds it again and a new look replaces it.
+        const restored = change.on && this.restoreHeldLook();
         this.commitChange(change, record);
-        return this.send('power', (t) => t.power(change.on));
+        await this.send('power', (t) => t.power(change.on));
+        // The held look leaves only once the power command has: the power lane may still be busy with
+        // an earlier off, and the look lane would otherwise hand the colour to an off lamp.
+        if (restored) await this.enqueue('look', () => this.lookRound());
+        return;
+      }
       case 'brightness': {
         const next = this.commitChange(change, record);
         return this.send('brightness', (t) => t.brightness(next.state.brightness));
@@ -689,17 +702,40 @@ class LampServiceImpl implements LampService {
     const wasOff = !this.state.on;
     const next = this.commitChange(change, record);
     if (look) this.replaceLook({ command: (t) => look(t, next.state), color: next.state.color });
+    else this.restoreHeldLook(); // a paint on an off lamp: the held look goes out first, then the paint
     await Promise.all([
       wasOff ? this.send('power', (t) => t.power(true)) : undefined,
       this.enqueue('look', () => this.lookRound()),
     ]);
   }
 
-  /** A new whole look (null: a frame painted the lamp): looks and paints still waiting are moot. */
+  /** A new whole look (null: a frame painted the lamp): looks and paints still waiting (or held) are moot. */
   private replaceLook(look: PendingLook | null): void {
     this.pendingLook = look;
+    this.heldLook = null;
     this.unsentSegments.clear();
     this.lookVersion++;
+  }
+
+  /**
+   * The lamp is turned off: what the look lane has not sent yet is held, not sent (it would wake the
+   * lamp, or be lost). lookVersion stays: a lookRound in flight was not repainted over.
+   */
+  private holdLook(): void {
+    if (!this.pendingLook && this.unsentSegments.size === 0) return;
+    this.heldLook = { look: this.pendingLook, painted: [...this.unsentSegments] };
+    this.pendingLook = null;
+    this.unsentSegments.clear();
+  }
+
+  /** Puts a held look back on the look lane (the lamp is turning on); true when there was one. */
+  private restoreHeldLook(): boolean {
+    const held = this.heldLook;
+    if (!held) return false;
+    this.heldLook = null;
+    this.pendingLook = held.look;
+    for (const i of held.painted) this.unsentSegments.add(i);
+    return true;
   }
 
   /** One job on the look lane: the latest whole look, then every paint made since, never the other way round. */
@@ -983,8 +1019,8 @@ class LampServiceImpl implements LampService {
   private succeeded(): void {
     if (this.status.error !== null) this.setStatus({ error: null });
     this.setReachable(true);
-    // The lamp answers again: paints it missed go out now.
-    if (this.unsentSegments.size > 0 && !this.lanes.get('look')?.busy) {
+    // The lamp answers again: paints it missed go out now (once it is on: a write must not wake it).
+    if (this.state.on && this.unsentSegments.size > 0 && !this.lanes.get('look')?.busy) {
       void this.enqueue('look', () => this.lookRound());
     }
   }
