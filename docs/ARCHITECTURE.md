@@ -182,7 +182,9 @@ Player rules: `static` -> render once at t=0 and send; `native` -> `lamp.playNat
 (one judged look: the scene or music and the program's own brightness; never the manual controls, so the
 limiter sees and judges it like any other change; `Player.nativeStart(program, params)` gives that start and
 `ProgramRunner.nativeStart(programId, params)` lets a sequence judge a runProgram step before it runs);
-`animated` -> tick at `min(program.fps ?? 10, settings.maxFps, transport.capabilities.maxFps)`, drop
+`animated` -> tick at `min(settings.maxFps, transport.capabilities.maxFps ?? 20)` (the renderer is time-driven,
+so `program.fps` is only the fallback when the setting is missing, else 10; a Max FPS change re-arms the
+running program's interval at once), drop
 a frame if the previous send has not finished (no queue build-up), keep the screen awake while playing
 (expo-keep-awake), stop when the app goes to background. Flash safety (Task 18): every frame passes the
 lamp's flash limiter through `lamp.admitFrame` at the moment it is handed to `sendFrame`; the service judges

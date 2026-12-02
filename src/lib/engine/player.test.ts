@@ -93,11 +93,11 @@ function fakeTransport(maxFps: number): LampTransport {
 }
 
 interface SetupOptions {
-  /** settings.maxFps */
-  maxFps?: number;
   /** null = no lamp connected */
   transportMaxFps?: number | null;
   lampBrightness?: number;
+  /** settings.maxFps (default 30); undefined = the setting is missing. */
+  maxFps?: number;
   /** sendFrame promises stay pending until releaseSends() */
   holdSends?: boolean;
   /** playScene / setMusic promises stay pending until releaseLampCommands() */
@@ -177,9 +177,17 @@ function setup(opts: SetupOptions = {}) {
     },
   };
 
+  let maxFps: number | undefined = 'maxFps' in opts ? opts.maxFps : 30;
+  const maxFpsListeners = new Set<() => void>();
   const deps: PlayerDeps = {
     lamp,
-    getMaxFps: () => opts.maxFps ?? 30,
+    getMaxFps: () => maxFps,
+    onMaxFpsChange: (fn) => {
+      maxFpsListeners.add(fn);
+      return () => {
+        maxFpsListeners.delete(fn);
+      };
+    },
     render: (program, tMs, params, segmentCount) => {
       if (rendersFail) throw new Error('render failed');
       renders.push({ name: program.name, tMs, params: { ...params }, segmentCount });
@@ -256,6 +264,12 @@ function setup(opts: SetupOptions = {}) {
       for (const fn of [...backgroundListeners]) fn();
     },
     backgroundListenerCount: () => backgroundListeners.size,
+    /** The user moves the Max FPS slider in Settings (the store notifies its subscribers). */
+    setMaxFps(next: number) {
+      maxFps = next;
+      for (const fn of [...maxFpsListeners]) fn();
+    },
+    maxFpsListenerCount: () => maxFpsListeners.size,
     /** From now on the renderer throws, e.g. on an imported program that was never normalized. */
     failRenders() {
       rendersFail = true;
@@ -314,16 +328,21 @@ test('native scene -> lamp.playNative with the scene {code,name}; native music -
   expect(h.sent).toEqual([]);
 });
 
-test('animated: fps = min(program.fps ?? 10, settings.maxFps, transport maxFps ?? 20); interval ms = round(1000/fps)', async () => {
+test('animated: cadence = min(settings.maxFps, transport maxFps ?? 20); program.fps is only the fallback when the setting is missing; interval ms = round(1000/fps)', async () => {
   const cases = [
-    // program.fps, settings.maxFps, transport maxFps (null = no lamp: 20), expected fps, expected interval ms
-    [undefined, 30, 30, 10, 100],
+    // program.fps, settings.maxFps (undefined = missing), transport maxFps (null = no lamp: 20), expected fps, expected interval ms
+    [undefined, 30, 30, 30, 33],
     [24, 12, 30, 12, 83],
     [24, 30, 7, 7, 143],
     [24, 30, null, 20, 50],
     [60, 60, 60, 60, 17],
     [60, 60, 30, 30, 33],
     [60, 45, null, 20, 50],
+    [5, 60, 60, 60, 17], // a slow program's own fps never caps the cadence: the renderer is time-driven
+    [1, 30, 30, 30, 33],
+    [24, undefined, 60, 24, 42], // the setting is missing: the program's fps
+    [undefined, undefined, 60, 10, 100], // ... or 10
+    [60, undefined, 30, 30, 33],
   ] as const;
   for (const [programFps, maxFps, transportMaxFps, fps, ms] of cases) {
     const h = setup({ maxFps, transportMaxFps });
@@ -338,6 +357,45 @@ test('animated: fps = min(program.fps ?? 10, settings.maxFps, transport maxFps ?
       ms: [ms],
     });
   }
+});
+
+test('a Max FPS change applies to the running program at once: the tick interval is re-armed, state.fps follows, the animation keeps its start time', async () => {
+  const h = setup({ maxFps: 30, transportMaxFps: 60 });
+  await h.player.play(ANIMATED);
+  expect(h.intervalPeriods()).toEqual([33]);
+  expect(h.maxFpsListenerCount()).toBe(1);
+
+  h.tick(33);
+  await flush();
+  h.setMaxFps(10);
+  expect(h.player.getState()).toMatchObject({ programId: 'p-anim', playing: true, fps: 10, startedAt: 1000 });
+  expect(h.intervalPeriods()).toEqual([100]); // the old interval is gone, one new one ticks
+
+  h.tick(100);
+  await flush();
+  expect(h.renders.map((r) => r.tMs)).toEqual([0, 33, 133]); // time runs on from the same start
+  expect(h.sent).toHaveLength(3);
+
+  h.setMaxFps(60); // above the lamp's 60: fine
+  expect(h.player.getState().fps).toBe(60);
+  expect(h.intervalPeriods()).toEqual([17]);
+  h.setMaxFps(60); // unchanged: nothing re-armed
+  expect(h.intervalPeriods()).toEqual([17]);
+
+  h.player.stop();
+  expect(h.intervalPeriods()).toEqual([]);
+  expect(h.maxFpsListenerCount()).toBe(0);
+  h.setMaxFps(5); // after stop: nothing listens
+  expect(h.player.getState()).toEqual(IDLE_PLAYER_STATE);
+});
+
+test('a Max FPS change while a static or native program is active changes nothing (no interval to re-arm)', async () => {
+  const h = setup({ maxFps: 30 });
+  await h.player.play(STATIC);
+  expect(h.maxFpsListenerCount()).toBe(0);
+  h.setMaxFps(5);
+  expect(h.player.getState()).toMatchObject({ programId: 'p-static', playing: false, fps: 0 });
+  expect(h.intervalPeriods()).toEqual([]);
 });
 
 test('animated: a tick while the previous send is in flight is dropped: neither sent nor shown (the preview shows what the lamp gets)', async () => {
@@ -569,9 +627,9 @@ test("a native program stays the active program after its own lamp.playNative (t
 
 test('fps below 1 falls back to 1 fps (never a tight timer loop)', async () => {
   const cases = [
-    // program.fps, settings.maxFps
+    // program.fps, settings.maxFps (undefined = missing: the program's fps is the cadence)
     [24, 0],
-    [-5, 30],
+    [-5, undefined],
   ] as const;
   for (const [programFps, maxFps] of cases) {
     const h = setup({ maxFps });
@@ -700,7 +758,7 @@ test('play() rejects on a first-frame render error and the previous program keep
   await expect(h.player.play({ ...ANIMATED, id: 'p-anim-2' })).rejects.toThrow('render failed');
 
   expect(h.player.getState()).toBe(before);
-  expect(h.intervalPeriods()).toEqual([100]);
+  expect(h.intervalPeriods()).toEqual([33]); // the 30 fps setting
   expect(h.keepAwake).toEqual([true]);
   expect(h.backgroundListenerCount()).toBe(1);
   expect(h.sent).toHaveLength(1);
@@ -1066,7 +1124,7 @@ describe('flash limiter', () => {
           },
           playNative: async () => {},
         },
-        getMaxFps: () => 30,
+        getMaxFps: () => 10,
         render: flashing,
         defaults: () => ({}),
         now: monotonicNow,
@@ -1075,7 +1133,7 @@ describe('flash limiter', () => {
         keepAwake: () => {},
         onBackground: () => () => {},
       });
-      await p.play(ANIMATED); // 10 fps
+      await p.play(ANIMATED); // 10 fps (the Max FPS setting above)
       await jest.advanceTimersByTimeAsync(600);
       expect(sent).toHaveLength(7); // 6 swings
       jest.setSystemTime(Date.now() + 5000); // the phone's clock jumps (NTP, time zone)
