@@ -528,8 +528,9 @@ const scenes: Probe = async (ctx) => {
   await ctx.ptReal([music({ packetCode: 0x04, sensitivity: 99 })]);
   const musicAnswer = await ctx.ask(QUESTIONS.music);
   await ctx.ptReal([segColor(RED, all)]);
-  const musicLan: Verdict = musicAnswer === 0 ? 'confirmed' : musicAnswer === 1 ? 'unlikely' : 'unknown';
-  const data = { firmwareScenes: rainbow ? 'confirmed' : 'unlikely', libraryScenes: studyPlays ? 'confirmed' : 'unlikely', musicLan } satisfies Record<string, Verdict>;
+  // Skip is not a verdict: null leaves the stored musicLan alone.
+  const musicLan: Verdict | null = musicAnswer === 0 ? 'confirmed' : musicAnswer === 1 ? 'unlikely' : null;
+  const data = { firmwareScenes: rainbow ? 'confirmed' : 'unlikely', libraryScenes: studyPlays ? 'confirmed' : 'unlikely', musicLan } satisfies Record<string, Verdict | null>;
   const failed: string[] = [];
   if (!rainbow) failed.push('Rainbow (firmware scene) did not play');
   if (!studyPlays) failed.push('Study (library scene upload) did not play');

@@ -653,18 +653,19 @@ describe('scenes', () => {
     expect(sc.data).toEqual({ firmwareScenes: 'confirmed', libraryScenes: 'confirmed', musicLan: 'confirmed' });
   });
 
-  it('study No -> warn "9 scenes · 101 library" naming it; music Skip keeps musicLan unknown', async () => {
+  it('study No -> warn "9 scenes · 101 library" naming it; music Skip leaves the stored musicLan alone', async () => {
     const h = start({
       probes: ['latency', 'frameRate', 'scenes'],
       answers: { 'Did a different moving scene start?': 'No', 'Clap or play music. Does the lamp react?': 'Skip' },
+      caps: { musicLan: 'confirmed' },
     });
     const result = await finish(h.run);
     const sc = probeOf(result!.probes, 'scenes');
     expect(sc.status).toBe('warn');
     expect(sc.summary).toBe('9 scenes · 101 library');
     expect(sc.detail).toContain('Study');
-    expect(sc.data).toEqual({ firmwareScenes: 'confirmed', libraryScenes: 'unlikely', musicLan: 'unknown' });
-    expect(result!.capabilities.musicLan).toBe('unknown');
+    expect(sc.data).toEqual({ firmwareScenes: 'confirmed', libraryScenes: 'unlikely', musicLan: null });
+    expect(result!.capabilities.musicLan).toBe('confirmed');
     expect(result!.capabilities.libraryScenes).toBe('unlikely');
   });
 });
