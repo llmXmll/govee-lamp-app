@@ -57,6 +57,12 @@ export const Colors = {
   tileTeal: '#32ADE6',
   tileGray: '#8E8E93',
   tileGrayDark: '#636366',
+  /** The Studio preview card: a scrim over the room's bottom edge (text sits on it) and a glass tag. */
+  scrimTop: 'rgba(5,2,3,0)',
+  scrimBottom: 'rgba(5,2,3,0.85)',
+  glassFill: 'rgba(10,5,6,0.55)',
+  /** The filled part of a knob card (Speed, Intensity): a faint red wash. */
+  knobFill: 'rgba(255,48,64,0.26)',
 } as const;
 
 export type ColorToken = keyof typeof Colors;

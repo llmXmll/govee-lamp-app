@@ -27,6 +27,8 @@ export function Chip({ label, selected, onPress, dot, icon, style, testID }: Chi
     <PressableScale
       testID={testID}
       accessibilityState={{ selected: !!selected }}
+      // aria-selected too: react-native-web drops accessibilityState, and e2e reads the attribute.
+      aria-selected={!!selected}
       haptic={selected === undefined ? 'light' : 'selection'}
       onPress={onPress}
       style={[styles.chip, selected ? styles.selected : null, style]}>
