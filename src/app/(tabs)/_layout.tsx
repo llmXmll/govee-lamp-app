@@ -18,7 +18,7 @@ export default function TabsLayout() {
         <NativeTabs.Trigger.Label>Studio</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="ai">
-        <NativeTabs.Trigger.Icon sf="sparkles" />
+        <NativeTabs.Trigger.Icon sf="lightbulb.fill" />
         <NativeTabs.Trigger.Label>AI</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="library">

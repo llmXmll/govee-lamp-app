@@ -15,20 +15,14 @@ export type MessageBubbleProps = {
   onSuggestion?: (text: string) => void;
 };
 
-const SPARK = 22;
-const SPARK_ICON = 12;
+const WARN_ICON = 14;
 
-/** "Lamp Studio" with the coral spark, above an assistant bubble. */
+/** "Lamp Studio", small and quiet, above an assistant bubble. */
 function Sender() {
   return (
-    <View style={styles.sender}>
-      <View style={styles.spark}>
-        <Glyph symbol="sparkle" fallback="✦" size={SPARK_ICON} color="magicText" />
-      </View>
-      <AppText variant="caption" color="textDim" style={styles.senderName}>
-        Lamp Studio
-      </AppText>
-    </View>
+    <AppText variant="caption" color="textDim" style={styles.senderName}>
+      Lamp Studio
+    </AppText>
   );
 }
 
@@ -49,7 +43,7 @@ export function MessageBubble({ message, showSuggestions, onSuggestion }: Messag
     <View testID={`ai-msg-${message.id}`} style={styles.assistantRow}>
       <Sender />
       <View style={[styles.bubble, styles.assistant, failed ? styles.failed : null]}>
-        {failed ? <Glyph symbol="exclamationmark.triangle.fill" fallback="!" size={SPARK_ICON + 2} color="danger" /> : null}
+        {failed ? <Glyph symbol="exclamationmark.triangle.fill" fallback="!" size={WARN_ICON} color="danger" /> : null}
         <AppText style={styles.assistantText}>{message.text}</AppText>
       </View>
       {message.actions?.length ? <ResultChips results={message.actions} /> : null}
@@ -130,22 +124,9 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.dangerTint,
     borderColor: Colors.dangerEdge,
   },
-  sender: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-  },
-  spark: {
-    width: SPARK,
-    height: SPARK,
-    borderRadius: Radius.pill,
-    borderCurve: 'continuous',
-    backgroundColor: Colors.magic,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   senderName: {
     fontWeight: '600',
+    paddingLeft: Spacing.xs,
   },
   suggestions: {
     flexDirection: 'row',

@@ -68,7 +68,7 @@ iOS has ... I love aesthetical designs and symmetry and alignment should be corr
 ## 3. Colour
 
 - Dark-first. The accent is the owner's red: `accent '#FF3040'`, `accentText '#FFFFFF'`. The AI accent
-  is a warm coral in the same family: `magic '#FF7A5C'`, `magicText '#1A0A06'`.
+  is a warm coral in the same family: `magic '#FF7A5C'`, `magicText '#1A0A06'` (Settings tiles only: the Ideas screen is plain, in red and neutrals, with no sparkle icons).
 - `danger` stays iOS system red; because it is close to the accent, errors always pair colour with an
   SF Symbol and words, and destructive actions use native destructive styles.
 - No hard-coded colours outside `src/constants/theme.ts`.

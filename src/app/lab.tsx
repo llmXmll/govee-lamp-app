@@ -44,7 +44,7 @@ const BUTTON_GLYPH = 18;
  */
 const BAR_CENTRE = 0.572;
 
-const PILL_DOT: Record<'running' | 'done' | 'idle', string> = { running: Colors.accent, done: Colors.success, idle: Colors.textFaint };
+const PILL_DOT: Record<'running' | 'done' | 'idle', string> = { running: Colors.accent, done: Colors.text, idle: Colors.textFaint };
 
 export default function LabScreen() {
   const router = useRouter();

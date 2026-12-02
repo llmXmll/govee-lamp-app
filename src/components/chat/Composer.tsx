@@ -16,7 +16,7 @@ export type ComposerProps = {
 const HEIGHT = 48;
 const ICON = 20;
 
-/** "Describe a look…" pill with a coral circular send button; Cancel while the assistant thinks. */
+/** "Describe a look…" pill with a red circular send button; Cancel while the assistant thinks. */
 export function Composer({ value, onChangeText, onSend, onCancel, busy }: ComposerProps) {
   const canSend = value.trim() !== '' && !busy;
   return (
@@ -33,7 +33,7 @@ export function Composer({ value, onChangeText, onSend, onCancel, busy }: Compos
         onSubmitEditing={canSend ? onSend : undefined}
         blurOnSubmit={false}
         keyboardAppearance="dark"
-        selectionColor={Colors.magic}
+        selectionColor={Colors.accent}
         style={[styles.input, busy ? styles.inputBusy : null]}
       />
       {busy ? (
@@ -47,7 +47,7 @@ export function Composer({ value, onChangeText, onSend, onCancel, busy }: Compos
           disabled={!canSend}
           onPress={onSend}
           style={[styles.button, styles.send, canSend ? null : styles.sendIdle]}>
-          <Glyph symbol="arrow.up" fallback="↑" size={ICON} color="magicText" weight="bold" />
+          <Glyph symbol="arrow.up" fallback="↑" size={ICON} color="accentText" weight="bold" />
         </PressableScale>
       )}
     </View>
@@ -85,14 +85,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   send: {
-    backgroundColor: Colors.magic,
-    shadowColor: Colors.magic,
-    shadowOpacity: 0.5,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
+    backgroundColor: Colors.accent,
   },
   sendIdle: {
-    opacity: 0.8,
+    opacity: 0.4,
   },
   cancel: {
     backgroundColor: Colors.surfaceRaised,

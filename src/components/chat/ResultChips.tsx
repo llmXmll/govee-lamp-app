@@ -60,8 +60,8 @@ function ProgramCard({ program }: { program: LightProgram }) {
       </View>
       <View style={styles.cardActions}>
         <PressableScale testID={`ai-program-${program.id}-play`} accessibilityLabel={`Play ${program.name}`} onPress={() => void player.play(program)} style={[styles.action, styles.play]}>
-          <Glyph symbol="play.fill" fallback="▸" size={ICON} color="magicText" />
-          <AppText variant="callout" color="magicText" style={styles.actionLabel}>
+          <Glyph symbol="play.fill" fallback="▸" size={ICON} color="accentText" />
+          <AppText variant="callout" color="accentText" style={styles.actionLabel}>
             Play
           </AppText>
         </PressableScale>
@@ -151,7 +151,7 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
   },
   play: {
-    backgroundColor: Colors.magic,
+    backgroundColor: Colors.accent,
   },
   library: {
     backgroundColor: Colors.surfaceRaised,

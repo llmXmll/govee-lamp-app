@@ -1,6 +1,6 @@
 /**
  * The pill beside the Home title: "Connected · LAN", "Demo lamp", "Connecting…" or the error, with
- * a dot in the matching colour. Tapping it opens the connect wizard. Keeps the `connection-banner`
+ * a small dot (white when connected, never green). Tapping it opens the connect wizard. Keeps the `connection-banner`
  * testID: it is the connection banner of the plan, worn as the mockup's pill.
  */
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
@@ -25,7 +25,7 @@ export function describeStatus(status: ConnectionStatus): { text: string; color:
   if (status.connecting) return { text: 'Connecting…', color: Colors.warning, busy: true };
   if (status.error) return { text: 'Not connected', color: Colors.danger };
   if (status.kind === 'demo') return { text: 'Demo lamp', color: Colors.textDim };
-  if (status.connected && status.kind) return { text: `Connected · ${KIND_NAMES[status.kind]}`, color: Colors.success };
+  if (status.connected && status.kind) return { text: `Connected · ${KIND_NAMES[status.kind]}`, color: Colors.text };
   return { text: 'No lamp', color: Colors.textFaint };
 }
 

@@ -19,7 +19,7 @@ describe('describeStatus', () => {
     expect(describeStatus(status({ connecting: true, error: 'x', kind: 'lan' }))).toMatchObject({ text: 'Connecting…', busy: true });
     expect(describeStatus(status({ error: 'Lamp not responding', kind: 'lan', connected: true }))).toEqual({ text: 'Not connected', color: Colors.danger });
     expect(describeStatus(status({ kind: 'demo', connected: true }))).toEqual({ text: 'Demo lamp', color: Colors.textDim });
-    expect(describeStatus(status({ kind: 'lan', connected: true }))).toEqual({ text: 'Connected · LAN', color: Colors.success });
+    expect(describeStatus(status({ kind: 'lan', connected: true }))).toEqual({ text: 'Connected · LAN', color: Colors.text });
     expect(describeStatus(status({ kind: 'cloud', connected: true })).text).toBe('Connected · Cloud');
     expect(describeStatus(status({ kind: 'ble', connected: true })).text).toBe('Connected · Bluetooth');
     expect(describeStatus(status({}))).toEqual({ text: 'No lamp', color: Colors.textFaint });

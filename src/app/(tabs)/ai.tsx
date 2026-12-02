@@ -19,18 +19,6 @@ import type { ChatMessage } from '@/lib/store/types';
 const ICON = 15;
 const openSettings = () => router.push('/settings');
 
-/** "Claude" pill at the right of the title. */
-function ClaudePill() {
-  return (
-    <View style={styles.pill} accessibilityLabel="Powered by Claude">
-      <Glyph symbol="sparkle" fallback="✦" size={ICON - 2} color="magic" />
-      <AppText variant="caption" color="magic" style={styles.pillText}>
-        Claude
-      </AppText>
-    </View>
-  );
-}
-
 /** AI chat ("Ideas"): describe a look, get a program you can play or save. */
 export default function AIScreen() {
   const messages = useAppStore((s) => s.chat);
@@ -72,7 +60,7 @@ export default function AIScreen() {
   );
 
   return (
-    <Screen testID="ai-screen" title="Ideas" subtitle="Describe a look and Claude builds it" headerRight={<ClaudePill />} scroll={false}>
+    <Screen testID="ai-screen" title="Ideas" subtitle="Describe a look and Claude builds it" scroll={false}>
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {messages.length === 0 ? (
           <ScrollView style={styles.fill} contentContainerStyle={styles.empty} keyboardShouldPersistTaps="handled">
@@ -109,14 +97,14 @@ export default function AIScreen() {
           ) : null}
           {banners.noKeyCard ? (
             <PressableScale testID="ai-no-key" accessibilityLabel="Add your Claude API key in Settings" scaleTo={0.98} onPress={openSettings} style={styles.noKey}>
-              <Glyph symbol="key.fill" fallback="⚷" size={ICON} color="magic" />
+              <Glyph symbol="key.fill" fallback="⚷" size={ICON} color="textDim" />
               <View style={styles.fill}>
                 <AppText variant="h3">Add your Claude API key</AppText>
                 <AppText variant="caption" color="textDim">
                   Ideas need a key from console.anthropic.com. It stays on this phone.
                 </AppText>
               </View>
-              <Button testID="ai-no-key-settings" label="Settings" variant="magic" size="sm" onPress={openSettings} />
+              <Button testID="ai-no-key-settings" label="Settings" variant="primary" size="sm" onPress={openSettings} />
             </PressableScale>
           ) : null}
           {lampError ? (
@@ -148,21 +136,6 @@ const styles = StyleSheet.create({
   footer: {
     gap: Spacing.sm,
     paddingTop: Spacing.sm,
-  },
-  pill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-    paddingHorizontal: Spacing.md,
-    minHeight: 44,
-    borderRadius: Radius.pill,
-    borderCurve: 'continuous',
-    backgroundColor: Colors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: Colors.border,
-  },
-  pillText: {
-    fontWeight: '600',
   },
   error: {
     flexDirection: 'row',

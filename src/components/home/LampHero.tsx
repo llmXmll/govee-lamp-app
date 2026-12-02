@@ -14,7 +14,6 @@ import { lamp } from '@/lib/lamp/service';
 
 import { describeLampState } from './describeLamp';
 
-const DOT = 8;
 const PILL = 32;
 
 export function LampHero({ testID = 'home-hero' }: { testID?: string }) {
@@ -28,7 +27,6 @@ export function LampHero({ testID = 'home-hero' }: { testID?: string }) {
     <View testID={testID} style={styles.hero}>
       <RoomLamp colors={colors} brightness={brightness} on={on} size="lg" />
       <View style={[styles.pill, styles.left]}>
-        <View style={[styles.dot, { backgroundColor: program ? Colors.accent : on ? Colors.success : Colors.textFaint }]} />
         <AppText testID="home-program-name" variant="caption" style={styles.pillText} numberOfLines={1}>
           {name}
         </AppText>
@@ -58,7 +56,6 @@ const styles = StyleSheet.create({
     maxWidth: '55%',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.sm,
     paddingHorizontal: Spacing.md,
     borderRadius: Radius.pill,
     borderCurve: 'continuous',
@@ -71,12 +68,6 @@ const styles = StyleSheet.create({
   },
   right: {
     right: Spacing.md,
-  },
-  dot: {
-    width: DOT,
-    height: DOT,
-    borderRadius: Radius.pill,
-    borderCurve: 'continuous',
   },
   pillText: {
     fontWeight: '600',

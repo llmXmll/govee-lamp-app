@@ -34,7 +34,7 @@ const ICONS = {
   advanced: { symbol: 'slider.horizontal.3', fallback: '⋯', tint: 'tileGray' },
 } satisfies Record<string, TileIcon>;
 
-const DOT_TONE: Record<LampTone, ColorToken> = { ok: 'success', busy: 'warning', error: 'danger', off: 'textFaint' };
+const DOT_TONE: Record<LampTone, ColorToken> = { ok: 'text', busy: 'warning', error: 'danger', off: 'textFaint' };
 const TRANSPORTS: { value: TransportPreference; label: string }[] = [
   { value: 'auto', label: 'Auto' },
   { value: 'lan', label: 'Wi-Fi' },

@@ -19,7 +19,7 @@ export type TabSpec = { name: string; label: string; icon: IconName };
 export const TABS: TabSpec[] = [
   { name: 'index', label: 'Home', icon: 'lamp.floor.fill' },
   { name: 'studio', label: 'Studio', icon: 'slider.horizontal.3' },
-  { name: 'ai', label: 'AI', icon: 'sparkles' },
+  { name: 'ai', label: 'AI', icon: 'lightbulb.fill' },
   { name: 'library', label: 'Library', icon: 'square.stack.fill' },
   { name: 'settings', label: 'Settings', icon: 'gearshape.fill' },
 ];

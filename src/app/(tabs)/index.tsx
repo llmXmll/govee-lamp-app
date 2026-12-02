@@ -78,7 +78,7 @@ export default function HomeScreen() {
       <FavoritesGrid />
       <QuickScenes />
 
-      <EntryRow testID="home-ask-ai" tone="magic" icon="sparkles" title="Ask AI" subtitle="Describe a look and Claude builds it" onPress={() => router.push('/ai')} />
+      <EntryRow testID="home-ask-ai" icon="lightbulb.fill" title="Ask AI" subtitle="Describe a look and Claude builds it" onPress={() => router.push('/ai')} />
     </Screen>
   );
 }
