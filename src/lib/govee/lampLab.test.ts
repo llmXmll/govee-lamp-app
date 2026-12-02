@@ -4,6 +4,7 @@ import {
   LAB_COPY,
   LAB_ORDER,
   LAB_RATES_HZ,
+  LAB_SILENCE_LIMIT,
   LAB_SWEEP_PROGRAM,
   LAB_TIMING,
   mergeCapabilities,
@@ -71,6 +72,8 @@ function fakeLamp(opts: FakeLampOptions = {}) {
     turnedOnAt: -Infinity,
     /** devStatus requests get no reply while true. */
     silentDevStatus: false,
+    /** The next N devStatus requests get no reply. */
+    silentDevStatusCount: 0,
     /** every request (any cmd) gets no reply while true. */
     silentAll: false,
     queuedMs: opts.queuedMs ?? 0,
@@ -107,6 +110,10 @@ function fakeLamp(opts: FakeLampOptions = {}) {
     if (lamp.silentAll) return null;
     if (d.cmd === 'devStatus') {
       if (lamp.silentDevStatus) return null;
+      if (lamp.silentDevStatusCount > 0) {
+        lamp.silentDevStatusCount--;
+        return null;
+      }
       const on = lamp.on && Date.now() - lamp.turnedOnAt >= wakeAfterMs;
       return {
         cmd: 'devStatus',
@@ -274,6 +281,7 @@ describe('constants and copy', () => {
     for (const q of Object.values(LAB_COPY.questions)) strings.push(q.text, ...q.answers);
     for (const s of strings) for (const ch of s) expect(ch.codePointAt(0)!).toBeLessThanOrEqual(0x2bff);
     expect(LAB_RATES_HZ).toEqual([10, 20, 30, 45, 60]);
+    expect(LAB_SILENCE_LIMIT).toBe(3);
     expect(LAB_TIMING).toEqual({ runPerRateMs: 5000, readTimeoutMs: 1000, settleMs: 400, questionTimeoutMs: 120_000, probeBudgetMs: 60_000, stallShare: 0.05 });
     expect(LAB_SWEEP_PROGRAM.layers[0]).toMatchObject({ effect: 'gradient', colors: ['#ff3040', '#ff8c3c', '#fff4e0', '#ff3040'], speed: 10, direction: 'up' });
     expect(LAB_SWEEP_PROGRAM.brightness).toBe(100);
@@ -353,16 +361,28 @@ describe('color', () => {
     expect(last).toEqual({ cmd: 'brightness', data: { value: 100 } });
   });
 
-  it('warns "Lamp does not report state" when the reads go silent; wakeMs falls back to 1000', async () => {
-    const h = start({ probes: ['latency', 'color'] });
+  it('warns "Lamp does not report state" when the reads go silent; unmeasured values are null and never saved', async () => {
+    const h = start({ probes: ['latency', 'color'], caps: { minBrightness: 3, wakeMs: 700 } });
     h.run.subscribe((p) => {
-      if (p.probe === 'color') h.lamp.silentDevStatus = true;
+      if (p.probe === 'color' && p.step === 'Lowest brightness') h.lamp.silentDevStatusCount = 2;
     });
     const result = await finish(h.run);
     const color = probeOf(result!.probes, 'color');
     expect(color.status).toBe('warn');
     expect(color.summary).toBe('Lamp does not report state');
-    expect(color.data).toMatchObject({ minBrightness: 1, colorEcho: false, wakeMs: 1000 });
+    expect(color.data).toEqual({ minBrightness: null, colorEcho: false, wakeMs: 400 });
+    expect(result!.capabilities.minBrightness).toBe(3);
+    expect(result!.capabilities.wakeMs).toBe(400);
+  });
+
+  it('wake polls all silent -> wakeMs null, the stored wakeMs is kept', async () => {
+    const h = start({ probes: ['latency', 'color'], caps: { wakeMs: 700 } });
+    h.run.subscribe((p) => {
+      if (p.step === 'Wake-up time') h.lamp.silentDevStatus = true;
+      if (p.probe !== 'color') h.lamp.silentDevStatus = false;
+    });
+    const result = await finish(h.run);
+    expect(result).toBeNull(); // LAB_SILENCE_LIMIT unanswered polls: the lamp is gone
   });
 });
 
@@ -468,12 +488,17 @@ describe('frameRate', () => {
     expect(reads.length).toBeGreaterThanOrEqual(5 + 5);
   });
 
-  it('a devStatus silence at 45 -> maxFrameHz 30 and warn "30 fps · drops above"', async () => {
+  it('a devStatus silence at 45 that ends once the lamp is idle -> maxFrameHz 30 and warn "30 fps · drops above"', async () => {
     const h = start({ probes: ['latency', 'frameRate'] });
+    const steps: string[] = [];
     h.run.subscribe((p) => {
+      steps.push(p.step);
       if (p.step === 'Streaming at 45 fps') h.lamp.silentDevStatus = true;
+      if (p.step === 'Checking the lamp') h.lamp.silentDevStatus = false;
     });
     const result = await finish(h.run);
+    expect(result).not.toBeNull();
+    expect(steps).toContain('Checking the lamp');
     const fr = probeOf(result!.probes, 'frameRate');
     expect(fr.status).toBe('warn');
     expect(fr.summary).toBe('30 fps · drops above');
@@ -508,9 +533,15 @@ describe('frameRate', () => {
     const fr = probeOf(result!.probes, 'frameRate');
     expect(fr.data['hz10.skipped']).toBe(50);
     expect(fr.data['hz10.sent']).toBe(0);
-    // 10 Hz stalled: the probe stops climbing and keeps the lowest rate
-    expect(fr.data.maxFrameHz).toBe(10);
+    // 10 Hz stalled: nothing is clean, so no ceiling is measured, nothing replayed and the stored ceiling stays
+    expect(fr.data.maxFrameHz).toBeUndefined();
     expect(fr.data['hz20.sent']).toBeUndefined();
+    expect(fr.status).toBe('warn');
+    expect(fr.summary).toBe('Drops even at 10 fps');
+    expect(h.asked.some((q) => q.text === 'Did the sweep look smooth?')).toBe(false);
+    expect(fr.data.lanPtReal).toBe('confirmed');
+    expect(result!.capabilities.maxFrameHz).toBe(DEFAULT_CAPABILITIES.maxFrameHz);
+    expect(result!.capabilities.lanPtReal).toBe('confirmed');
   });
 
   it('every ptReal datagram holds at most 7 frames, each a valid segColor for the profile mask; onFrame gets the frames', async () => {
@@ -760,26 +791,39 @@ describe('interruption', () => {
     expect(lastSend.at - askedAt[0]).toBeGreaterThanOrEqual(LAB_TIMING.questionTimeoutMs);
   });
 
-  it('every probe finishes within 60 s of fake time even with a lamp that never answers devStatus after latency', async () => {
+  it('a lamp that goes silent after latency ends the run with null within 5 s of the last unanswered read', async () => {
     const h = start();
-    const startedAt = new Map<LampLabProbeId, number>();
-    const durations = new Map<LampLabProbeId, number>();
-    let current: LampLabProbeId | null = null;
     h.run.subscribe((p) => {
-      if (p.probe !== current) {
-        if (current) durations.set(current, Date.now() - startedAt.get(current)!);
-        if (p.probe) startedAt.set(p.probe, Date.now());
-        current = p.probe;
-        if (p.probe && p.probe !== 'latency') h.lamp.silentDevStatus = true;
-      }
+      if (p.probe && p.probe !== 'latency') h.lamp.silentDevStatus = true;
+    });
+    let endedAt = 0;
+    void h.run.result.then(() => {
+      endedAt = Date.now();
     });
     const result = await finish(h.run);
-    expect(result).not.toBeNull();
-    expect(result!.probes.map((p) => p.id)).toEqual(LAB_ORDER);
-    for (const id of LAB_ORDER) {
-      expect(durations.get(id)).toBeDefined();
-      expect(durations.get(id)!).toBeLessThanOrEqual(LAB_TIMING.probeBudgetMs);
-    }
+    expect(result).toBeNull();
+    const silentReads = h.sent.filter((s) => s.kind === 'request' && s.d.cmd === 'devStatus' && s.at > h.sent[5].at);
+    expect(silentReads).toHaveLength(LAB_SILENCE_LIMIT);
+    const lastRead = silentReads[silentReads.length - 1];
+    expect(endedAt - lastRead.at).toBeLessThanOrEqual(LAB_TIMING.readTimeoutMs + 5000);
+    expect(h.run.progress().done.map((p) => p.id)).toEqual(['latency']);
+    expect(h.run.progress().step).toBe('Lamp stopped answering');
+    // the restore still goes out
+    const sends = h.sent.filter((s) => s.kind === 'send').map((s) => s.d.cmd);
+    expect(sends.slice(-2)).toEqual(['brightness', 'colorwc']);
+  });
+
+  it('a lamp that goes silent mid-frameRate: result null, nothing saved, lamp restored', async () => {
+    const h = start({ caps: { maxFrameHz: 25 } });
+    h.run.subscribe((p) => {
+      if (p.step === 'Streaming at 20 fps') h.lamp.silentDevStatus = true;
+    });
+    const result = await finish(h.run);
+    expect(result).toBeNull();
+    expect(h.run.progress().running).toBe(false);
+    expect(h.run.progress().done.map((p) => p.id)).toEqual(['latency', 'color', 'white']);
+    expect(h.sent.some((s) => s.d.cmd === 'razer')).toBe(false);
+    expect(h.sent.filter((s) => s.kind === 'send').pop()!.d.cmd).toBe('colorwc');
   });
 
   it('a probe that never ends is cut at the 60 s budget and fails without ending the run', async () => {

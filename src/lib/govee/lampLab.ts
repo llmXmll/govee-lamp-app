@@ -11,7 +11,9 @@
  *   sheet, and the lamp is always disarmed afterwards, also on Stop.
  * - The default run streams 5 s per rate (25 s in all); every probe cuts itself at
  *   `LAB_TIMING.probeBudgetMs`; a question left unanswered for `questionTimeoutMs` stops the run.
- * - Stop (or an abandoned question) ends the run with `result` null: nothing half-measured is kept.
+ * - Stop, an abandoned question or a lamp that stops answering (`LAB_SILENCE_LIMIT` unanswered
+ *   devStatus reads in a row) ends the run with `result` null: nothing half-measured is kept, and
+ *   a probe's fallback values are never written over stored measurements.
  *   The run's finally restores brightness 100 and the look the first `devStatus` reported.
  * - Unicast only: everything goes to `deps.ip` through the paced client.
  */
@@ -65,6 +67,13 @@ export const LAB_TIMING = {
   /** (skipped + late) / (sent + skipped) above this stalls a rate. */
   stallShare: 0.05,
 };
+
+/**
+ * Consecutive unanswered `devStatus` reads after which the lamp counts as gone: the run ends with
+ * null and nothing is saved (Review Focus 5). `status` is not counted: it is unverified on this
+ * lamp (§10.2 L7), so its silence proves nothing.
+ */
+export const LAB_SILENCE_LIMIT = 3;
 
 export type LabQuestion = { text: string; answers: string[] };
 
@@ -180,6 +189,8 @@ interface Ctx {
     lanPtReal: Verdict;
     /** A probe after latency started: the lamp may differ from its first look and needs the restore. */
     touched: boolean;
+    /** Unanswered devStatus reads in a row. */
+    silentReads: number;
   };
 }
 
@@ -271,14 +282,14 @@ const color: Probe = async (ctx) => {
     const s = await ctx.readDevStatus(300);
     if (s?.on) wakeMs = Math.max(100, Math.ceil((polledAt - t1) / 100) * 100);
   }
-  if (wakeMs === null) wakeMs = 1000;
-  ctx.shared.wakeMs = wakeMs;
+  if (wakeMs !== null) ctx.shared.wakeMs = wakeMs;
   await ctx.send(lan.brightness(100));
-  const minBrightness = low && low.brightness >= 1 && low.brightness <= 100 ? low.brightness : 1;
+  // Unmeasured values stay null: a fallback is never saved over a stored measurement.
+  const minBrightness = low ? (low.brightness >= 1 && low.brightness <= 100 ? low.brightness : 1) : null;
   const colorEcho = red !== null && equalRGB(red.color, RED);
   const data = { minBrightness, colorEcho, wakeMs };
-  if (!low || !red) {
-    return result('color', 'warn', 'Lamp does not report state', 'devStatus did not answer after brightness 1 or colorwc red; defaults kept.', data);
+  if (!low || !red || wakeMs === null) {
+    return result('color', 'warn', 'Lamp does not report state', 'devStatus did not answer after brightness 1, colorwc red or turn 1; stored values kept.', data);
   }
   return result('color', 'ok', `16.7M colours · min ${minBrightness}%`, `Brightness 1 read back as ${low.brightness}; red ${colorEcho ? 'echoed' : 'not echoed'}; on after ${wakeMs} ms.`, data);
 };
@@ -358,7 +369,7 @@ const frameRate: Probe = async (ctx) => {
 
   const data: LampLabProbeResult['data'] = { lanPtReal: 'confirmed', colorwcLocksPtReal };
   const stalled: number[] = [];
-  let best: number = LAB_RATES_HZ[0];
+  let best: number | null = null;
 
   /** Streams the sweep at `hz` for `ms`; returns the tick counters. */
   const stream = async (hz: number, ms: number) => {
@@ -403,6 +414,12 @@ const frameRate: Probe = async (ctx) => {
     ctx.step(`Reading back at ${hz} fps`);
     let readOk = (await ctx.readDevStatus()) !== null;
     if (!readOk) readOk = (await ctx.readDevStatus()) !== null;
+    if (!readOk) {
+      // Busy or gone? One more read with the lamp idle; a third silence ends the run (LAB_SILENCE_LIMIT).
+      ctx.step('Checking the lamp');
+      await ctx.sleep(LAB_TIMING.settleMs);
+      await ctx.readDevStatus();
+    }
     data[`hz${hz}.sent`] = c.sent;
     data[`hz${hz}.skipped`] = c.skipped;
     data[`hz${hz}.late`] = c.late;
@@ -417,6 +434,10 @@ const frameRate: Probe = async (ctx) => {
     best = hz;
   }
 
+  if (best === null) {
+    // Even the lowest rate stalled: no ceiling was measured, the stored one stays (nothing to replay).
+    return result('frameRate', 'warn', `Drops even at ${LAB_RATES_HZ[0]} fps`, `${LAB_RATES_HZ[0]} fps stalled; the frame rate ceiling was not changed.`, data);
+  }
   ctx.step(`Replay at ${best} fps`);
   await stream(best, 3000);
   deps.onFrame?.(null);
@@ -562,7 +583,9 @@ export function startLampLab(deps: LampLabDeps, probes: LampLabProbeId[] = LAB_O
   };
   const stop = () => root.abort();
 
-  const shared: Ctx['shared'] = { first: null, found: null, wakeMs: deps.caps.wakeMs, lanPtReal: deps.caps.lanPtReal, touched: false };
+  const shared: Ctx['shared'] = { first: null, found: null, wakeMs: deps.caps.wakeMs, lanPtReal: deps.caps.lanPtReal, touched: false, silentReads: 0 };
+  /** The lamp stopped answering: the run ends like a Stop. */
+  let gone = false;
   const all = wholeLampSegments(deps.profile);
 
   /** `child` aborts when `parent` does; returns the cleanup. */
@@ -625,7 +648,19 @@ export function startLampLab(deps: LampLabDeps, probes: LampLabProbeId[] = LAB_O
       }
     };
     const send = (d: LanDatagram, pacing?: LanPacing) => guarded(deps.client.send(deps.ip, d, pacing ? { pacing } : undefined));
-    const request = (d: LanDatagram, timeoutMs: number) => guarded(deps.client.request(deps.ip, d, timeoutMs));
+    const request = async (d: LanDatagram, timeoutMs: number) => {
+      const reply = await guarded(deps.client.request(deps.ip, d, timeoutMs));
+      if (d.cmd !== 'devStatus' || !shared.touched) return reply; // latency has its own verdict (replies < 3)
+      if (reply) {
+        shared.silentReads = 0;
+      } else if (++shared.silentReads >= LAB_SILENCE_LIMIT) {
+        gone = true;
+        publish({ step: 'Lamp stopped answering' });
+        stop();
+        throwIfAborted();
+      }
+      return reply;
+    };
     return {
       deps,
       all,
@@ -722,7 +757,7 @@ export function startLampLab(deps: LampLabDeps, probes: LampLabProbeId[] = LAB_O
     } finally {
       deps.onFrame?.(null);
       await restore();
-      publish({ probe: null, step: '', running: false });
+      publish({ probe: null, step: gone ? 'Lamp stopped answering' : '', running: false });
     }
     if (stopped) return null;
     const finishedAt = deps.now();
