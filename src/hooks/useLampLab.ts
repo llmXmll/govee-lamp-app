@@ -4,8 +4,12 @@
  * streamed frame as React state, and saves a finished run to the store.
  *
  * Rules (plan Review Focus 5):
- * - `runAll`/`runOne` are a takeover: they call `lamp.cancelSequence()` first. Another takeover
- *   (a program started from the UI), the app leaving 'active' or an unmount stops the run.
+ * - One run per app: the active run lives in module scope, and `runAll`/`runOne` refuse while it has
+ *   not settled, including the restore window after a Stop or an unmount (two runs would share the
+ *   LAN client and the second would read the half-restored look as the lamp's own).
+ * - `runAll`/`runOne` are a takeover: they stop a playing program (`lamp.run({ kind: 'stopProgram' })`)
+ *   and call `lamp.cancelSequence()` first. Another takeover (a program started from the UI), the
+ *   app leaving 'active' or an unmount stops the run.
  * - A null result (Stop, a lamp that stopped answering, a failed latency probe) changes nothing in
  *   the store; a result saves the run and its capabilities, then the lamp state is refreshed.
  * - `ask`/`confirm` reject as soon as the run aborts, so a Stop mid-question clears the sheet.
@@ -30,6 +34,9 @@ export type LabSheet =
   | null;
 
 const IDLE: LabProgress = { probe: null, step: '', done: [], running: false };
+
+/** The app's one Lamp Lab run, until its `result` settles (the restore included). */
+let active: LampLabRun | null = null;
 
 /** Golden vectors by name (docs/research/test_vectors.json), decoded from hex once on first use. */
 let vectorBytes: Map<string, Uint8Array> | null = null;
@@ -84,12 +91,11 @@ export function useLampLab(): {
   const [progress, setProgress] = useState<LabProgress>(IDLE);
   const [sheet, setSheet] = useState<LabSheet>(null);
   const [frame, setFrame] = useState<Frame | null>(null);
-  const runRef = useRef<LampLabRun | null>(null);
   const availableRef = useRef(available);
   availableRef.current = available;
 
   const stop = useCallback(() => {
-    runRef.current?.stop();
+    active?.stop();
   }, []);
 
   /**
@@ -119,11 +125,14 @@ export function useLampLab(): {
 
   const start = useCallback(
     (probes?: LampLabProbeId[]) => {
-      if (runRef.current || !availableRef.current) return;
+      if (active || !availableRef.current) return;
       const { connection, capabilities } = useAppStore.getState();
       const ip = connection.ip;
       if (!ip) return;
-      lamp.cancelSequence(); // a takeover: notifies the other takeover listeners before our run exists
+      // A takeover, like a manual control: stop the player and the sequence, and tell the takeover
+      // listeners, all before our run exists (so our own listener does not stop it).
+      void lamp.run({ kind: 'stopProgram' });
+      lamp.cancelSequence();
       const deps: LampLabDeps = {
         client: getLanClient(),
         ip,
@@ -137,12 +146,12 @@ export function useLampLab(): {
         vector,
       };
       const run = startLampLab(deps, probes);
-      runRef.current = run;
+      active = run;
       setProgress(run.progress());
       const unsubscribe = run.subscribe(setProgress);
       const finish = (result: LampLabResult | null) => {
         unsubscribe();
-        if (runRef.current === run) runRef.current = null;
+        if (active === run) active = null;
         setSheet(null);
         setFrame(null);
         if (result) {

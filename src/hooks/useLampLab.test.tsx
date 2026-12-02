@@ -35,6 +35,7 @@ jest.mock('@/lib/lamp/service', () => {
         statusListeners.forEach((fn) => fn());
       },
       refresh: jest.fn(async () => undefined),
+      run: jest.fn(async () => ({ ok: true })),
       cancelSequence: jest.fn(() => takeoverListeners.forEach((fn) => fn())),
       subscribeTakeover: jest.fn((fn: () => void) => {
         takeoverListeners.add(fn);
@@ -48,6 +49,7 @@ const mockLamp = lamp as unknown as {
   profile: unknown;
   setStatus(patch: Partial<ConnectionStatus>): void;
   refresh: jest.Mock;
+  run: jest.Mock;
   cancelSequence: jest.Mock;
   subscribeTakeover: jest.Mock;
 };
@@ -60,7 +62,11 @@ type FakeRun = LampLabRun & {
   deps: LampLabDeps;
   probes: LampLabProbeId[] | undefined;
   finish(result: LampLabResult | null): void;
+  fail(error: unknown): void;
   publish(p: Partial<LabProgress>): void;
+  /** Aborted by `stop()`, like the real run's root controller; pass it to deps.ask/confirm. */
+  signal: AbortSignal;
+  settled: boolean;
 };
 let runs: FakeRun[];
 
@@ -70,9 +76,12 @@ function installFakeRun() {
     let progress: LabProgress = { probe: 'latency', step: 'Finding the lamp', done: [], running: true };
     const listeners = new Set<(p: LabProgress) => void>();
     let resolve!: (r: LampLabResult | null) => void;
-    const result = new Promise<LampLabResult | null>((res) => {
+    let reject!: (e: unknown) => void;
+    const result = new Promise<LampLabResult | null>((res, rej) => {
       resolve = res;
+      reject = rej;
     });
+    const ac = new AbortController();
     const run: FakeRun = {
       deps,
       probes,
@@ -81,9 +90,18 @@ function installFakeRun() {
         listeners.add(fn);
         return () => listeners.delete(fn);
       },
-      stop: jest.fn(),
+      stop: jest.fn(() => ac.abort()),
       result,
-      finish: (r) => resolve(r),
+      signal: ac.signal,
+      settled: false,
+      finish: (r) => {
+        run.settled = true;
+        resolve(r);
+      },
+      fail: (e) => {
+        run.settled = true;
+        reject(e);
+      },
       publish: (p) => {
         progress = { ...progress, ...p };
         listeners.forEach((fn) => fn(progress));
@@ -124,6 +142,12 @@ async function settle() {
   });
 }
 
+afterEach(async () => {
+  // the hook keeps one active run per app (module scope): end every unsettled fake run
+  for (const run of runs) if (!run.settled) run.finish(null);
+  await settle();
+});
+
 test('available is false on web / when the transport is not LAN; runAll then does nothing', async () => {
   mockLanAvailable.mockReturnValue(false);
   const { result, rerender } = await renderHook(() => useLampLab());
@@ -154,6 +178,8 @@ test('runAll: cancelSequence called, startLampLab called with ip from the store,
   await act(() => result.current.runAll());
 
   expect(mockLamp.cancelSequence).toHaveBeenCalledTimes(1);
+  expect(mockLamp.run).toHaveBeenCalledTimes(1);
+  expect(mockLamp.run).toHaveBeenCalledWith({ kind: 'stopProgram' });
   expect(mockStart).toHaveBeenCalledTimes(1);
   const run = runs[0];
   expect(run.probes).toBeUndefined();
@@ -328,7 +354,11 @@ test('result null (stopped) -> store unchanged', async () => {
 test('a takeover during a run -> run.stop(); AppState background -> run.stop()', async () => {
   const listeners: ((s: string) => void)[] = [];
   const remove = jest.fn();
-  jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, fn: (s: string) => void) => {
+  // The preset's AppState.addEventListener is already a jest.fn, so spyOn returns that very mock and
+  // mockRestore would wipe the preset's `{ remove }` implementation: save it and put it back instead.
+  const spy = AppState.addEventListener as unknown as jest.Mock;
+  const previous = spy.getMockImplementation();
+  spy.mockImplementation(((_: string, fn: (s: string) => void) => {
     listeners.push(fn);
     return { remove };
   }) as never);
@@ -354,6 +384,72 @@ test('a takeover during a run -> run.stop(); AppState background -> run.stop()',
   await act(async () => unmount());
   expect(run.stop).toHaveBeenCalledTimes(4);
   expect(remove).toHaveBeenCalled();
+  spy.mockImplementation(previous);
+});
+
+test('one run per app: a remounted hook cannot start while the previous run is still settling (restore window)', async () => {
+  const first = await renderHook(() => useLampLab());
+  await act(() => first.result.current.runAll());
+  expect(mockStart).toHaveBeenCalledTimes(1);
+  const run = runs[0];
+
+  await act(async () => first.unmount());
+  expect(run.stop).toHaveBeenCalledTimes(1); // the run is restoring the lamp now; its result is unsettled
+
+  const second = await renderHook(() => useLampLab());
+  await act(() => second.result.current.runAll());
+  await act(() => second.result.current.runOne('latency'));
+  expect(mockStart).toHaveBeenCalledTimes(1);
+  expect(mockLamp.cancelSequence).toHaveBeenCalledTimes(1);
+
+  run.finish(null);
+  await settle();
+  await act(() => second.result.current.runAll());
+  expect(mockStart).toHaveBeenCalledTimes(2);
+  expect(runs[1]).not.toBe(run);
+});
+
+test('a rejected result stores nothing and leaves progress not running', async () => {
+  const { result } = await renderHook(() => useLampLab());
+  await act(() => result.current.runAll());
+  const run = runs[0];
+  await act(() => run.publish({ probe: null, step: '', running: false }));
+
+  run.fail(new Error('boom'));
+  await settle();
+
+  expect(useAppStore.getState().lampLab).toBeNull();
+  expect(useAppStore.getState().capabilities).toBe(storedCaps);
+  expect(mockLamp.refresh).not.toHaveBeenCalled();
+  expect(result.current.progress.running).toBe(false);
+  expect(result.current.sheet).toBeNull();
+
+  await act(() => result.current.runAll()); // the failed run is gone: a new one can start
+  expect(mockStart).toHaveBeenCalledTimes(2);
+});
+
+test('unmount with a sheet open stops the run; the pending ask rejects and nothing is logged', async () => {
+  const errors = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  try {
+    const { result, unmount } = await renderHook(() => useLampLab());
+    await act(() => result.current.runAll());
+    const run = runs[0];
+    let asked!: Promise<number>;
+    await act(async () => {
+      asked = run.deps.ask({ text: 'Is the whole lamp green?', answers: ['Yes', 'No'] }, run.signal);
+      asked.catch(() => undefined);
+    });
+    expect(result.current.sheet?.kind).toBe('question');
+
+    await act(async () => unmount());
+    expect(run.stop).toHaveBeenCalled();
+    await expect(asked).rejects.toBeDefined();
+    run.finish(null);
+    await settle();
+    expect(errors).not.toHaveBeenCalled();
+  } finally {
+    errors.mockRestore();
+  }
 });
 
 test('runOne("streaming") passes ["streaming"] to startLampLab', async () => {
