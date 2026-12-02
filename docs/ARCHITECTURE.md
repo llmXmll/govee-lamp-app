@@ -132,7 +132,11 @@ so a start still waiting is moot: nothing of a stale start is sent or recorded. 
 any other level (a swing it completes counts, a swing that spans it is counted when it completes, never
 before) plus one full entry swing for the look itself, and the first change admitted after the look records
 one exit swing on top of its own (a change into or out of a scene or music is a full swing; `wouldSwing` is
-true while that exit is pending); the run is never replaced, so the limiter's history is never short of a
+true while that exit is pending; a brightness change inside the same scene or music is judged by its level
+with `{ stillOpaque: true }` and leaves the exit pending, so leaving a look is counted exactly once whatever
+happened inside it; the exit record stands for the real move out of the look, which completes with the first
+value that differs from the exit value or with the next look, so it takes that time when it falls inside the
+window and otherwise ages out like any record); the run is never replaced, so the limiter's history is never short of a
 swing the lamp physically showed (in any 1 s window when the scene shows its brightness, in all when it shows
 anything else), and what it admits never flashes more than the rule allows whatever the scene really looks
 like (property-tested over 20 000 random sequences in both models). Manual controls from the UI (top-level, not sequences) are

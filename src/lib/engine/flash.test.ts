@@ -7,7 +7,7 @@ import { BUILTIN_PROGRAMS } from './builtins';
 import { kelvinToRgb } from '../color';
 import { INITIAL_LAMP_STATE } from '../lamp/service';
 import { FLASH_RULE, countSwings, createFlashLimiter, lampLevels, lampLevelsOfState, maxSwingsInWindow } from './flash';
-import type { Levels } from './flash';
+import type { FlashLimiter, Levels } from './flash';
 import { defaultParamValues } from './normalize';
 import type { ProgramSpec } from './program';
 import { renderFrame } from './render';
@@ -555,7 +555,67 @@ describe('createFlashLimiter: levels, opaque looks and forced records', () => {
     expect(opaqueSequences).toBeGreaterThan(15_000);
   });
 
-  test('property (20 000 sequences, >= 3 opaque looks per second): what the limiter admits never has more than the rule allows physically, whether a scene shows its brightness or anything else; the history is never short of a physical swing', () => {
+  test('a brightness change inside a scene keeps the exit pending: leaving the look is counted exactly once, whatever happened inside it (round 10)', () => {
+    // L = 1, the scene physically dark: [scene, brightness 95, brightness 100] x 4 at 100 ms. Each
+    // brightness change stays in the scene (stillOpaque), so the exit is still owed when the look is left.
+    const limiter = createFlashLimiter();
+    const U = (v: number) => ({ r: v, g: v, b: v });
+    expect(limiter.admitLevels(U(1), 0)).toBe(true);
+    const physical: { t: number; v: number }[] = [{ t: 0, v: 1 }];
+    const results: boolean[] = [];
+    let t = 0;
+    for (let c = 0; c < 4; c++) {
+      t += 100;
+      const inScene = limiter.admitOpaque(1, t);
+      results.push(inScene);
+      if (inScene) physical.push({ t, v: 0 });
+      t += 100;
+      // the brightness change: inside the scene when the lamp shows it (the service holds a scene step
+      // that is not admitted, so the brightness step is then a plain change of a lit lamp)
+      if (inScene) {
+        expect(limiter.admitLevels(U(0.95), t, false, { stillOpaque: true })).toBe(true);
+        physical.push({ t, v: 0 });
+        expect(limiter.wouldSwing(U(1))).toBe(true); // the exit is still pending
+      } else {
+        expect(limiter.admitLevels(U(0.95), t)).toBe(true);
+        physical.push({ t, v: 0.95 });
+      }
+      t += 100;
+      expect(limiter.admitLevels(U(1), t)).toBe(true); // out of the scene: the exit (or nothing, when not in it)
+      physical.push({ t, v: 1 });
+      if (inScene) expect(limiter.recorded(t).r).toBe(2 * (c + 1)); // entry + exit per cycle, nothing for the change inside
+    }
+    expect(results).toEqual([true, true, true, false]); // 4 x (entry + exit) = 8 > 6: the 4th entry is held
+    expect(maxSwingsInWindow(physical)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+  });
+
+  test('a look left at a value that completes no swing: the exit stands for the real move out of the scene, which completes at the next value that differs, so it is counted with that value (round 10, brute-force sequence 21, channel b)', () => {
+    // Fed levels (what the limiter judges) and real levels (what the lamp shows): V a value, O a scene at its
+    // brightness L (real level unrelated), I a brightness change inside the dark scene (the lamp stays dark).
+    const trace: [number, 'V' | 'O' | 'I', number, number][] = [
+      [33, 'V', 0, 0], [66, 'V', 0.24, 0.24], [149, 'V', 0, 0], [169, 'V', 0.6, 0.6], [189, 'V', 0.5, 0.5],
+      [355, 'V', 0.3, 0.3], [455, 'V', 0.3, 0.3], [488, 'V', 0, 0], [538, 'V', 0.5, 0.5],
+      [638, 'O', 0, 0], [854, 'I', 0, 0], [1060, 'I', 0, 0], [1160, 'I', 1, 0], [1193, 'I', 1, 0],
+      [1376, 'O', 0.3, 0], [1626, 'O', 0.3, 0.3], [1659, 'V', 0.24, 0.24], [1909, 'V', 0, 0],
+      [2315, 'V', 1, 1], [2335, 'V', 0.24, 0.24], [2451, 'V', 0, 0], [2701, 'V', 1, 1], [2784, 'V', 0, 0],
+      [2867, 'V', 1, 1], [2900, 'V', 0, 0],
+    ];
+    const limiter = createFlashLimiter();
+    const U = (v: number) => ({ r: v, g: v, b: v });
+    const physical: { t: number; v: number }[] = [];
+    const admitted = trace.map(([t, kind, fed, real]) => {
+      const ok = kind === 'O' ? limiter.admitOpaque(fed, t) : limiter.admitLevels(U(fed), t, false, kind === 'I' ? { stillOpaque: true } : undefined);
+      if (ok) physical.push({ t, v: real });
+      return ok;
+    });
+    // the real move out of the scene left at 1659 (0.3 -> 0.24, no swing) completes at 1909 (-> 0); six real
+    // swings follow inside the same second: the last one must be held
+    expect(admitted.slice(0, -1).every(Boolean)).toBe(true);
+    expect(admitted[admitted.length - 1]).toBe(false);
+    expect(maxSwingsInWindow(physical)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+  });
+
+  test('property (20 000 sequences, >= 3 opaque looks per second, brightness changes inside them): what the limiter admits never has more than the rule allows physically, whether a scene shows its brightness or anything else; the history is never short of a physical swing', () => {
     const THRESHOLD = FLASH_RULE.threshold;
     const swingTimes = (vals: { t: number; v: number }[]): number[] => {
       const out: number[] = [];
@@ -603,7 +663,9 @@ describe('createFlashLimiter: levels, opaque looks and forced records', () => {
     const pick = <T,>(a: readonly T[]): T => a[Math.floor(rnd() * a.length)];
     const LEVELS = [0, 0.3, 0.6, 1] as const;
     const CH = ['r', 'g', 'b'] as const;
-    type Event = { t: number; levels: Levels; opaque: boolean; L: number };
+    type Channel = (typeof CH)[number];
+    /** opaque: a new scene; inside: a brightness change in the scene the lamp is showing (round 10). */
+    type Event = { t: number; levels: Levels; opaque: boolean; inside: boolean; L: number };
     for (const model of ['brightness', 'unknown'] as const) {
       for (let k = 0; k < 10_000; k++) {
         let t = 0;
@@ -611,25 +673,46 @@ describe('createFlashLimiter: levels, opaque looks and forced records', () => {
         const n = 30 + Math.floor(rnd() * 30);
         for (let i = 0; i < n; i++) {
           t += pick([20, 33, 50, 83, 100, 166, 250]);
-          const opaque = rnd() < 0.45; // >= 3 opaque looks per second on average
+          const inside = rnd() < 0.3; // a brightness step (inside the scene when the lamp shows one)
+          const opaque = !inside && rnd() < 0.45; // >= 3 opaque looks per second on average
           const L = pick(LEVELS);
-          // what the lamp really shows: the scene at its brightness, or (unknown model) anything per channel
+          // what the lamp really shows: the scene at its brightness, or (unknown model) anything per channel;
+          // a brightness step's level is settled when it is admitted (it depends on the look the lamp shows then)
+          const real = () => pick(LEVELS.filter((v) => v <= L)); // a scene is never brighter than its brightness
           const levels: Levels = opaque
             ? model === 'brightness'
               ? { r: L, g: L, b: L }
-              : { r: pick(LEVELS), g: pick(LEVELS), b: pick(LEVELS) }
-            : { r: pick([0, 0.2, 0.3, 0.44, 0.5, 0.7, 1]), g: pick([0, 0.3, 0.6, 1]), b: pick([0, 0.24, 0.5, 1]) };
-          events.push({ t, levels, opaque, L });
+              : { r: real(), g: real(), b: real() }
+            : inside
+              ? { r: L, g: L, b: L }
+              : { r: pick([0, 0.2, 0.3, 0.44, 0.5, 0.7, 1]), g: pick([0, 0.3, 0.6, 1]), b: pick([0, 0.24, 0.5, 1]) };
+          events.push({ t, levels, opaque, inside, L });
         }
         const limiter = createFlashLimiter();
         // the same history without a window or a cap: the swings recorded so far, in all
         const total = createFlashLimiter({ ...FLASH_RULE, windowMs: Number.MAX_SAFE_INTEGER, maxSwings: Number.MAX_SAFE_INTEGER });
         const admitted: Event[] = [];
+        /** The scene the lamp shows (the last admitted look), at its brightness and real levels. */
+        let look: { L: number; levels: Levels } | null = null;
+        const feed = (l: FlashLimiter, e: Event, stillOpaque: boolean) =>
+          e.opaque ? l.admitOpaque(e.L, e.t) : l.admitLevels(e.inside ? { r: e.L, g: e.L, b: e.L } : e.levels, e.t, false, stillOpaque ? { stillOpaque } : undefined);
         for (const e of events) {
-          if (e.opaque ? limiter.admitOpaque(e.L, e.t) : limiter.admitLevels(e.levels, e.t)) {
+          const stillOpaque = e.inside && look !== null;
+          if (feed(limiter, e, stillOpaque)) {
+            if (e.inside && look) {
+              // the scene at its new brightness: the brightness scales it (a scene is never brighter than its
+              // brightness, so a part that was above it in the unknown model stays as it was)
+              const was = look;
+              const scale = (ch: Channel) => {
+                const real = was.levels[ch];
+                if (model === 'brightness') return e.L;
+                return real <= was.L ? (was.L > 0 ? Math.min(1, (real / was.L) * e.L) : real) : real;
+              };
+              e.levels = { r: scale('r'), g: scale('g'), b: scale('b') };
+            }
+            look = e.opaque || (e.inside && look) ? { L: e.L, levels: e.levels } : null;
             admitted.push(e);
-            if (e.opaque) total.admitOpaque(e.L, e.t);
-            else total.admitLevels(e.levels, e.t);
+            feed(total, e, stillOpaque);
             // the history is never short of what the lamp physically showed so far, on any channel:
             // in every window when the scene shows its brightness; in all when it shows anything else
             // (the exit is recorded when the look is left, the physical swing completes at the next

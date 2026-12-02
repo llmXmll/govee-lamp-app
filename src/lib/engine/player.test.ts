@@ -1441,6 +1441,30 @@ describe('flash limiter', () => {
       }, 60_000);
     });
 
+    describe('a brightness (or segment brightness, or gradient) change inside a scene keeps its exit swing pending: leaving the scene is counted exactly once (round 10)', () => {
+      const sequences: [string, (n: number) => PrimitiveAction[]][] = [
+        ['scene, brightness 90, odd-mask', () => [{ kind: 'scene', code: 22 }, { kind: 'brightness', value: 90 }, { kind: 'runProgram', programId: 'p-odd100' }]],
+        ['scene, brightness 100, odd-mask', () => [{ kind: 'scene', code: 22 }, { kind: 'brightness', value: 100 }, { kind: 'runProgram', programId: 'p-odd100' }]],
+        ['scene, brightness 99, odd-mask, wait', () => [{ kind: 'scene', code: 22 }, { kind: 'brightness', value: 99 }, { kind: 'runProgram', programId: 'p-odd100' }, { kind: 'wait', ms: 250 }]],
+        ['scene, gradient, odd-mask', () => [{ kind: 'scene', code: 22 }, { kind: 'gradient', on: true }, { kind: 'runProgram', programId: 'p-odd100' }]],
+        ['scene, segment brightness, odd-mask', (n) => [{ kind: 'scene', code: 22 }, { kind: 'segmentBrightness', segments: [0, n - 1], value: 20 }, { kind: 'runProgram', programId: 'p-odd100' }]],
+      ];
+      // the scene physically dark (0) or at its brightness (null)
+      const cases: [string, number, number | null][] = [7, 14, 15].flatMap((n) => sequences.flatMap(([name]): [string, number, number | null][] => [[name, n, 0], [name, n, null]]));
+      test.each(cases)('%s x 20 at %i segments, the scene physically at %p: the transport stays within FLASH_RULE', async (name, segments, real) => {
+        const steps = sequences.find(([label]) => label === name)![1](segments);
+        const bright: LightProgram = { ...oddMaskFor(segments), id: 'p-odd100', brightness: 100 };
+        const h = await e2e(segments, [bright], 0, real);
+        void h.svc.setBrightness(100);
+        const run = h.svc.run({ kind: 'sequence', repeat: 20, steps });
+        await h.runFor(25_000);
+        h.p.stop();
+        await run;
+        expect(h.transport.length).toBeGreaterThan(100);
+        expect(worst(h.transport)).toBeLessThanOrEqual(FLASH_RULE.maxSwings);
+      }, 60_000);
+    });
+
     describe('a stale native start never lands on the lamp', () => {
       const dim: LightProgram = { id: 'p-dim', name: 'Dim scene', kind: 'native', layers: [], native: { kind: 'scene', code: 22 }, brightness: 1 };
       const black: Frame = { colors: Array.from({ length: 15 }, () => BLACK), brightness: 100, kelvin: null };

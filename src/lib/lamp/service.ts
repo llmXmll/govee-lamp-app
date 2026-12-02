@@ -538,8 +538,9 @@ class LampServiceImpl implements LampService {
   /**
    * Whether the flash limiter admits the look the lamp is about to show (recorded if so): entering
    * a scene or music (or another one) is an opaque full swing, the same scene or music at another
-   * brightness is judged by that brightness, anything else by its whole-lamp level. With `force` it
-   * is recorded regardless (the change goes to the lamp anyway).
+   * brightness is judged by that brightness and stays inside the look (the exit swing stays pending
+   * for the change that leaves it), anything else by its whole-lamp level. With `force` it is
+   * recorded regardless (the change goes to the lamp anyway).
    */
   private admitLook(after: LampLook, force: boolean): boolean {
     const t = monotonicNow();
@@ -547,6 +548,7 @@ class LampServiceImpl implements LampService {
     if (looksOpaque(after)) {
       if (!sameOpaqueLook(current, after)) return this.flashLimiter.admitOpaque(after.state.brightness / 100, t, force);
       if (after.state.brightness === current.state.brightness) return true; // the look the lamp shows already
+      return this.flashLimiter.admitLevels(lookLevels(after, this.profile.segments), t, force, { stillOpaque: true });
     }
     return this.flashLimiter.admitLevels(lookLevels(after, this.profile.segments), t, force);
   }

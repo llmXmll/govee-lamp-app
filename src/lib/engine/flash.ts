@@ -172,8 +172,11 @@ export interface FlashLimiter {
    * The same for whole-lamp levels (e.g. lampLevelsOfState of what a step would leave). With
    * `force`, the change is recorded even when it breaks the rule (it goes to the lamp regardless:
    * nothing reaches the lamp unrecorded); the result still says whether it was within the rule.
+   * `stillOpaque`: the change stays inside the scene or music the lamp is showing (its brightness
+   * changes), so it is judged by its level but does not leave the look: the exit swing stays pending
+   * until a change does. Leaving a look is counted exactly once, whatever happened inside it.
    */
-  admitLevels(levels: Levels, tMs: number, force?: boolean): boolean;
+  admitLevels(levels: Levels, tMs: number, force?: boolean, options?: AdmitOptions): boolean;
   /**
    * Whether showing `levels` now would count as a swing on some channel (a change that completes a
    * swing, or any change while an exit from an opaque look is pending); records nothing.
@@ -184,7 +187,9 @@ export interface FlashLimiter {
    * real look is unknown, at `level` (brightness / 100) on every channel. True records it as a sample
    * of the physical run (a swing it completes counts) plus one full entry swing on every channel for
    * the look itself, and leaves one exit swing pending: the first change admitted after the look
-   * records it on top of its own (a change into or out of a scene or music is a full swing). False
+   * records it on top of its own (a change into or out of a scene or music is a full swing; the record
+   * takes the time of the first later value that differs from the exit value, or of the next look,
+   * when that falls inside the window: the real move out of the look completes there). False
    * leaves no trace. `force` as for admitLevels.
    */
   admitOpaque(level: number, tMs: number, force?: boolean): boolean;
@@ -192,6 +197,11 @@ export interface FlashLimiter {
   recorded(tMs: number): Levels;
   /** Forgets the shown frames. */
   reset(): void;
+}
+
+export interface AdmitOptions {
+  /** The change keeps the lamp in the opaque look it shows (see admitLevels). */
+  stillOpaque?: boolean;
 }
 
 type Channel = 'r' | 'g' | 'b';
@@ -219,29 +229,51 @@ export function createFlashLimiter(rule: Readonly<FlashRule> = FLASH_RULE): Flas
   let runs: Record<Channel, Run>;
   /** Times at which the admitted frames completed a swing, per channel, inside the window. */
   let ends: Record<Channel, number[]>;
+  /**
+   * Exit records whose time is not settled yet: the exit stands for the real move out of a look whose
+   * real level is not its brightness, and that move completes with the first value out of the look
+   * that differs from the exit value (a dim scene left at its real level moves only when the value
+   * changes), or with the next look. Until then the record is dated at the exit and counts like any
+   * other (it ages out of the window the same way); when the move completes inside the window the
+   * record takes that time, so the swing is counted in every window it physically belongs to.
+   */
+  let exits: Record<Channel, { t: number; value: number }[]>;
   /** An opaque look was the last thing admitted: the next change out of it is a swing too. */
   let exitPending: boolean;
   const reset = () => {
     runs = { r: NO_RUN, g: NO_RUN, b: NO_RUN };
     ends = { r: [], g: [], b: [] };
+    exits = { r: [], g: [], b: [] };
     exitPending = false;
   };
   reset();
-  const recent = (ch: Channel, tMs: number) => ends[ch].filter((end) => tMs - end < rule.windowMs);
+  const inWindow = <T extends number | { t: number }>(items: T[], tMs: number) =>
+    items.filter((it) => tMs - (typeof it === 'number' ? it : it.t) < rule.windowMs);
+  const recent = (ch: Channel, tMs: number) => [...inWindow(ends[ch], tMs), ...inWindow(exits[ch], tMs).map((e) => e.t)];
+  /** The real move the pending exits on `ch` stand for completes now: they take this time. */
+  const settle = (ch: Channel, tMs: number) => {
+    ends[ch] = [...inWindow(ends[ch], tMs), ...inWindow(exits[ch], tMs).map(() => tMs)];
+    exits[ch] = [];
+  };
   const wouldSwing = (levels: Levels): boolean =>
     exitPending || CHANNELS.some((ch) => stepRun(runs[ch], levels[ch], rule.threshold).swing);
-  const admitLevels = (levels: Levels, tMs: number, force = false): boolean => {
+  const admitLevels = (levels: Levels, tMs: number, force = false, options: AdmitOptions = {}): boolean => {
     const next = CHANNELS.map((ch) => stepRun(runs[ch], levels[ch], rule.threshold));
-    const exit = exitPending ? 1 : 0;
+    const stillOpaque = options.stillOpaque === true;
+    const exit = exitPending && !stillOpaque ? 1 : 0; // a change inside the look is not the exit
     // what the change adds per channel: the swing it completes, plus the exit from an opaque look
     const adds = next.map((n) => (n.swing ? 1 : 0) + exit);
     const blocked = CHANNELS.some((ch, i) => adds[i] > 0 && recent(ch, tMs).length + adds[i] > rule.maxSwings);
     if (blocked && !force) return false;
     CHANNELS.forEach((ch, i) => {
       runs[ch] = next[i].run;
-      if (adds[i] > 0) ends[ch] = [...recent(ch, tMs), ...Array<number>(adds[i]).fill(tMs)];
+      if (exits[ch].some((e) => e.value !== levels[ch])) settle(ch, tMs);
+      ends[ch] = inWindow(ends[ch], tMs);
+      exits[ch] = inWindow(exits[ch], tMs);
+      if (next[i].swing) ends[ch].push(tMs);
+      if (exit > 0) exits[ch].push({ t: tMs, value: levels[ch] });
     });
-    exitPending = false;
+    if (!stillOpaque) exitPending = false;
     return !blocked;
   };
   return {
@@ -254,7 +286,8 @@ export function createFlashLimiter(rule: Readonly<FlashRule> = FLASH_RULE): Flas
       for (const ch of CHANNELS) {
         const next = stepRun(runs[ch], level, rule.threshold); // the physical run goes on through the look
         runs[ch] = next.run;
-        ends[ch] = [...recent(ch, tMs), tMs, ...(next.swing ? [tMs] : [])]; // the entry swing, plus the one the level completes
+        settle(ch, tMs); // a new look: the move out of the last one has completed
+        ends[ch].push(tMs, ...(next.swing ? [tMs] : [])); // the entry swing, plus the one the level completes
       }
       exitPending = true; // and leaving the look will be one more
       return !blocked;
