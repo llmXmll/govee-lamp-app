@@ -10,7 +10,7 @@ export default async (t) => {
     await t.expectVisible('settings-segments');
     const n = await t.page.getByTestId('settings-segments-value').innerText();
     if (!/^\d+$/.test(n.trim())) throw new Error(`segments value is not a number: ${n}`);
-    await t.page.getByTestId('settings-lab').waitFor({ state: 'visible' });
+    await t.page.getByTestId('settings-lamp-lab').waitFor({ state: 'visible' });
   });
 
   await t.step('save a Claude key', async () => {
@@ -67,11 +67,11 @@ export default async (t) => {
     if (!/demo|connect/i.test(text)) throw new Error(`unexpected banner: ${text}`);
   });
 
-  await t.step('Lamp Lab opens the placeholder', async () => {
-    await t.page.getByTestId('settings-lab').click();
+  await t.step('Check my lamp opens Lamp Lab', async () => {
+    await t.page.getByTestId('settings-lamp-lab').click();
     await t.page.waitForURL(/\/lab$/);
     await t.expectVisible('lab-screen');
-    await t.page.getByText('Coming soon', { exact: false }).first().waitFor({ state: 'visible' });
+    await t.page.getByText('What your lamp can really do', { exact: true }).waitFor({ state: 'visible' });
     await t.page.getByTestId('lab-close').click();
     await t.page.waitForURL(/\/settings$/);
   });

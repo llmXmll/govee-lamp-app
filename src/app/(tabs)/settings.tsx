@@ -132,7 +132,7 @@ export default function SettingsScreen() {
             </AppText>
           ) : null}
         </SettingsRow>
-        <SettingsRow testID="settings-lab" icon={ICONS.lab} title="Check my lamp" subtitle="Lamp Lab" accent onPress={() => router.push('/lab')} />
+        <SettingsRow testID="settings-lamp-lab" icon={ICONS.lab} title="Check my lamp" subtitle="Lamp Lab" accent onPress={() => router.push('/lab')} />
       </SettingsGroup>
 
       <SettingsGroup title="AI">

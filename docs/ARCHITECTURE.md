@@ -268,6 +268,7 @@ src/app/(tabs)/ai.tsx          AI chat ("Ideas")
 src/app/(tabs)/library.tsx     programs, panels, favorites, idea inbox
 src/app/(tabs)/settings.tsx    lamp connection, keys, AI model/effort, data export/import, about
 src/app/connect.tsx            lamp setup wizard (modal)
+src/app/lab.tsx                LAMP LAB: probes the lamp and tunes capabilities
 src/app/panel/[id].tsx         renders a custom panel
 src/app/program/[id].tsx       program detail: live preview, params, run/stop, edit JSON, duplicate
 ```
