@@ -41,6 +41,12 @@ export const Colors = {
   roomCap: '#121012',
   /** The dimmest the foot's rim gets, so an unlit lamp still shows its foot. */
   roomRim: '#1e1a1c',
+  /** Settings icon tiles (the mockup's iOS system tints); the red, coral and green tiles use accent, magic and success. */
+  tileIndigo: '#5E5CE6',
+  tileOrange: '#FF9F0A',
+  tileTeal: '#32ADE6',
+  tileGray: '#8E8E93',
+  tileGrayDark: '#636366',
 } as const;
 
 export type ColorToken = keyof typeof Colors;
