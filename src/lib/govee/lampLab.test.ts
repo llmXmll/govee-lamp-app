@@ -356,9 +356,8 @@ describe('color', () => {
     expect(color.status).toBe('ok');
     expect(color.data).toMatchObject({ minBrightness: 1, colorEcho: true, wakeMs: 400 });
     expect(color.summary).toBe('16.7M colours · min 1%');
-    // the probe leaves brightness at 100
-    const last = sends.filter((d) => d.cmd === 'brightness').pop();
-    expect(last).toEqual({ cmd: 'brightness', data: { value: 100 } });
+    // the probe leaves brightness at 100; the restore then brings back the first reading (60)
+    expect(sends.filter((d) => d.cmd === 'brightness').map((d) => d.data.value)).toEqual([1, 100, 60]);
   });
 
   it('warns "Lamp does not report state" when the reads go silent; unmeasured values are null and never saved', async () => {
@@ -749,16 +748,41 @@ describe('interruption', () => {
     const streamedAfterStop = h.sent.filter((s) => s.at > stopAt && s.d.cmd === 'ptReal');
     expect(streamedAfterStop).toHaveLength(0);
     expect(h.sent.some((s) => s.d.cmd === 'razer')).toBe(false);
-    // restore: turn 1 (the lamp was on), brightness 100 and the colorwc of the first devStatus
+    // restore: turn 1 (the lamp was on), the brightness and the colorwc of the first devStatus
     const restore = h.sent.filter((s) => s.kind === 'send' && s.at >= stopAt).map((s) => s.d);
     expect(restore).toEqual([
       { cmd: 'turn', data: { value: 1 } },
-      { cmd: 'brightness', data: { value: 100 } },
+      { cmd: 'brightness', data: { value: 60 } },
       { cmd: 'colorwc', data: { color: INITIAL, colorTemInKelvin: 0 } },
     ]);
     expect(h.frames[h.frames.length - 1]).toBeNull();
     // nothing half-measured: the done list has only finished probes and frameRate is not among them
     expect(h.run.progress().done.map((p) => p.id)).toEqual(['latency', 'color', 'white']);
+  });
+
+  it('stop() while the dim question is open: segLevel(100, all) goes out before the restore', async () => {
+    const h = start({ probes: ['latency', 'frameRate', 'segments'], answers: { 'Did the top part dim for a moment?': 'HANG' } });
+    void finish(h.run, 60_000).catch(() => undefined);
+    await jest.advanceTimersByTimeAsync(40_000);
+    expect(h.asked.some((q) => q.text === 'Did the top part dim for a moment?')).toBe(true);
+    const before = h.sent.length;
+    h.run.stop();
+    await jest.advanceTimersByTimeAsync(100);
+    expect(await h.run.result).toBeNull();
+    const after = h.sent.slice(before).filter((s) => s.kind === 'send').map((s) => s.d);
+    expect(after[0].cmd).toBe('ptReal');
+    const level = fromBase64((after[0].data.command as string[])[0]);
+    expect(Array.from(level.subarray(0, 7))).toEqual([0x33, 0x05, 0x15, 0x02, 100, 0x7f, 0x00]);
+    expect(after.slice(1).map((d) => d.cmd)).toEqual(['turn', 'brightness', 'colorwc']);
+  });
+
+  it('a first brightness outside 1-100 (signed-byte read) restores 100 instead', async () => {
+    const h = start({ probes: ['latency', 'color'] });
+    h.lamp.brightness = -56;
+    const result = await finish(h.run);
+    expect(result).not.toBeNull();
+    const sends = h.sent.filter((s) => s.kind === 'send').map((s) => s.d);
+    expect(sends[sends.length - 2]).toEqual({ cmd: 'brightness', data: { value: 100 } });
   });
 
   it('stop() during streaming after arm: razer.disarm is still sent', async () => {
@@ -947,11 +971,11 @@ describe('the full run', () => {
     const tail = sends.slice(-3);
     expect(tail).toEqual([
       { cmd: 'turn', data: { value: 1 } },
-      { cmd: 'brightness', data: { value: 100 } },
+      { cmd: 'brightness', data: { value: 60 } },
       { cmd: 'colorwc', data: { color: INITIAL, colorTemInKelvin: 0 } },
     ]);
     expect(h.lamp.color).toEqual(INITIAL);
-    expect(h.lamp.brightness).toBe(100);
+    expect(h.lamp.brightness).toBe(60);
     // every razer datagram is one of the four named vectors; nothing else undocumented left
     const allowed = ['razer.arm', 'razer.disarm', 'razer.b0.zones7_rainbow', 'razer.b0.zones14_redblue'].map(vecBase64);
     for (const s of h.sent.filter((x) => x.d.cmd === 'razer')) expect(allowed).toContain(s.d.data.pt);

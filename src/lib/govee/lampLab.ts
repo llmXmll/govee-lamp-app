@@ -14,7 +14,7 @@
  * - Stop, an abandoned question or a lamp that stops answering (`LAB_SILENCE_LIMIT` unanswered
  *   devStatus reads in a row) ends the run with `result` null: nothing half-measured is kept, and
  *   a probe's fallback values are never written over stored measurements.
- *   The run's finally restores brightness 100 and the look the first `devStatus` reported.
+ *   The run's finally restores the look the first `devStatus` reported (on, brightness, colour or Kelvin).
  * - Unicast only: everything goes to `deps.ip` through the paced client.
  */
 import { BLACK, equalRGB, type RGB } from '../color';
@@ -483,10 +483,19 @@ const segments: Probe = async (ctx) => {
   // §10.2 L12: the top three segments to 30 %. DEVICE-CHECK L12
   ctx.step('Segment brightness');
   await ctx.ptReal([segColor(RED, all)]);
-  await ctx.ptReal([segLevel(30, [4, 5, 6])]);
-  await ctx.sleep(2000);
-  const dim = (await ctx.ask(QUESTIONS.dim)) === 0;
-  await ctx.ptReal([segLevel(100, all)]);
+  let dim = false;
+  let dimmed = false;
+  try {
+    dimmed = true;
+    await ctx.ptReal([segLevel(30, [4, 5, 6])]);
+    await ctx.sleep(2000);
+    dim = (await ctx.ask(QUESTIONS.dim)) === 0;
+    dimmed = false;
+    await ctx.ptReal([segLevel(100, all)]);
+  } finally {
+    // A Stop while the lamp is dimmed: the L12 restore frame first, then the look (colorwc may not reset levels).
+    if (dimmed) await deps.client.send(deps.ip, lan.ptReal([segLevel(100, all)])).catch(() => undefined);
+  }
   const segmentBrightnessLan: Verdict = dim ? 'confirmed' : 'unlikely';
   const data = { blocks, segments: segmentCount, segmentOrder, segmentBrightnessLan };
   const summary = segmentCount === 14 ? '14 addressable · 7 pairs' : `7 segments · ${segmentOrder === 'bottom-to-top' ? 'bottom' : 'top'} first`;
@@ -727,14 +736,16 @@ export function startLampLab(deps: LampLabDeps, probes: LampLabProbeId[] = LAB_O
     }
   };
 
-  /** Brightness 100 and the look of the first devStatus; off again when the lamp was off. Never throws. */
+  /** The look of the first devStatus (on, brightness, colour or Kelvin); off again when the lamp was off. Never throws. */
   const restore = async () => {
     const first = shared.first;
     if (!first || !shared.touched) return;
     const ip = deps.ip;
     const quiet = (p: Promise<unknown>) => p.catch(() => undefined);
+    // A signed-byte read (200 -> -56, §2.4.4) is not a brightness the lamp had: 100 then.
+    const brightness = first.brightness >= 1 && first.brightness <= 100 ? first.brightness : 100;
     if (first.on) await quiet(deps.client.send(ip, lan.turn(true), { pacing: { afterTurnOnMs: shared.wakeMs } }));
-    await quiet(deps.client.send(ip, lan.brightness(100)));
+    await quiet(deps.client.send(ip, lan.brightness(brightness)));
     await quiet(deps.client.send(ip, first.kelvin > 0 ? lan.white(first.kelvin) : lan.color(first.color)));
     if (!first.on) await quiet(deps.client.send(ip, lan.turn(false)));
   };
