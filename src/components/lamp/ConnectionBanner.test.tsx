@@ -50,6 +50,7 @@ describe('ConnectionBanner', () => {
   it('asks to connect when no lamp is connected yet', async () => {
     await render(<ConnectionBanner status={status({})} onPress={jest.fn()} />);
     expect(screen.getByTestId('connection-banner')).toContainElement(screen.getByText('No lamp connected · tap to connect'));
+    expect(screen.queryByText(/\p{Extended_Pictographic}/u)).toBeNull();
   });
 
   it('accepts a custom testID', async () => {

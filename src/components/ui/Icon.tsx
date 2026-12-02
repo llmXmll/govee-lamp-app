@@ -27,7 +27,8 @@ export type IconName =
   | 'exclamationmark.triangle.fill'
   | 'paintpalette'
   | 'plus'
-  | 'xmark';
+  | 'xmark'
+  | 'lightbulb.fill';
 
 export type IconProps = {
   name: IconName;
@@ -140,6 +141,13 @@ function Shape({ name, color }: { name: IconName; color: string }) {
       return <Path d="M12 5v14M5 12h14" {...stroke} />;
     case 'xmark':
       return <Path d="M6 6l12 12M18 6L6 18" {...stroke} strokeWidth={2.2} />;
+    case 'lightbulb.fill':
+      return (
+        <>
+          <Path d="M12 2.5a6.5 6.5 0 0 0-3.8 11.8c.6.5.8 1 .8 1.7v.5h6v-.5c0-.7.2-1.2.8-1.7A6.5 6.5 0 0 0 12 2.5z" fill={color} />
+          <Rect x="9" y="18" width="6" height="3.5" rx="1.5" fill={color} />
+        </>
+      );
   }
 }
 

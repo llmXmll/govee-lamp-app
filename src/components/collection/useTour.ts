@@ -24,9 +24,14 @@ const appDeps: TourDeps = {
   stopPlayer: () => player.stop(),
 };
 
+/**
+ * Tours running right now, by collection id: module scope, because the collection screen is a
+ * Stack route that mounts afresh (Play all -> Home -> See all shows "Stop" and never restarts).
+ */
+const runningTours = new Set<string>();
+
 export function useTour(collection: Collection, deps: TourDeps = appDeps): { running: boolean; start: () => void; stop: () => void } {
-  const [running, setRunning] = useState(false);
-  const runningRef = useRef(false);
+  const [running, setRunning] = useState(() => runningTours.has(collection.id));
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -36,12 +41,12 @@ export function useTour(collection: Collection, deps: TourDeps = appDeps): { run
   }, []);
 
   const start = useCallback(() => {
-    if (runningRef.current) return;
-    runningRef.current = true;
+    if (runningTours.has(collection.id)) return;
+    runningTours.add(collection.id);
     setRunning(true);
     haptic('light');
     deps.run(tourAction(collection)).finally(() => {
-      runningRef.current = false;
+      runningTours.delete(collection.id);
       if (mounted.current) setRunning(false);
     });
   }, [collection, deps]);
@@ -50,9 +55,9 @@ export function useTour(collection: Collection, deps: TourDeps = appDeps): { run
     haptic('light');
     deps.cancel();
     deps.stopPlayer();
-    runningRef.current = false;
+    runningTours.delete(collection.id);
     setRunning(false);
-  }, [deps]);
+  }, [collection.id, deps]);
 
   return { running, start, stop };
 }

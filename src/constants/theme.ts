@@ -36,7 +36,7 @@ export const Colors = {
   /** Glass surfaces (the floating tab bar, pills over the hero) and their edge. */
   glass: 'rgba(26,26,36,0.72)',
   glassEdge: 'rgba(255,255,255,0.12)',
-  /** Pills floating over the lamp hero: darker, so the room's light shows through. */
+  /** Glass pills and tags floating over a room render (the hero, the Studio preview): darker, so the light shows through. */
   heroGlass: 'rgba(10,5,6,0.55)',
   /** The playing program's outline (cards, tiles) and the accent's soft shadow. */
   accentEdge: 'rgba(255,48,64,0.6)',
@@ -57,10 +57,9 @@ export const Colors = {
   tileTeal: '#32ADE6',
   tileGray: '#8E8E93',
   tileGrayDark: '#636366',
-  /** The Studio preview card: a scrim over the room's bottom edge (text sits on it) and a glass tag. */
+  /** The Studio preview card: a scrim over the room's bottom edge (text sits on it); its tag is heroGlass. */
   scrimTop: 'rgba(5,2,3,0)',
   scrimBottom: 'rgba(5,2,3,0.85)',
-  glassFill: 'rgba(10,5,6,0.55)',
   /** The filled part of a knob card (Speed, Intensity): a faint red wash. */
   knobFill: 'rgba(255,48,64,0.26)',
 } as const;

@@ -5,8 +5,8 @@
  * Use in React:   const programs = useAppStore((s) => s.programs);
  * Use elsewhere:  useAppStore.getState().addProgram(p)
  *
- * CONTRACT STUB: state reads work (INITIAL_DATA); the actions and persistence are implemented
- * test-first by the plan task that owns this file. Exported names and types are final.
+ * Data from disk or an import goes through `sanitize` (defaults for missing fields, bad items
+ * dropped), so another app version's data loads and a bad import changes nothing.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';

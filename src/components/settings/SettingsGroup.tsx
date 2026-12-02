@@ -3,8 +3,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { Glyph } from '@/components/chat/Glyph';
-import { AppText, PressableScale } from '@/components/ui';
+import { AppText, Glyph, PressableScale } from '@/components/ui';
 import { Colors, Radius, ReducedMotionFadeMs, Spacing, type ColorToken } from '@/constants/theme';
 import { haptic } from '@/lib/haptics';
 

@@ -1,8 +1,7 @@
 import { Stack } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
-import { Glyph } from '@/components/chat/Glyph';
-import { AppText, Screen } from '@/components/ui';
+import { AppText, Glyph, Screen } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 
 const ICON = 28;

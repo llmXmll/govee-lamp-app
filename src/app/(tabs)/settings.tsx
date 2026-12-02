@@ -19,8 +19,6 @@ import type { SecretName } from '@/lib/store/secrets';
 import { MAX_FPS, MIN_FPS, useAppStore } from '@/lib/store/store';
 import type { TransportPreference } from '@/lib/store/types';
 
-const go = (path: string) => router.push(path as Parameters<typeof router.push>[0]);
-
 const ICONS = {
   lamp: { symbol: 'lamp.floor.fill', fallback: '▮', tint: 'accent' },
   segments: { symbol: 'rectangle.split.3x1.fill', fallback: '≡', tint: 'tileIndigo' },
@@ -101,14 +99,14 @@ export default function SettingsScreen() {
   return (
     <Screen testID="settings-screen" title="Settings">
       <SettingsGroup title="Lamp">
-        <SettingsRow first testID="settings-lamp-row" icon={ICONS.lamp} title={`Govee ${lamp.profile.sku}`} subtitle={summary.subtitle} value={summary.value} dot={DOT_TONE[summary.tone]} onPress={() => go('/connect')} />
+        <SettingsRow first testID="settings-lamp-row" icon={ICONS.lamp} title={`Govee ${lamp.profile.sku}`} subtitle={summary.subtitle} value={summary.value} dot={DOT_TONE[summary.tone]} onPress={() => router.push('/connect')} />
         <SettingsRow testID="settings-segments" icon={ICONS.segments} title="Segments" value={String(lamp.profile.segments)} />
         <SettingsRow testID="settings-connection-row" icon={ICONS.connection} title="Connection" value={TRANSPORTS.find((t) => t.value === settings.transportPreference)?.label} onPress={() => toggle('connection')} expanded={open === 'connection'}>
           <SegmentedControl testID="settings-transport" options={TRANSPORTS} value={settings.transportPreference} onChange={(transportPreference) => setSettings({ transportPreference })} />
-          <ConnectionBanner status={status} onPress={() => go('/connect')} />
+          <ConnectionBanner status={status} onPress={() => router.push('/connect')} />
           <View style={styles.buttons}>
             <Button testID="settings-reconnect" label="Reconnect" variant="secondary" loading={status.connecting} onPress={() => void connectLamp()} />
-            <Button testID="settings-setup" label="Set up lamp" variant="ghost" onPress={() => go('/connect')} />
+            <Button testID="settings-setup" label="Set up lamp" variant="ghost" onPress={() => router.push('/connect')} />
           </View>
           {status.detail ? (
             <AppText variant="caption" color="textDim">
@@ -116,7 +114,7 @@ export default function SettingsScreen() {
             </AppText>
           ) : null}
         </SettingsRow>
-        <SettingsRow testID="settings-lab" icon={ICONS.lab} title="Check my lamp" subtitle="Lamp Lab" accent onPress={() => go('/lab')} />
+        <SettingsRow testID="settings-lab" icon={ICONS.lab} title="Check my lamp" subtitle="Lamp Lab" accent onPress={() => router.push('/lab')} />
       </SettingsGroup>
 
       <SettingsGroup title="AI">

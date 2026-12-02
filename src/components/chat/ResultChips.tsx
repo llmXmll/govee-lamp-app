@@ -1,25 +1,22 @@
-import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { RoomLamp } from '@/components/lamp/RoomLamp';
-import { AppText, Chip, PressableScale } from '@/components/ui';
+import { AppText, Chip, Glyph, PressableScale } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { findProgram, player } from '@/lib/engine/player';
 import type { LightProgram } from '@/lib/engine/program';
 import { defaultParamValues } from '@/lib/engine/normalize';
 import { renderFrame } from '@/lib/engine/render';
 import { lamp } from '@/lib/lamp/service';
+import { go } from '@/lib/navigation';
 import { useAppStore } from '@/lib/store/store';
 import type { ChatActionResult } from '@/lib/store/types';
 
 import { programSubtitle, resultChipAction, type ChipKind } from './chatLogic';
-import { Glyph } from './Glyph';
 
 const ICON = 14;
 
-/** Typed routes list only the screens in this build; sibling tasks add the rest. */
-const go = (path: string) => router.push(path as Parameters<typeof router.push>[0]);
 
 function runChip(kind: ChipKind, refId: string | undefined) {
   switch (kind) {

@@ -11,4 +11,5 @@ export { SegmentedControl, type SegmentedControlProps, type SegmentedOption } fr
 export { Sheet, type SheetProps } from './Sheet';
 export { SwitchRow, type SwitchRowProps } from './SwitchRow';
 export { TextField, type TextFieldProps } from './TextField';
+export { Glyph, type GlyphProps } from './Glyph';
 export { Icon, type IconName, type IconProps } from './Icon';

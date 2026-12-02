@@ -1,8 +1,8 @@
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 
-import { AppText } from '@/components/ui';
-import type { ColorToken } from '@/constants/theme';
-import { Colors } from '@/constants/theme';
+import { Colors, type ColorToken } from '@/constants/theme';
+
+import { AppText } from './AppText';
 
 export type GlyphProps = {
   /** SF Symbol on iOS. */

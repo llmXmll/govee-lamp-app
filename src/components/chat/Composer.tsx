@@ -1,9 +1,8 @@
 import { StyleSheet, TextInput, View } from 'react-native';
 
-import { PressableScale } from '@/components/ui';
+import { Glyph, PressableScale } from '@/components/ui';
 import { Colors, Fonts, Radius, Spacing } from '@/constants/theme';
 
-import { Glyph } from './Glyph';
 
 export type ComposerProps = {
   value: string;

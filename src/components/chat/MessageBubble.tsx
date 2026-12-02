@@ -2,11 +2,10 @@ import { useEffect } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 
-import { AppText, Chip } from '@/components/ui';
+import { AppText, Chip, Glyph } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import type { ChatMessage } from '@/lib/store/types';
 
-import { Glyph } from './Glyph';
 import { ResultChips } from './ResultChips';
 
 export type MessageBubbleProps = {
