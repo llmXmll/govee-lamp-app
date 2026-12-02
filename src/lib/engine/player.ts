@@ -416,12 +416,19 @@ export const player: Player = createPlayer({
     const done = on ? activateKeepAwakeAsync(KEEP_AWAKE_TAG) : deactivateKeepAwake(KEEP_AWAKE_TAG);
     done.catch(() => {}); // e.g. web without the Wake Lock API: the screen may sleep, nothing else to do
   },
-  onBackground: (fn) => {
-    const subscription = AppState.addEventListener('change', (s) => {
-      if (s !== 'active') fn();
-    });
-    return () => subscription.remove();
-  },
+  onBackground: watchAppBackground,
 });
+
+/**
+ * Calls `fn` when the app goes to the background (AppState 'background'). 'inactive' (Control
+ * Center, Notification Center, a system alert, the app switcher) is not the background: a program
+ * keeps playing through it. Returns unsubscribe.
+ */
+export function watchAppBackground(fn: () => void): () => void {
+  const subscription = AppState.addEventListener('change', (s) => {
+    if (s === 'background') fn();
+  });
+  return () => subscription.remove();
+}
 
 registerProgramRunner(createProgramRunner(player, findProgram, lamp));

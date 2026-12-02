@@ -186,7 +186,7 @@ limiter sees and judges it like any other change; `Player.nativeStart(program, p
 so `program.fps` is only the fallback when the setting is missing, else 10; a Max FPS change re-arms the
 running program's interval at once), drop
 a frame if the previous send has not finished (no queue build-up), keep the screen awake while playing
-(expo-keep-awake), stop when the app goes to background. Flash safety (Task 18): every frame passes the
+(expo-keep-awake), stop when the app goes to background (AppState 'background' only: 'inactive', e.g. Control Center, does not end a program). Flash safety (Task 18): every frame passes the
 lamp's flash limiter through `lamp.admitFrame` at the moment it is handed to `sendFrame`; the service judges
 the frame exactly as it will send it (colors cut to the lamp, the brightness slider's rule applied) against
 the look the lamp will have, and `onFrame` listeners see exactly the frames as sent, in that order

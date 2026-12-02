@@ -2,6 +2,8 @@
  * createPlayer with fake deps: a recording lamp, a fake renderer, a fake clock and a manual
  * interval driver. The `player` singleton wiring is covered by the integration test (Task 15).
  */
+import { AppState } from 'react-native';
+
 import { createDemoTransport, DEMO_CAPABILITIES } from '../govee/demo';
 import { H8076_PROFILE } from '../govee/profile';
 import type { Frame, LampState, LampTransport, MusicOptions, SceneRef } from '../govee/types';
@@ -17,6 +19,8 @@ import {
   findProgram,
   IDLE_PLAYER_STATE,
   monotonicNow,
+  player as appPlayer,
+  watchAppBackground,
   type Player,
   type PlayerDeps,
   type PlayerState,
@@ -1792,6 +1796,61 @@ describe('flash limiter', () => {
         expect(shown.length).toBeGreaterThan(8); // it still animates
       }
     });
+  });
+});
+
+describe('AppState: the app singleton stops a program on background only', () => {
+  /** Captures the AppState listeners the player adds; returns the states' dispatcher and the remove spy. */
+  function captureAppState() {
+    const listeners: ((s: string) => void)[] = [];
+    const removed = jest.fn();
+    jest.spyOn(AppState, 'addEventListener').mockImplementation(((_: string, fn: (s: string) => void) => {
+      listeners.push(fn);
+      return { remove: removed };
+    }) as never);
+    return { fire: (s: string) => listeners.forEach((fn) => fn(s)), count: () => listeners.length, removed };
+  }
+
+  afterEach(() => {
+    appPlayer.stop();
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  test("watchAppBackground: 'inactive' (Control Center, a system alert) is not background; 'background' is; unsubscribe removes the listener", () => {
+    const app = captureAppState();
+    const fn = jest.fn();
+    const off = watchAppBackground(fn);
+    expect(app.count()).toBe(1);
+    app.fire('inactive');
+    app.fire('active');
+    expect(fn).not.toHaveBeenCalled();
+    app.fire('background');
+    expect(fn).toHaveBeenCalledTimes(1);
+    off();
+    expect(app.removed).toHaveBeenCalledTimes(1);
+  });
+
+  test("the singleton keeps playing through 'inactive' (keep-awake held) and stops on 'background' (keep-awake released)", async () => {
+    jest.useFakeTimers();
+    const app = captureAppState();
+    const keepAwake = jest.requireMock<{ activateKeepAwakeAsync: jest.Mock; deactivateKeepAwake: jest.Mock }>('expo-keep-awake');
+    keepAwake.activateKeepAwakeAsync.mockClear();
+    keepAwake.deactivateKeepAwake.mockClear();
+
+    await appPlayer.play(ANIMATED);
+    expect(appPlayer.getState()).toMatchObject({ programId: 'p-anim', playing: true });
+    expect(keepAwake.activateKeepAwakeAsync).toHaveBeenCalledWith('lamp-player');
+    expect(app.count()).toBe(1);
+
+    app.fire('inactive');
+    expect(appPlayer.getState()).toMatchObject({ programId: 'p-anim', playing: true });
+    expect(keepAwake.deactivateKeepAwake).not.toHaveBeenCalled();
+
+    app.fire('background');
+    expect(appPlayer.getState()).toEqual(IDLE_PLAYER_STATE);
+    expect(keepAwake.deactivateKeepAwake).toHaveBeenCalledWith('lamp-player');
+    expect(app.removed).toHaveBeenCalledTimes(1);
   });
 });
 
