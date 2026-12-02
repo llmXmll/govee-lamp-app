@@ -1,9 +1,11 @@
 /**
  * Root layout: gesture root, the dark navigation theme from the tokens, the store hydration gate,
- * one connectLamp() after hydration, the player registered as the lamp's program runner, and the
+ * one connectLamp() after hydration (the LAN and cloud transports registered first, from
+ * src/lib/govee/register.ts), the player registered as the lamp's program runner, and the
  * root stack: tabs, the connect wizard (modal), collection / panel / program detail routes.
  */
 import '@/lib/engine/player';
+import '@/lib/govee/register';
 
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';

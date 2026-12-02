@@ -191,6 +191,17 @@ test('connecting is true while trying, and an old error is cleared', async () =>
   expect(await attempt).toMatchObject({ kind: 'demo', connected: true, connecting: false });
 });
 
+test('a lan factory that moves the stored ip (a sweep found the lamp elsewhere) -> status.detail shows the new ip', async () => {
+  seedStore({ transportPreference: 'lan' }, { ip: '192.168.1.42', device: 'AA:BB:CC:DD' });
+  conn.registerTransportFactory('lan', async () => {
+    store.useAppStore.getState().setConnection({ ip: '192.168.1.77', lastSeenAt: Date.now() });
+    return fakeTransport('lan');
+  });
+
+  const status = await conn.connectLamp();
+  expect(status).toMatchObject({ kind: 'lan', connected: true, detail: '192.168.1.77 over Wi-Fi' });
+});
+
 test('describeTransport("lan", {ip:"192.168.1.42",...}) -> "192.168.1.42 over Wi-Fi"', () => {
   const at: LampConnection = { ...DEFAULT_CONNECTION, ip: '192.168.1.42' };
   expect(conn.describeTransport('lan', at)).toBe('192.168.1.42 over Wi-Fi');
