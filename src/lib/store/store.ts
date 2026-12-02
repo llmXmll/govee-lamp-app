@@ -59,6 +59,9 @@ export interface AppActions {
 export type AppStore = AppData & AppActions;
 
 export const MAX_CHAT_MESSAGES = 200;
+/** Bounds of settings.maxFps: the Settings slider and the import clamp share them. */
+export const MIN_FPS = 1;
+export const MAX_FPS = 60;
 export const MAX_RECENT_COLORS = 12;
 
 export const INITIAL_DATA: AppData = {
@@ -126,7 +129,7 @@ function cleanSettings(v: Record<string, unknown>, base: Settings): Settings {
     aiModel: str(v.aiModel)?.trim() ? (v.aiModel as string) : base.aiModel,
     aiEffort: oneOf(v.aiEffort, EFFORTS) ?? base.aiEffort,
     transportPreference: oneOf(v.transportPreference, TRANSPORTS) ?? base.transportPreference,
-    maxFps: fps === undefined ? base.maxFps : Math.min(30, Math.max(1, fps)),
+    maxFps: fps === undefined ? base.maxFps : Math.min(MAX_FPS, Math.max(MIN_FPS, fps)),
     haptics: bool(v.haptics) ?? base.haptics,
     githubRepo: orBase(strOrNull(v.githubRepo), base.githubRepo),
     developerMode: bool(v.developerMode) ?? base.developerMode,

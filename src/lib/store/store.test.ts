@@ -4,6 +4,8 @@ import type { LightProgram } from '../engine/program';
 import type { Favorite } from '../lamp/actions';
 import type { Panel } from '../panels/panel';
 import {
+  MAX_FPS,
+  MIN_FPS,
   INITIAL_DATA,
   MAX_CHAT_MESSAGES,
   MAX_RECENT_COLORS,
@@ -147,6 +149,18 @@ describe('chat, colors, settings', () => {
     s().setSettings({ maxFps: 5 });
     expect(s().settings).toEqual({ ...INITIAL_DATA.settings, maxFps: 5 });
   });
+  it('maxFps survives an export / import round trip up to MAX_FPS and is clamped beyond it', () => {
+    expect({ MIN_FPS, MAX_FPS, defaultMaxFps: INITIAL_DATA.settings.maxFps }).toEqual({ MIN_FPS: 1, MAX_FPS: 60, defaultMaxFps: 30 });
+    s().setSettings({ maxFps: 45 });
+    const json = s().exportData();
+    s().setSettings({ maxFps: 10 });
+    expect(s().importData(json)).toEqual({ ok: true });
+    expect(s().settings.maxFps).toBe(45);
+    expect(s().importData(json.replace('"maxFps":45', '"maxFps":600'))).toEqual({ ok: true });
+    expect(s().settings.maxFps).toBe(MAX_FPS);
+    expect(s().importData(json.replace('"maxFps":45', '"maxFps":0'))).toEqual({ ok: true });
+    expect(s().settings.maxFps).toBe(MIN_FPS);
+  });
   it('setConnection merges', () => {
     s().setConnection({ ip: '1.2.3.4' });
     expect(s().connection).toEqual({ ...INITIAL_DATA.connection, ip: '1.2.3.4' });
@@ -258,7 +272,7 @@ describe('persistence', () => {
       JSON.stringify({ state: { settings: { ...rest, haptics: false } }, version: 1 }),
     );
     await useAppStore.persist.rehydrate();
-    expect(s().settings.maxFps).toBe(10);
+    expect(s().settings.maxFps).toBe(30);
     expect(s().settings.haptics).toBe(false);
   });
   it('rehydrate tolerates wrong types', async () => {
@@ -311,19 +325,19 @@ describe('persistence', () => {
       githubRepo: null,
     });
   });
-  it('rehydrate clamps maxFps and null maxFps falls back to 10', async () => {
+  it('rehydrate clamps maxFps to MAX_FPS and null maxFps falls back to the default', async () => {
     await AsyncStorage.setItem(
       'lamp-studio',
       JSON.stringify({ state: { settings: { maxFps: 500 } }, version: 1 }),
     );
     await useAppStore.persist.rehydrate();
-    expect(s().settings.maxFps).toBe(30);
+    expect(s().settings.maxFps).toBe(MAX_FPS);
     await AsyncStorage.setItem(
       'lamp-studio',
       JSON.stringify({ state: { settings: { maxFps: null } }, version: 1 }),
     );
     await useAppStore.persist.rehydrate();
-    expect(s().settings.maxFps).toBe(10);
+    expect(s().settings.maxFps).toBe(INITIAL_DATA.settings.maxFps);
   });
   it('rehydrate cleans chat and idea optional fields and drops unknown keys', async () => {
     await AsyncStorage.setItem(

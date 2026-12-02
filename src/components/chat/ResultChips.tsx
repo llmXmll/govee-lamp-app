@@ -63,7 +63,7 @@ function ProgramCard({ program }: { program: LightProgram }) {
       </View>
       <View style={styles.cardActions}>
         <PressableScale testID={`ai-program-${program.id}-play`} accessibilityLabel={`Play ${program.name}`} onPress={() => void player.play(program)} style={[styles.action, styles.play]}>
-          <Glyph symbol="play.fill" fallback="▶" size={ICON} color="magicText" />
+          <Glyph symbol="play.fill" fallback="▸" size={ICON} color="magicText" />
           <AppText variant="callout" color="magicText" style={styles.actionLabel}>
             Play
           </AppText>

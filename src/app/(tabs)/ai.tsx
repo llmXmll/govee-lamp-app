@@ -6,7 +6,7 @@ import { Composer } from '@/components/chat/Composer';
 import { ExamplePrompts } from '@/components/chat/ExamplePrompts';
 import { Glyph } from '@/components/chat/Glyph';
 import { MessageBubble, TypingIndicator } from '@/components/chat/MessageBubble';
-import { latestAutoOpen } from '@/components/chat/chatLogic';
+import { aiBanners, latestAutoOpen } from '@/components/chat/chatLogic';
 import { AppText, Button, PressableScale, Screen } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { useChatStatus } from '@/hooks/useChat';
@@ -66,8 +66,7 @@ export default function AIScreen() {
     }
   }, [messages, status.busy]);
 
-  const noKey = !key.loading && !key.value;
-  const noKeyError = status.error?.code === 'no_key';
+  const banners = aiBanners({ keyLoading: key.loading, keyValue: key.value, error: status.error });
   const newestAssistant = [...messages].reverse().find((m) => m.role === 'assistant' && !m.error)?.id;
   const renderItem = useCallback(
     ({ item }: { item: ChatMessage }) => <MessageBubble message={item} showSuggestions={item.id === newestAssistant} onSuggestion={send} />,
@@ -97,20 +96,20 @@ export default function AIScreen() {
         )}
 
         <View style={styles.footer}>
-          {status.error ? (
+          {banners.error ? (
             <View testID="ai-error" style={styles.error}>
               <Glyph symbol="exclamationmark.triangle.fill" fallback="!" size={ICON} color="danger" />
               <AppText variant="callout" style={styles.errorText}>
-                {status.error.message}
+                {banners.error.message}
               </AppText>
-              {noKeyError ? (
+              {banners.settingsButton ? (
                 <Button testID="ai-no-key-settings" label="Settings" variant="secondary" size="sm" onPress={openSettings} />
               ) : (
                 <Button testID="ai-retry" label="Retry" variant="secondary" size="sm" onPress={() => send(lastSent.current)} />
               )}
             </View>
           ) : null}
-          {noKey && !noKeyError ? (
+          {banners.noKeyCard ? (
             <PressableScale testID="ai-no-key" accessibilityLabel="Add your Claude API key in Settings" scaleTo={0.98} onPress={openSettings} style={styles.noKey}>
               <Glyph symbol="key.fill" fallback="⚷" size={ICON} color="magic" />
               <View style={styles.fill}>

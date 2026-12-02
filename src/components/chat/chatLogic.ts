@@ -2,6 +2,7 @@
  * Pure helpers for the AI screen (no React Native imports): the chip each assistant result gets,
  * the example prompts of the empty state, a program card's subtitle and the auto-open rule.
  */
+import type { ChatStatus } from '@/lib/ai/chat';
 import type { LightProgram } from '@/lib/engine/program';
 import type { ChatActionResult, ChatMessage } from '@/lib/store/types';
 
@@ -61,4 +62,29 @@ export function latestAutoOpen(chat: ChatMessage[], sinceMs: number): { messageI
     if (hit?.refId) return { messageId: m.id, refId: hit.refId };
   }
   return null;
+}
+
+export type AiBanners = {
+  /** The "Add your Claude API key" card. */
+  noKeyCard: boolean;
+  /** The error banner to show, if any. */
+  error: ChatStatus['error'];
+  /** The banner's button opens Settings (key problems) instead of retrying. */
+  settingsButton: boolean;
+};
+
+/**
+ * What sits above the composer. A missing key shows the card; a no-key error replaces it (same
+ * message, with a Settings button) and disappears once a key is saved, since the chat only clears
+ * its error on the next send. Auth errors also point to Settings; other errors offer Retry.
+ */
+export function aiBanners(input: { keyLoading: boolean; keyValue: string | null; error: ChatStatus['error'] }): AiBanners {
+  const hasKey = !!input.keyValue;
+  const error = input.error?.code === 'no_key' && hasKey ? null : input.error;
+  const keyProblem = error?.code === 'no_key' || error?.code === 'auth';
+  return {
+    noKeyCard: !input.keyLoading && !hasKey && error?.code !== 'no_key',
+    error,
+    settingsButton: keyProblem,
+  };
 }

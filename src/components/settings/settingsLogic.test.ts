@@ -6,6 +6,11 @@ describe('maskSecret', () => {
   it('keeps the prefix and the last three characters', () => {
     expect(maskSecret('sk-ant-api03-abcdefgh9f2')).toBe('sk-ant-…9f2');
     expect(maskSecret('ghp_abcdefghijkl')).toBe('ghp_…jkl');
+    expect(maskSecret('github_pat_11AAAAAAA_xyz')).toBe('github_pat_…xyz');
+  });
+  it('shows only the tail of a secret with an unknown shape', () => {
+    expect(maskSecret('deadbeef-cafe-0123456789')).toBe('…789');
+    expect(maskSecret('abcdefghijkl')).toBe('…jkl');
   });
   it('hides short values entirely and returns null for nothing', () => {
     expect(maskSecret('abc')).toBe('•••');

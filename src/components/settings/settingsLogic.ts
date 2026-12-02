@@ -4,12 +4,14 @@ import type { LampConnection, Settings } from '@/lib/store/types';
 
 const MASK_TAIL = 3;
 
-/** "sk-ant-api03-…" -> "sk-ant-…9f2": the vendor prefix (up to the second dash) and the last three characters. */
+/** Known vendor prefixes that may stay visible in a mask; anything else shows only its tail. */
+const VENDOR_PREFIX = /^(sk-ant-|github_pat_|ghp_|gho_)/;
+
+/** "sk-ant-api03-…" -> "sk-ant-…9f2": an allowlisted vendor prefix and the last three characters. */
 export function maskSecret(value: string | null): string | null {
   if (!value) return null;
   if (value.length <= MASK_TAIL * 2) return '•••';
-  const m = /^([a-z]+[-_](?:[a-z]+[-_])?)/i.exec(value);
-  const prefix = m && m[1].length < value.length - MASK_TAIL ? m[1] : '';
+  const prefix = VENDOR_PREFIX.exec(value)?.[1] ?? '';
   return `${prefix}…${value.slice(-MASK_TAIL)}`;
 }
 

@@ -1,6 +1,6 @@
 import type { ChatActionResult, ChatMessage } from '@/lib/store/types';
 
-import { EXAMPLE_PROMPTS, latestAutoOpen, programSubtitle, resultChipAction } from './chatLogic';
+import { aiBanners, EXAMPLE_PROMPTS, latestAutoOpen, programSubtitle, resultChipAction } from './chatLogic';
 
 const ok = (type: ChatActionResult['type'], label: string, refId?: string): ChatActionResult => ({ type, label, ok: true, refId });
 
@@ -62,5 +62,24 @@ describe('latestAutoOpen', () => {
   });
   it('ignores results without autoOpen or refId', () => {
     expect(latestAutoOpen([msg('m1', 10, [{ type: 'savePanel', label: 'x', ok: true, refId: 'p' }])], 0)).toBeNull();
+  });
+});
+
+describe('aiBanners', () => {
+  const noKey = { code: 'no_key' as const, message: 'Add your Claude API key in Settings to use the assistant.' };
+  it('shows the no-key card while the key is missing, not while loading', () => {
+    expect(aiBanners({ keyLoading: true, keyValue: null, error: null })).toEqual({ noKeyCard: false, error: null, settingsButton: false });
+    expect(aiBanners({ keyLoading: false, keyValue: null, error: null })).toEqual({ noKeyCard: true, error: null, settingsButton: false });
+    expect(aiBanners({ keyLoading: false, keyValue: 'sk-ant-x', error: null })).toEqual({ noKeyCard: false, error: null, settingsButton: false });
+  });
+  it('a no-key error replaces the card and offers Settings; once a key is saved it is gone', () => {
+    expect(aiBanners({ keyLoading: false, keyValue: null, error: noKey })).toEqual({ noKeyCard: false, error: noKey, settingsButton: true });
+    expect(aiBanners({ keyLoading: false, keyValue: 'sk-ant-x', error: noKey })).toEqual({ noKeyCard: false, error: null, settingsButton: false });
+  });
+  it('auth errors offer Settings, other errors offer Retry', () => {
+    const auth = { code: 'auth' as const, message: 'Your Claude API key was rejected. Check it in Settings.' };
+    const net = { code: 'network' as const, message: 'No connection.' };
+    expect(aiBanners({ keyLoading: false, keyValue: 'k', error: auth })).toEqual({ noKeyCard: false, error: auth, settingsButton: true });
+    expect(aiBanners({ keyLoading: false, keyValue: 'k', error: net })).toEqual({ noKeyCard: false, error: net, settingsButton: false });
   });
 });

@@ -16,7 +16,7 @@ import { haptic } from '@/lib/haptics';
 import { connectLamp } from '@/lib/lamp/connection';
 import { lamp } from '@/lib/lamp/service';
 import type { SecretName } from '@/lib/store/secrets';
-import { useAppStore } from '@/lib/store/store';
+import { MAX_FPS, MIN_FPS, useAppStore } from '@/lib/store/store';
 import type { TransportPreference } from '@/lib/store/types';
 
 const go = (path: string) => router.push(path as Parameters<typeof router.push>[0]);
@@ -30,7 +30,7 @@ const ICONS = {
   model: { symbol: 'brain.head.profile', fallback: '◎', tint: 'tileOrange' },
   haptics: { symbol: 'iphone.radiowaves.left.and.right', fallback: '≋', tint: 'tileTeal' },
   fps: { symbol: 'speedometer', fallback: '◔', tint: 'tileIndigo' },
-  developer: { symbol: 'hammer.fill', fallback: '⚒', tint: 'tileGrayDark' },
+  developer: { symbol: 'hammer.fill', fallback: '⌗', tint: 'tileGrayDark' },
   about: { symbol: 'info.circle.fill', fallback: 'i', tint: 'tileGray' },
   data: { symbol: 'square.and.arrow.up.fill', fallback: '↥', tint: 'tileGrayDark' },
   advanced: { symbol: 'slider.horizontal.3', fallback: '⋯', tint: 'tileGray' },
@@ -43,8 +43,6 @@ const TRANSPORTS: { value: TransportPreference; label: string }[] = [
   { value: 'cloud', label: 'Cloud' },
   { value: 'demo', label: 'Demo' },
 ];
-const FPS_MIN = 1;
-const FPS_MAX = 60;
 
 type Section = 'connection' | 'key' | 'model' | 'fps' | 'data' | 'advanced';
 
@@ -137,7 +135,7 @@ export default function SettingsScreen() {
       <SettingsGroup title="App">
         <SettingsSwitchRow first testID="settings-haptics" icon={ICONS.haptics} title="Haptics" value={settings.haptics} onValueChange={(haptics) => setSettings({ haptics })} />
         <SettingsRow testID="settings-fps-row" icon={ICONS.fps} title="Max frame rate" value={`${settings.maxFps} fps`} onPress={() => toggle('fps')} expanded={open === 'fps'}>
-          <Slider testID="settings-fps" label="Frames per second" value={settings.maxFps} min={FPS_MIN} max={FPS_MAX} step={1} onChange={(maxFps) => setSettings({ maxFps })} formatValue={(v) => `${v} fps`} />
+          <Slider testID="settings-fps" label="Frames per second" value={settings.maxFps} min={MIN_FPS} max={MAX_FPS} step={1} onChange={(maxFps) => setSettings({ maxFps })} formatValue={(v) => `${v} fps`} />
         </SettingsRow>
         <SettingsSwitchRow testID="settings-developer" icon={ICONS.developer} title="Developer mode" subtitle="Raw packet tools in Studio" value={settings.developerMode} onValueChange={(developerMode) => setSettings({ developerMode })} />
         <SettingsRow testID="settings-about" icon={ICONS.about} title="About" value={`Lamp Studio ${version}`} />
