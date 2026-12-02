@@ -79,6 +79,8 @@ function toUdpError(e: unknown, fallback: UdpErrorCode): UdpError {
 
 class NativeUdpSocket implements UdpSocket {
   private opened = false;
+  /** The native open in flight: concurrent open() calls share it, close() waits for it. */
+  private opening: Promise<void> | null = null;
   private subscriptions: { remove(): void }[] = [];
   private readonly listeners = new Set<(m: UdpMessage) => void>();
 
@@ -86,6 +88,14 @@ class NativeUdpSocket implements UdpSocket {
 
   async open(): Promise<void> {
     if (this.opened) return;
+    if (this.opening) return this.opening;
+    this.opening = this.openNative().finally(() => {
+      this.opening = null;
+    });
+    return this.opening;
+  }
+
+  private async openNative(): Promise<void> {
     this.unsubscribe();
     this.subscriptions = [
       this.native.addListener('onMessage', (event) => {
@@ -127,6 +137,8 @@ class NativeUdpSocket implements UdpSocket {
   }
 
   async close(): Promise<void> {
+    // A close() issued while open() is pending wins: wait for the open, then close.
+    if (this.opening) await this.opening.catch(() => undefined);
     if (!this.opened) return;
     this.opened = false;
     this.unsubscribe();

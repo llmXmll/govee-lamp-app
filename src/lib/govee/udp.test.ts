@@ -138,6 +138,35 @@ test('open() twice calls native open(4002) once; close() twice calls native clos
   expect(mockNative!.open).toHaveBeenCalledTimes(2);
 });
 
+test('close() issued while open() is pending leaves the socket closed with the native listeners removed', async () => {
+  let finishOpen!: () => void;
+  mockNative!.open.mockImplementationOnce(() => new Promise<void>((resolve) => (finishOpen = resolve)));
+  const socket = createNativeUdpSocket()!;
+  const opening = socket.open();
+  const closing = socket.close();
+  finishOpen();
+  await Promise.all([opening, closing]);
+  expect(mockNative!.close).toHaveBeenCalledTimes(1);
+  for (const result of mockNative!.addListener.mock.results) expect(result.value.remove).toHaveBeenCalled();
+  const err = await socket.send(new Uint8Array([1]), '192.168.1.42', 4003).catch((e: unknown) => e);
+  expect((err as UdpError).code).toBe('CLOSED');
+  expect(mockNative!.send).not.toHaveBeenCalled();
+});
+
+test('two concurrent open() calls share one native open', async () => {
+  let finishOpen!: () => void;
+  mockNative!.open.mockImplementationOnce(() => new Promise<void>((resolve) => (finishOpen = resolve)));
+  const socket = createNativeUdpSocket()!;
+  const first = socket.open();
+  const second = socket.open();
+  finishOpen();
+  await Promise.all([first, second]);
+  expect(mockNative!.open).toHaveBeenCalledTimes(1);
+  expect(mockNative!.addListener).toHaveBeenCalledTimes(2); // onMessage + onError, attached once
+  await socket.send(new Uint8Array([1]), '192.168.1.42', 4003);
+  expect(mockNative!.send).toHaveBeenCalledTimes(1);
+});
+
 test('onMessage delivers {data, host, port} and the returned function unsubscribes', async () => {
   const socket = createNativeUdpSocket()!;
   const received: UdpMessage[] = [];
