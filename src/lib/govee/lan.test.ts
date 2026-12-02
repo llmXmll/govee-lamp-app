@@ -1,11 +1,14 @@
 import { lampLevels, maxSwingsInWindow } from '../engine/flash';
 import type { RGB } from '../color';
 import { DEFAULT_CAPABILITIES, type LampCapabilities } from './capabilities';
-import { createLanTransport, lanCapabilities, type FrameEaser, type FrameEaserOptions } from './lan';
+import type { FrameEaser, FrameEaserOptions } from './easing';
+import { createLanTransport, lanCapabilities, type LanTransportOptions } from './lan';
 import type { LanClient, SendOptions } from './lanClient';
-import { brightness as brightnessFrame, encodeLan, fromBase64, segColor, toBase64, toHex, white as whiteFrame, type LanDatagram } from './packets';
+import { a3Upload, brightness as brightnessFrame, encodeLan, fromBase64, scene as sceneFrame, segColor, toBase64, toHex, white as whiteFrame, type LanDatagram } from './packets';
 import { LampError, type DiscoveredLamp, type Frame, type LampTransport, type TransportCapabilities } from './types';
 import { vecBase64, vecHex } from './vectors.testutil';
+
+type CreateEaser = NonNullable<LanTransportOptions['createEaser']>;
 
 const IP = '192.168.1.42';
 const DEVICE = 'AA:BB:CC:DD:EE:FF:00:82';
@@ -141,8 +144,24 @@ function fakeEaser(o: FrameEaserOptions = {}): FrameEaser {
   };
 }
 
-function fakeFallback(): LampTransport & { calls: string[]; connects: number } {
+interface FallbackBehaviour {
+  /** connect() resolves after this long. */
+  connectDelayMs?: number;
+  /** The first connect() rejects with this; later ones succeed. */
+  connectError?: LampError;
+  /** Every write resolves after this long. */
+  callDelayMs?: number;
+}
+
+function fakeFallback(opts: FallbackBehaviour = {}): LampTransport & { calls: string[]; connects: number; connected: boolean } {
   const calls: string[] = [];
+  let failNext = opts.connectError ?? null;
+  const after = (ms: number | undefined) => new Promise<void>((resolve) => (ms ? setTimeout(resolve, ms) : resolve()));
+  const write = (name: string) =>
+    jest.fn(async () => {
+      await after(opts.callDelayMs);
+      calls.push(name);
+    });
   const caps: TransportCapabilities = {
     power: true, brightness: true, color: true, white: true, segmentColors: true, segmentBrightness: true,
     scenes: true, music: true, gradient: true, frameStreaming: false, rawPackets: false, readState: true, maxFps: 0.1, maxFrameHz: 0.1,
@@ -155,6 +174,12 @@ function fakeFallback(): LampTransport & { calls: string[]; connects: number } {
     connected: false,
     async connect() {
       t.connects++;
+      await after(opts.connectDelayMs);
+      if (failNext) {
+        const e = failNext;
+        failNext = null;
+        throw e;
+      }
       t.connected = true;
     },
     async disconnect() {
@@ -162,15 +187,15 @@ function fakeFallback(): LampTransport & { calls: string[]; connects: number } {
       t.connected = false;
     },
     isConnected: () => t.connected,
-    power: jest.fn(async () => { calls.push('power'); }),
-    brightness: jest.fn(async () => { calls.push('brightness'); }),
-    color: jest.fn(async () => { calls.push('color'); }),
-    white: jest.fn(async () => { calls.push('white'); }),
-    segmentColors: jest.fn(async () => { calls.push('segmentColors'); }),
-    segmentBrightness: jest.fn(async () => { calls.push('segmentBrightness'); }),
-    scene: jest.fn(async () => { calls.push('scene'); }),
-    music: jest.fn(async () => { calls.push('music'); }),
-    gradient: jest.fn(async () => { calls.push('gradient'); }),
+    power: write('power'),
+    brightness: write('brightness'),
+    color: write('color'),
+    white: write('white'),
+    segmentColors: write('segmentColors'),
+    segmentBrightness: write('segmentBrightness'),
+    scene: write('scene'),
+    music: write('music'),
+    gradient: write('gradient'),
     queryState: jest.fn(async () => null),
   };
   return t;
@@ -446,6 +471,49 @@ describe('the lanPtReal gate', () => {
     expect(fallback.calls).toContain('disconnect');
   });
 
+  test('the lazy fallback connect counts toward the call; connect plus write over 5000 ms rejects timeout', async () => {
+    const quick = fakeFallback({ connectDelayMs: 1000 });
+    const a = await connected({ fallback: quick });
+    const p1 = track(a.t.scene({ code: 22 }));
+    await jest.advanceTimersByTimeAsync(999);
+    expect(p1.settled).toBe(false);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(p1.settled).toBe(true);
+    expect(p1.error).toBeUndefined();
+
+    const slow = fakeFallback({ connectDelayMs: 4000, callDelayMs: 2000 });
+    const b = await connected({ fallback: slow });
+    const p2 = track(b.t.segmentColors([{ segments: [0], rgb: RED }]));
+    await jest.advanceTimersByTimeAsync(4999);
+    expect(p2.settled).toBe(false);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(p2.settled).toBe(true);
+    expect(p2.error).toBeInstanceOf(LampError);
+    expect((p2.error as LampError).code).toBe('timeout');
+  });
+
+  test('a failed fallback connect rejects the call with its error and the next call connects again', async () => {
+    const fallback = fakeFallback({ connectError: new LampError('The Govee key was refused.', 'auth') });
+    const b = await connected({ fallback });
+    const p = track(b.t.scene({ code: 22 }));
+    await jest.advanceTimersByTimeAsync(0);
+    expect((p.error as LampError).code).toBe('auth');
+    expect(fallback.connects).toBe(1);
+    await b.t.scene({ code: 22 });
+    expect(fallback.connects).toBe(2);
+    expect(fallback.scene).toHaveBeenCalledTimes(1);
+  });
+
+  test('disconnect() leaves alone a fallback this transport did not connect', async () => {
+    const fallback = fakeFallback();
+    fallback.connected = true;
+    const b = await connected({ fallback });
+    await b.t.scene({ code: 22 });
+    expect(fallback.connects).toBe(0);
+    await b.t.disconnect();
+    expect(fallback.calls).not.toContain('disconnect');
+  });
+
   test('a lamp with unlikely lanPtReal behaves as unknown', async () => {
     const b = await connected({ caps: { lanPtReal: 'unlikely' } });
     await expectLampError(b.t.scene({ code: 22 }), 'unsupported', GATE_MESSAGE);
@@ -511,11 +579,12 @@ describe('ptReal paths (lanPtReal confirmed)', () => {
     await b.t.scene({ code: 2461 });
     expect(hexOf(b.sent[1].d)).toBe(vecHex('lan.datagram.ptReal.study_2461'));
     expect(items(b.sent[1].d)).toHaveLength(3);
-    // a SceneRef that carries its own param plays without the catalog
-    const study = fromBase64(items(b.sent[1].d).join('')); // just to prove the helper decodes
-    expect(study.length).toBe(60);
+    // a SceneRef that carries its own param plays without a catalog entry: A3 upload (type 2) plus the play frame
+    const param = 'ARoAAAABAAH//wEAMjICADIB/7oaAAAAAAAAAA==';
+    await b.t.scene({ code: 55555, param });
+    expect(items(b.sent[2].d)).toEqual([...a3Upload(2, fromBase64(param)), sceneFrame(55555)].map(toBase64));
     await expectLampError(b.t.scene({ code: 55555 }), 'unsupported');
-    expect(b.sent).toHaveLength(2);
+    expect(b.sent).toHaveLength(3);
   });
 
   test('music: hopping, 75 %, fixed ff8c00 -> the vector; unknown mode -> unsupported', async () => {
@@ -639,7 +708,7 @@ describe('frame cadence', () => {
     expect(items(b.sent[1].d)).toEqual(items(b.sent[0].d));
   });
 
-  test('sendHz = min(maxFps, caps.maxFrameHz): 60/20 -> 50 ms, 10 -> 100 ms; every cadence ptReal passes pacing round(1000/sendHz)', async () => {
+  test('sendHz is caps.maxFrameHz alone (floor 1), whatever maxFps: 20 -> 50 ms; 10 -> 100 ms; every cadence ptReal passes pacing round(1000/sendHz)', async () => {
     const fast = await streaming({ maxFps: 60 });
     expect(fast.t.sendHz).toBe(20);
     const f1 = frameOf(solid(RED));
@@ -652,7 +721,7 @@ describe('frame cadence', () => {
     expect(fast.sent.every((s) => s.o.pacing?.ptRealGapMs === 50)).toBe(true);
 
     jest.setSystemTime(0);
-    const slow = await streaming({ maxFps: 10 });
+    const slow = await streaming({ maxFps: 60, caps: { maxFrameHz: 10 } });
     expect(slow.t.sendHz).toBe(10);
     await slow.t.frame!(f1);
     await jest.advanceTimersByTimeAsync(100);
@@ -661,8 +730,102 @@ describe('frame cadence', () => {
     expect(slow.sent.map((s) => s.at)).toEqual([0, 200]);
     expect(slow.sent.every((s) => s.o.pacing?.ptRealGapMs === 100)).toBe(true);
 
-    const floor = await streaming({ maxFps: 0 });
+    const floor = await streaming({ caps: { maxFrameHz: 0.5 } });
     expect(floor.t.sendHz).toBe(1);
+    const lowPlayer = await streaming({ maxFps: 1 });
+    expect(lowPlayer.t.sendHz).toBe(20); // the player's rate does not slow the cadence
+  });
+
+  test('a 10 fps player gets eased datagrams every 50 ms at the default ceiling', async () => {
+    const b = await streaming({ maxFps: 10 });
+    const black = { r: 0, g: 0, b: 0 };
+    await b.t.frame!(frameOf(solid(RED)));
+    await jest.advanceTimersByTimeAsync(100);
+    await b.t.frame!(frameOf(solid(BLUE)));
+    await jest.advanceTimersByTimeAsync(100);
+    await b.t.frame!(frameOf(solid(black)));
+    await jest.advanceTimersByTimeAsync(1000);
+    const series = replay(b.sent, frameOf(solid(RED)));
+    expect(series.map((s) => s.t)).toEqual([0, 150, 200, 250, 300]);
+    expect(series[1].frame.colors[0]).toEqual({ r: 128, g: 0, b: 128 });
+    expect(series[3].frame.colors[0]).toEqual({ r: 0, g: 0, b: 128 });
+    expect(series[4].frame.colors[0]).toEqual(black);
+  });
+
+  test('the easer is built with admit and sendIntervalMs = 1000 / sendHz, and rebuilt when caps.maxFrameHz changes', async () => {
+    const built: FrameEaserOptions[] = [];
+    const createEaser: CreateEaser = (o) => {
+      built.push(o);
+      return fakeEaser(o);
+    };
+    const b = await streaming({ createEaser });
+    await b.t.frame!(frameOf(solid(RED)));
+    expect(built).toHaveLength(1);
+    expect(built[0].sendIntervalMs).toBe(50);
+    expect(typeof built[0].admit).toBe('function');
+    b.caps.maxFrameHz = 10;
+    await jest.advanceTimersByTimeAsync(100);
+    await b.t.frame!(frameOf(solid(BLUE)));
+    expect(built).toHaveLength(2);
+    expect(built[1].sendIntervalMs).toBe(100);
+    await jest.advanceTimersByTimeAsync(100);
+    await b.t.frame!(frameOf(solid(RED)));
+    expect(built).toHaveLength(2); // unchanged ceiling: the same easer goes on
+  });
+
+  test('the default easer (no createEaser) shows the first frame at once and ends on the latest one', async () => {
+    const b = await connected({ caps: { lanPtReal: 'confirmed' } });
+    await b.t.frame!(frameOf(solid(RED)));
+    expect(b.sent).toHaveLength(1);
+    expect(b.sent[0].at).toBe(0);
+    expect(items(b.sent[0].d)).toEqual(fullLamp(RED));
+    await jest.advanceTimersByTimeAsync(100);
+    await b.t.frame!(frameOf(solid(BLUE)));
+    await jest.advanceTimersByTimeAsync(1000);
+    const series = replay(b.sent, frameOf(solid(RED)));
+    expect(series[series.length - 1].frame.colors.every((c) => c.b === 255 && c.r === 0)).toBe(true);
+  });
+
+  test('a cadence whose easer has nothing to send stops ticking after 2 s instead of running for ever', async () => {
+    let asked = 0;
+    const createEaser: CreateEaser = () => ({
+      setTarget: () => undefined,
+      next: () => {
+        asked++;
+        return null;
+      },
+      shown: () => frameOf(solid(RED)),
+      reset: () => undefined,
+    });
+    const b = await streaming({ createEaser });
+    await b.t.frame!(frameOf(solid(BLUE)));
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(asked).toBeGreaterThanOrEqual(40); // ticked through the 2 s hold window
+    expect(asked).toBeLessThanOrEqual(42);
+    const after = asked;
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(asked).toBe(after);
+    await b.t.frame!(frameOf(solid(RED))); // a new frame starts the cadence again
+    expect(asked).toBe(after + 1);
+  });
+
+  test('a scene or music look is recorded in the transport limiter as an opaque look', async () => {
+    // the look costs its entry swing now and its exit swing on the first frame after it, so the
+    // first second of a strobe that follows has room for 4 of the rule's 6 swings, not 6
+    const run = async (withScene: boolean) => {
+      const b = await streaming();
+      if (withScene) await b.t.scene({ code: 22 });
+      for (let i = 0; i < 20; i++) {
+        await b.t.frame!(frameOf(solid(i % 2 === 0 ? RED : { r: 0, g: 0, b: 0 })));
+        await jest.advanceTimersByTimeAsync(50);
+      }
+      return ptReals(b.sent).filter((s) => s.at < 1000 && s.at > 0).length;
+    };
+    const plain = await run(false);
+    jest.setSystemTime(0);
+    const afterScene = await run(true);
+    expect(plain).toBe(6);
+    expect(afterScene).toBe(4);
   });
 
   test('frame() never rejects: a client error is warned once per 10 s and the next frame still goes out', async () => {
@@ -756,8 +919,9 @@ describe('frame cadence', () => {
     await jest.advanceTimersByTimeAsync(100);
     await b.t.frame!(frameOf(solid(BLUE)));
     await jest.advanceTimersByTimeAsync(1000);
-    // each send holds the queue 120 ms: 0 (f1), 150 (midpoint), 200 and 250 skipped, 300 the newest frame (f2)
+    // each send holds the queue 120 ms: 0 (f1), the tick at 100 dropped, 150 (midpoint), 200 and 250 dropped, 300 the newest frame (f2)
     expect(b.sent.map((s) => s.at)).toEqual([0, 150, 300]);
+    expect(b.t.droppedTicks).toBe(3);
     expect(items(b.sent[1].d)).toEqual([toBase64(segColor({ r: 128, g: 0, b: 128 }, [0, 1, 2, 3, 4, 5, 6]))]);
     expect(items(b.sent[2].d)).toEqual([toBase64(segColor(BLUE, [0, 1, 2, 3, 4, 5, 6]))]);
   });
@@ -871,6 +1035,44 @@ describe('verification', () => {
     expect(cmds(painted.sent)).toEqual(['colorwc', 'ptReal']);
   });
 
+  test('a cloud look between a colorwc and a brightness touch is not repainted by verification', async () => {
+    const fallback = fakeFallback();
+    const stale = { onOff: 1, brightness: 50, color: { r: 0, g: 0, b: 255 }, colorTemInKelvin: 0 };
+    const b = await connected({ fallback, client: fakeClient({ devStatus: [stale, stale] }) });
+    await b.t.color(RED);
+    await b.t.scene({ code: 22 });
+    await b.t.brightness(50);
+    await jest.advanceTimersByTimeAsync(2000);
+    expect(cmds(b.sent)).toEqual(['colorwc', 'brightness']);
+    expect(fallback.scene).toHaveBeenCalledTimes(1);
+  });
+
+  test('verification checks only the writes since the last read: a lamp switched off by hand is not turned back on', async () => {
+    const b = await connected({
+      client: fakeClient({
+        devStatus: [
+          { onOff: 1, brightness: 100, color: { r: 0, g: 0, b: 0 }, colorTemInKelvin: 0 },
+          { onOff: 0, brightness: 50, color: { r: 0, g: 0, b: 0 }, colorTemInKelvin: 0 },
+        ],
+      }),
+    });
+    await b.t.power(true);
+    await jest.advanceTimersByTimeAsync(1000);
+    await b.t.brightness(50);
+    await jest.advanceTimersByTimeAsync(2000);
+    expect(cmds(b.sent)).toEqual(['turn', 'brightness']);
+  });
+
+  test('a ptReal look after a colorwc white ends the Kelvin check', async () => {
+    const reply = { onOff: 1, brightness: 50, color: { r: 0, g: 0, b: 0 }, colorTemInKelvin: 3000 };
+    const b = await connected({ caps: { lanPtReal: 'confirmed', colorwcLocksPtReal: 'unlikely' }, client: fakeClient({ devStatus: [reply, reply] }) });
+    await b.t.white(4000);
+    await b.t.segmentColors([{ segments: [0], rgb: BLUE }]);
+    await b.t.brightness(50);
+    await jest.advanceTimersByTimeAsync(2000);
+    expect(cmds(b.sent)).toEqual(['colorwc', 'ptReal', 'brightness']);
+  });
+
   test('brightness() resolves while a devStatus read is still outstanding', async () => {
     const b = await connected();
     await b.t.brightness(50);
@@ -916,17 +1118,29 @@ describe('verification', () => {
     expect(none.value).toBeNull();
   });
 
-  test('queryState settles within 5000 ms even when the client is slow to give up', async () => {
+  test('queryState settles by 5000 ms even when the client is slow to give up on each request', async () => {
     const c = fakeClient();
     c.client.request = jest.fn(() => new Promise<LanDatagram | null>((resolve) => setTimeout(() => resolve(null), 4000)));
     const b = await connected({ client: c });
     const p = track(b.t.queryState());
     await jest.advanceTimersByTimeAsync(4999);
     expect(p.settled).toBe(false);
-    await jest.advanceTimersByTimeAsync(4001);
+    await jest.advanceTimersByTimeAsync(1);
     expect(p.settled).toBe(true);
     expect(p.value).toBeNull();
-    expect(c.client.request).toHaveBeenCalledTimes(2);
+  });
+
+  test('a verification read is bounded the same way and a newer write after it is still verified', async () => {
+    const c = fakeClient();
+    c.client.request = jest.fn(() => new Promise<LanDatagram | null>((resolve) => setTimeout(() => resolve(null), 4000)));
+    const b = await connected({ client: c });
+    await b.t.brightness(50);
+    await jest.advanceTimersByTimeAsync(400);
+    expect(c.client.request).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(5000);
+    await b.t.brightness(60);
+    await jest.advanceTimersByTimeAsync(400);
+    expect(c.client.request).toHaveBeenCalledTimes(3);
   });
 
   test('a colorwc white after a ptReal look makes queryState report the Kelvin again', async () => {

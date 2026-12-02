@@ -4,19 +4,25 @@
  * - Power, brightness, whole-lamp colour and white are the documented JSON commands (`turn`,
  *   `brightness`, `colorwc`), verified with `devStatus` 400 ms after the last one (§2.5): a stale
  *   reply re-sends the mismatched write once, then one more read, then the state is unconfirmed.
+ *   Only the writes made since the last read are checked, and a look sent another way (ptReal, the
+ *   cloud) ends the colour and Kelvin checks: devStatus does not report those looks.
  * - Everything else is a `ptReal` frame, behind the `lanPtReal` gate (§1.4 rule 3): until the
  *   capabilities say `'confirmed'` no `ptReal` leaves this transport; segment, scene, music, gradient
  *   and raw calls go to the cloud fallback transport when one is given, else reject `unsupported`.
  * - With the gate open, `frame()` is the eased cadence: the player's frames become the easer's
- *   targets and a timer at `sendHz = clamp(maxFps, 1, caps.maxFrameHz)` sends the easer's next
- *   frame, diffed against the last one sent into colour groups, one `ptReal` per tick (§5.4).
- * - `razer` is never sent; `startStreaming`/`stopStreaming` are undefined.  // DEVICE-CHECK L14
+ *   targets and a timer at `sendHz = max(1, caps.maxFrameHz)` (the lamp's ceiling, not the player's
+ *   rate) sends the easer's next frame, diffed against the last one sent into colour groups, one
+ *   `ptReal` per tick (§5.4). A transport-owned flash limiter judges exactly what is sent.
+ * - DreamView streaming (PROTOCOL.md §5.2) is never sent; `startStreaming`/`stopStreaming` are
+ *   undefined.  // DEVICE-CHECK L14
+ * - Every call settles or rejects within LAN_TIMING.callTimeoutMs (5000 ms).
  *
- * Pure: the client, the clock, the timers and the capabilities are injected.
+ * The client, the clock, the timers, the capabilities and the easer factory are injected.
  */
 import { clamp, equalRGB, type RGB } from '../color';
 import { createFlashLimiter } from '../engine/flash';
 import { DEFAULT_CAPABILITIES, ptRealGapMs, type LampCapabilities } from './capabilities';
+import { createFrameEaser, type FrameEaser, type FrameEaserOptions } from './easing';
 import { LAN_TIMING, type LanClient } from './lanClient';
 import { getLanClient } from './lanShared';
 import {
@@ -45,46 +51,6 @@ import {
   type TransportCapabilities,
 } from './types';
 
-// MERGE (Task 8): replace these two declarations with
-// `import { createFrameEaser, type FrameEaser, type FrameEaserOptions } from './easing';`
-// and make `createFrameEaser` the default of the `createEaser` option. The shapes are Task 8's, verbatim.
-export interface FrameEaser {
-  /** A new target from the player at tMs. The first target is shown at once (no easing from black). */
-  setTarget(frame: Frame, tMs: number): void;
-  /** The frame to send at tMs: shown moved towards target so it arrives by lastTargetAt + intervalMs; null when shown === target already. */
-  next(tMs: number): Frame | null;
-  /** What was last returned by next() (or the first target). */
-  shown(): Frame | null;
-  reset(): void;
-}
-
-export interface FrameEaserOptions {
-  defaultIntervalMs?: number;
-  /** Judges each frame next() is about to return; false: next() returns null for that tick and the lamp holds. */
-  admit?: (frame: Frame, tMs: number) => boolean;
-}
-
-/** Until Task 8 merges: every target is shown at once, nothing is eased; `admit` is honoured. */
-function passThroughEaser(o: FrameEaserOptions = {}): FrameEaser {
-  let shown: Frame | null = null;
-  let pending: Frame | null = null;
-  return {
-    setTarget(frame) {
-      pending = frame;
-    },
-    next(tMs) {
-      if (!pending || (o.admit && !o.admit(pending, tMs))) return null;
-      shown = pending;
-      pending = null;
-      return shown;
-    },
-    shown: () => shown,
-    reset() {
-      shown = pending = null;
-    },
-  };
-}
-
 export interface LanTransportOptions {
   ip: string;
   /** The lamp's device id; when given, a lamp with another id at `ip` is not the lamp. */
@@ -92,18 +58,28 @@ export interface LanTransportOptions {
   client?: LanClient;
   /** Read on every call. Default: the PROTOCOL.md defaults; register.ts passes the store's. */
   caps?: () => LampCapabilities;
-  /** settings.maxFps, read on every call. Default 30. */
+  /**
+   * settings.maxFps. Not used by the cadence (controller ruling: the send rate is the lamp's
+   * `caps.maxFrameHz` alone; the player's rate is `min(settings.maxFps, capabilities.maxFps)` and
+   * the easer fills the gaps). Kept for register.ts; Task 11 may drop it.
+   */
   maxFps?: () => number;
   /** The cloud transport while the ptReal gate is closed. */
   fallback?: LampTransport | null;
   now?: () => number;
   setTimer?: typeof setTimeout;
   clearTimer?: typeof clearTimeout;
-  /** Builds the easer with the transport's admit predicate. Default: Task 8's createFrameEaser (see MERGE above). */
+  /** Builds the easer with the transport's `admit` and `sendIntervalMs`. Default: createFrameEaser (easing.ts). */
   createEaser?: (o: FrameEaserOptions) => FrameEaser;
 }
 
-export type LanTransport = LampTransport & { readonly ip: string; readonly found: DiscoveredLamp | null; readonly sendHz: number };
+export type LanTransport = LampTransport & {
+  readonly ip: string;
+  readonly found: DiscoveredLamp | null;
+  readonly sendHz: number;
+  /** Cadence ticks dropped because the previous cadence send was still queued (§5.4 "drop, don't queue"). */
+  readonly droppedTicks: number;
+};
 
 export const LAN_TRANSPORT_TIMING = {
   /** After the last documented write before devStatus is read (§2.5). */
@@ -114,6 +90,8 @@ export const LAN_TRANSPORT_TIMING = {
   keepFreshMs: 30_000,
   /** A frame this long after the previous one starts a new stream: shown at once, not eased in. */
   streamIdleMs: 2000,
+  /** The cadence rests after this long without anything to send (longer than a flash-limiter hold can last). */
+  cadenceIdleMs: 2000,
   /** Between two warnings from frame(). */
   warnEveryMs: 10_000,
   /** The frame path's floor and ceiling when the gate is closed: the service's tick with and without the cloud. */
@@ -134,6 +112,7 @@ const MESSAGES = {
   unknownMusicMode: 'That music mode does not exist on this lamp.',
   tooManyFrames: 'At most 12 frames per send.',
   badFrame: 'A raw frame is 20 bytes.',
+  fallbackTimeout: 'The Govee cloud did not take the command in time.',
 };
 
 const ptRealOpen = (caps: LampCapabilities) => caps.lanPtReal === 'confirmed';
@@ -164,11 +143,11 @@ export function lanCapabilities(caps: LampCapabilities, fallback: LampTransport 
   };
 }
 
-/** The documented values last written, compared against devStatus. */
+/** The documented values written since the last devStatus read, compared against the next one. */
 interface Expected {
   on?: boolean;
   brightness?: number;
-  /** Set by colorwc; cleared by white and by any ptReal look (devStatus never reflects ptReal). */
+  /** Set by colorwc; cleared by white and by any look sent another way (devStatus never reflects those). */
   color?: RGB;
   kelvin?: number;
 }
@@ -196,11 +175,29 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
   const ip = o.ip;
   const client = o.client ?? getLanClient();
   const caps = o.caps ?? (() => DEFAULT_CAPABILITIES);
-  const maxFps = o.maxFps ?? (() => 30);
   const fallback = o.fallback ?? null;
   const now = o.now ?? Date.now;
   const setTimer = o.setTimer ?? setTimeout;
   const clearTimer = o.clearTimer ?? clearTimeout;
+  const createEaser = o.createEaser ?? createFrameEaser;
+  const wanted = o.device ? normaliseDevice(o.device) : null;
+
+  let connected = false;
+  let found: DiscoveredLamp | null = null;
+  let fallbackReady: Promise<void> | null = null;
+  /** This transport called fallback.connect(): it disconnects it too. */
+  let fallbackConnectedHere = false;
+
+  // verification
+  let expected: Expected = {};
+  let verifyTimer: ReturnType<typeof setTimeout> | null = null;
+  let verifyGeneration = 0;
+  /** A look sent as ptReal or through the fallback is showing: devStatus does not tell the colour. */
+  let otherLookShown = false;
+  /** The master brightness last written (documented or in a frame), for the limiter's opaque looks. */
+  let brightnessShown = 100;
+
+  // cadence
   /**
    * Judges exactly what the cadence sends: eased frames stay on the straight line between two frames
    * the player's limiter admitted, but a fast send cadence under a strobe could still complete more
@@ -208,31 +205,22 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
    * lives as long as the transport (nothing resets on play or stop), like the player's.
    */
   const limiter = createFlashLimiter();
-  const easer = (o.createEaser ?? passThroughEaser)({ admit: (f, t) => limiter.admit(f, t) });
-  const wanted = o.device ? normaliseDevice(o.device) : null;
-
-  let connected = false;
-  let found: DiscoveredLamp | null = null;
-  let fallbackReady: Promise<void> | null = null;
-
-  // verification
-  const expected: Expected = {};
-  let verifyTimer: ReturnType<typeof setTimeout> | null = null;
-  let verifyGeneration = 0;
-  /** A ptReal look followed the last colorwc: devStatus shows the old colour, not what the lamp paints. */
-  let ptRealLookShown = false;
-
-  // cadence
+  let easer: FrameEaser | null = null;
+  let easerIntervalMs = 0;
   let lastSent: Frame | null = null;
   let lastFrameAt: number | null = null;
   let cadenceTimer: ReturnType<typeof setTimeout> | null = null;
   let cadenceInFlight = false;
+  let droppedTicks = 0;
   /** The player's latest frame; null once the easer shows it (the timer then rests). */
   let target: Frame | null = null;
+  /** When the cadence last sent or was handed a frame: a long run of empty ticks rests the timer. */
+  let cadenceBusyAt = 0;
   let keepFreshTimer: ReturnType<typeof setTimeout> | null = null;
   let lastWarnAt: number | null = null;
 
-  const sendHz = () => clamp(maxFps(), 1, caps().maxFrameHz);
+  const sendHz = () => Math.max(1, caps().maxFrameHz);
+  const cadenceGapMs = () => Math.round(1000 / sendHz());
   const segmentCount = () => caps().segments;
   /** Index 0 is the bottom; a top-to-bottom lamp has it at the other end. DEVICE-CHECK L9 */
   const physical = (i: number) => (caps().segmentOrder === 'bottom-to-top' ? i : segmentCount() - 1 - i);
@@ -245,6 +233,23 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
 
   const transport = {} as LanTransport;
 
+  /** `p`'s outcome, or `onLate()` at `deadline` (a time of `now()`) while `p` is still pending. */
+  function byDeadline<T>(p: Promise<T>, deadline: number, onLate: () => T | Promise<T>): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimer(() => Promise.resolve().then(onLate).then(resolve, reject), Math.max(0, deadline - now()));
+      p.then(
+        (v) => {
+          clearTimer(timer);
+          resolve(v);
+        },
+        (e) => {
+          clearTimer(timer);
+          reject(e);
+        },
+      );
+    });
+  }
+
   // ---------------------------------------------------------------------------
   // documented writes and their verification
   // ---------------------------------------------------------------------------
@@ -252,42 +257,52 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
   function scheduleVerify() {
     if (verifyTimer) clearTimer(verifyTimer);
     verifyGeneration++;
+    const generation = verifyGeneration;
     verifyTimer = setTimer(() => {
       verifyTimer = null;
-      void verify(0);
+      void verify(generation, 0);
     }, LAN_TRANSPORT_TIMING.verifySettleMs);
   }
 
   /** devStatus, asked twice at most; null when the lamp did not answer by `deadline` (a time of `now()`). */
-  async function readDevStatus(deadline: number): Promise<DevStatus | null> {
-    for (let attempt = 0; attempt < 2 && now() < deadline; attempt++) {
-      const reply = await client.request(ip, lan.devStatus(), Math.min(LAN_TRANSPORT_TIMING.verifyReplyMs, deadline - now()));
-      if (reply) return parseDevStatus(reply);
-    }
-    return null;
+  function readDevStatus(deadline: number): Promise<DevStatus | null> {
+    const attempts = async (): Promise<DevStatus | null> => {
+      for (let attempt = 0; attempt < 2 && now() < deadline; attempt++) {
+        const reply = await client.request(ip, lan.devStatus(), Math.min(LAN_TRANSPORT_TIMING.verifyReplyMs, deadline - now()));
+        if (reply) return parseDevStatus(reply);
+      }
+      return null;
+    };
+    return byDeadline(attempts(), deadline, () => null);
   }
 
   /** The writes whose value the lamp does not report back. */
-  function mismatched(s: DevStatus): LanDatagram[] {
+  function mismatched(s: DevStatus, e: Expected): LanDatagram[] {
     const out: LanDatagram[] = [];
-    if (expected.on !== undefined && s.on !== expected.on) out.push(lan.turn(expected.on));
-    if (expected.brightness !== undefined && s.brightness !== expected.brightness) out.push(lan.brightness(expected.brightness));
-    if (expected.color && !ptRealLookShown && !equalRGB(s.color, expected.color)) out.push(lan.color(expected.color));
+    if (e.on !== undefined && s.on !== e.on) out.push(lan.turn(e.on));
+    if (e.brightness !== undefined && s.brightness !== e.brightness) out.push(lan.brightness(e.brightness));
+    if (e.color && !equalRGB(s.color, e.color)) out.push(lan.color(e.color));
     // DEVICE-CHECK L5: whether devStatus echoes the Kelvin; compared only when it reports one
-    if (expected.kelvin !== undefined && s.kelvin !== 0 && s.kelvin !== expected.kelvin) out.push(lan.white(expected.kelvin));
+    if (e.kelvin !== undefined && s.kelvin !== 0 && s.kelvin !== e.kelvin) out.push(lan.white(e.kelvin));
     return out;
   }
 
-  async function verify(round: number): Promise<void> {
-    const generation = verifyGeneration;
+  /**
+   * One verification round for the writes made so far. A newer write while it runs makes it moot
+   * (its own round follows and covers these writes too); a settled round forgets the writes it checked.
+   */
+  async function verify(generation: number, round: number): Promise<void> {
     let status: DevStatus | null;
     try {
       status = await readDevStatus(now() + LAN_TIMING.callTimeoutMs);
     } catch {
-      return; // unconfirmed, not failed
+      status = null;
     }
-    if (!connected || generation !== verifyGeneration || !status) return;
-    const repairs = mismatched(status);
+    if (!connected || generation !== verifyGeneration) return;
+    const checked = expected;
+    expected = {};
+    if (!status) return; // unconfirmed, not failed
+    const repairs = mismatched(status, checked);
     if (repairs.length === 0 || round > 0) return;
     try {
       await Promise.all(repairs.map((d) => client.send(ip, d, { owner: transport, pacing: pacingFor(d) })));
@@ -295,9 +310,10 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
       return;
     }
     if (!connected || generation !== verifyGeneration) return;
+    expected = { ...checked, ...expected };
     verifyTimer = setTimer(() => {
       verifyTimer = null;
-      void verify(1);
+      void verify(generation, 1);
     }, LAN_TRANSPORT_TIMING.verifySettleMs);
   }
 
@@ -307,13 +323,13 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
   async function documented(d: LanDatagram, remember: (e: Expected) => void): Promise<void> {
     if (!connected) throw notConnected();
     remember(expected);
-    if (d.cmd === 'colorwc') ptRealLookShown = false; // devStatus tells the colour again
+    if (d.cmd === 'colorwc') otherLookShown = false; // devStatus tells the colour again
     await client.send(ip, d, { owner: transport, pacing: pacingFor(d) });
     if (connected) scheduleVerify();
   }
 
   // ---------------------------------------------------------------------------
-  // ptReal (behind the gate)
+  // ptReal (behind the gate) and the fallback
   // ---------------------------------------------------------------------------
 
   /** The only way a ptReal leaves this transport: never while the gate is closed. */
@@ -324,10 +340,21 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
     await client.send(ip, lan.ptReal(frames), { owner: transport, pacing: { ptRealGapMs: gapMs } });
   }
 
-  /** A look painted with ptReal: devStatus no longer tells the colour, and the frame stream starts over. */
-  function ptRealLook() {
-    ptRealLookShown = true;
+  /**
+   * A look the lamp shows that devStatus does not report (ptReal or the cloud): the colour and Kelvin
+   * checks end, and the frame stream starts over.
+   */
+  function otherLook() {
+    otherLookShown = true;
+    delete expected.color;
+    delete expected.kelvin;
     endStream();
+  }
+
+  /** A scene or music mode: the transport limiter records it as an opaque look (it goes to the lamp regardless). */
+  function opaqueLook() {
+    limiter.admitOpaque(brightnessShown / 100, now(), true);
+    otherLook();
   }
 
   /** Frames of app content, 12 per datagram; the datagrams are queued together so the call keeps one 5 s bound. */
@@ -339,35 +366,47 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
     return Promise.all(datagrams).then(() => undefined);
   }
 
-  /** A one-shot look (segments, music, gradient, segment brightness). */
+  /** A one-shot look (segments, gradient, segment brightness). */
   async function sendLook(frames: Uint8Array[]): Promise<void> {
     await sendChunks(frames, ptRealGapMs(caps()));
-    ptRealLook();
+    otherLook();
   }
 
   function ensureFallback(): Promise<LampTransport> {
     const f = fallback;
     if (!f) return Promise.reject(unsupported(MESSAGES.gateClosed));
     if (!fallbackReady) {
-      fallbackReady = f.isConnected() ? Promise.resolve() : f.connect();
-      fallbackReady.catch(() => {
-        fallbackReady = null;
-      });
+      if (f.isConnected()) fallbackReady = Promise.resolve();
+      else {
+        fallbackReady = f.connect().then(() => {
+          fallbackConnectedHere = true;
+        });
+        fallbackReady.catch(() => {
+          fallbackReady = null; // not an answer: the next call connects again
+        });
+      }
     }
     return fallbackReady.then(() => f);
   }
 
   /**
    * A gated feature: the ptReal route when the gate is open and `lanOk`, else the fallback's same
-   * method, else unsupported.
+   * method (its lazy connect included) within one 5000 ms bound, else unsupported.
    */
-  async function gated(lanOk: boolean, viaLan: () => Promise<void>, viaFallback: (f: LampTransport) => Promise<void> | undefined): Promise<void> {
+  async function gated(lanOk: boolean, viaLan: () => Promise<void>, viaFallback: (f: LampTransport) => Promise<void> | undefined, opaque = false): Promise<void> {
     if (!connected) throw notConnected();
     if (ptRealOpen(caps()) && lanOk) return viaLan();
-    const f = await ensureFallback();
-    const p = viaFallback(f);
-    if (!p) throw unsupported(MESSAGES.gateClosed);
-    return p;
+    const deadline = now() + LAN_TIMING.callTimeoutMs;
+    const call = ensureFallback().then((f) => {
+      const p = viaFallback(f);
+      if (!p) throw unsupported(MESSAGES.gateClosed);
+      return p;
+    });
+    await byDeadline(call, deadline, () => {
+      throw new LampError(MESSAGES.fallbackTimeout, 'timeout');
+    });
+    if (opaque) opaqueLook();
+    else otherLook();
   }
 
   function colorGroupFrames(groups: SegmentColor[]): Uint8Array[] {
@@ -383,10 +422,18 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
   // the frame cadence
   // ---------------------------------------------------------------------------
 
-  const cadenceGapMs = () => Math.round(1000 / sendHz());
+  /** The easer for the current send period; rebuilt when Lamp Lab changes the lamp's ceiling. */
+  function currentEaser(): FrameEaser {
+    const intervalMs = 1000 / sendHz();
+    if (!easer || easerIntervalMs !== intervalMs) {
+      easer = createEaser({ admit: (f, t) => limiter.admit(f, t), sendIntervalMs: intervalMs });
+      easerIntervalMs = intervalMs;
+    }
+    return easer;
+  }
 
   function endStream() {
-    easer.reset();
+    easer?.reset();
     lastSent = null;
     lastFrameAt = null;
     cadenceInFlight = false;
@@ -441,8 +488,12 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
     const shown: Frame = { colors: f.colors.slice(0, segmentCount()), brightness: clamp(Math.round(f.brightness), 1, 100), kelvin: f.kelvin ?? null };
     if (frames.length === 0) return;
     lastSent = shown;
-    ptRealLookShown = true;
+    brightnessShown = shown.brightness;
+    otherLookShown = true;
+    delete expected.color;
+    delete expected.kelvin;
     cadenceInFlight = true;
+    cadenceBusyAt = now();
     sendChunks(frames, cadenceGapMs()).then(
       () => {
         cadenceInFlight = false;
@@ -459,24 +510,30 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
   function tick() {
     cadenceTimer = null;
     if (!connected || !ptRealOpen(caps())) return;
-    // a send still queued: this tick is dropped, never queued, and the easer is not asked (§5.4)
-    if (!cadenceInFlight) {
-      const next = easer.next(now());
+    const t = now();
+    if (cadenceInFlight) {
+      droppedTicks++; // a send still queued: this tick is dropped, never queued, and the easer is not asked (§5.4)
+    } else {
+      const e = currentEaser();
+      const next = e.next(t);
       if (next !== null) sendEased(next);
-      const shown = easer.shown();
+      const shown = e.shown();
       if (target && shown && framesEqual(shown, target)) target = null;
     }
     if (target === null) return; // the stream caught up: the timer rests until the next frame()
+    if (t - cadenceBusyAt > LAN_TRANSPORT_TIMING.cadenceIdleMs) return; // nothing to send for a long while: rest too
     cadenceTimer = setTimer(tick, cadenceGapMs());
   }
 
   async function frame(f: Frame): Promise<void> {
     if (!connected || !ptRealOpen(caps())) return; // the gate is closed: the service paints by other calls
     const t = now();
-    if (lastFrameAt !== null && t - lastFrameAt > LAN_TRANSPORT_TIMING.streamIdleMs) easer.reset(); // a new program: no glide in
+    const e = currentEaser();
+    if (lastFrameAt !== null && t - lastFrameAt > LAN_TRANSPORT_TIMING.streamIdleMs) e.reset(); // a new program: no glide in
     lastFrameAt = t;
+    cadenceBusyAt = t;
     target = f;
-    easer.setTarget(f, t);
+    e.setTarget(f, t);
     if (cadenceTimer === null) tick();
   }
 
@@ -489,6 +546,7 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
     ip: { value: ip, enumerable: true },
     found: { get: () => found, enumerable: true },
     sendHz: { get: sendHz, enumerable: true },
+    droppedTicks: { get: () => droppedTicks, enumerable: true },
     capabilities: { get: () => lanCapabilities(caps(), fallback), enumerable: true },
   });
 
@@ -508,10 +566,12 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
       client.cancel(transport);
       if (verifyTimer) clearTimer(verifyTimer);
       verifyTimer = null;
+      expected = {};
       endStream();
       const f = fallback;
-      if (f && fallbackReady) {
-        fallbackReady = null;
+      fallbackReady = null;
+      if (f && fallbackConnectedHere) {
+        fallbackConnectedHere = false;
         await f.disconnect().catch(() => undefined);
       }
     },
@@ -525,6 +585,7 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
 
     brightness: (percent) => {
       const value = clamp(Math.round(percent), 1, 100);
+      brightnessShown = value;
       return documented(lan.brightness(value), (e) => {
         e.brightness = value;
       });
@@ -535,7 +596,7 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
       // DEVICE-CHECK L10: a colorwc may lock ptReal out; while that is not ruled out, paint with ptReal
       if (ptRealOpen(caps()) && caps().colorwcLocksPtReal !== 'unlikely') {
         await sendPtReal([segColor(rgb, allSegments().map(physical))], ptRealGapMs(caps()));
-        ptRealLook();
+        otherLook();
         return;
       }
       await documented(lan.color(rgb), (e) => {
@@ -549,7 +610,7 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
       const k = clampKelvin(kelvin);
       if (ptRealOpen(caps()) && caps().colorwcLocksPtReal !== 'unlikely') {
         await sendPtReal([whiteFrame(k, allSegments().map(physical))], ptRealGapMs(caps()));
-        ptRealLook();
+        otherLook();
         return;
       }
       await documented(lan.white(k), (e) => {
@@ -585,9 +646,10 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
           if (!param && !catalog) throw unsupported(MESSAGES.noSceneData);
           const frames = sceneFrames(ref.code, param ? fromBase64(param) : null, catalog?.sceneType ?? 2);
           // an A3 upload and its play frame always go in one datagram, whatever their count (§2.4.6)
-          return sendPtReal(frames, ptRealGapMs(caps())).then(ptRealLook);
+          return sendPtReal(frames, ptRealGapMs(caps())).then(opaqueLook);
         },
         (f) => f.scene(ref),
+        true,
       ),
 
     music: (options) =>
@@ -597,9 +659,11 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
           const mode = H8076_PROFILE.musicModes.find((m) => m.id === options.mode);
           if (!mode || mode.packetCode === undefined) throw unsupported(MESSAGES.unknownMusicMode);
           const autoColor = options.autoColor ?? options.rgb === undefined;
-          return sendLook([musicFrame({ packetCode: mode.packetCode, sensitivity: options.sensitivity, rgb: autoColor ? null : options.rgb })]);
+          const f = musicFrame({ packetCode: mode.packetCode, sensitivity: options.sensitivity, rgb: autoColor ? null : options.rgb });
+          return sendPtReal([f], ptRealGapMs(caps())).then(opaqueLook);
         },
         (f) => f.music(options),
+        true,
       ),
 
     gradient: (on) =>
@@ -617,7 +681,7 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
         () => {
           if (packets.length > MAX_FRAMES_PER_PT_REAL) throw unsupported(MESSAGES.tooManyFrames);
           if (packets.some((p) => p.length !== 20)) throw unsupported(MESSAGES.badFrame);
-          return sendPtReal(packets, ptRealGapMs(caps())).then(ptRealLook);
+          return sendPtReal(packets, ptRealGapMs(caps())).then(otherLook);
         },
         (f) => f.raw?.(packets),
       ),
@@ -633,8 +697,8 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
         updatedAt: now(),
         source: 'lan',
       };
-      if (!ptRealLookShown) {
-        // devStatus never reflects a ptReal look (§2.4.4): then only power and brightness are the lamp's word
+      if (!otherLookShown) {
+        // devStatus never reflects a ptReal or cloud look (§2.4.4): then only power and brightness are the lamp's word
         state.kelvin = status.kelvin > 0 ? status.kelvin : null;
         state.color = status.kelvin > 0 ? null : status.color;
       }
@@ -645,4 +709,3 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
   Object.assign(transport, methods);
   return transport;
 }
-
