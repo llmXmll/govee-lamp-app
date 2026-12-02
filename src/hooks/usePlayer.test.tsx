@@ -7,7 +7,7 @@ import { H8076_PROFILE } from '@/lib/govee/profile';
 import type { Frame, LampState } from '@/lib/govee/types';
 import { INITIAL_LAMP_STATE } from '@/lib/lamp/service';
 
-import { usePlayerState, usePreviewFrame } from './usePlayer';
+import { PREVIEW_FPS, usePlayerState, usePreviewFrame } from './usePlayer';
 
 const RED: RGB = { r: 255, g: 0, b: 0 };
 const BLUE: RGB = { r: 0, g: 0, b: 255 };
@@ -160,4 +160,42 @@ test('usePreviewFrame: brightness follows the lamp unless the program sets its o
 
   await act(() => p.play({ ...RED_STATIC, id: 'dim', brightness: 30 }));
   expect(result.current.brightness).toBe(30);
+});
+
+test('usePreviewFrame takes at most PREVIEW_FPS frames a second from the player and ends on the newest one', async () => {
+  jest.useFakeTimers();
+  try {
+    const lamp = fakeLamp({ on: true, brightness: 50, color: BLUE });
+    const listeners = new Set<(f: Frame) => void>();
+    const state = { ...IDLE_PLAYER_STATE, programId: 'p', startedAt: 1, playing: true };
+    const p = {
+      getState: () => state,
+      subscribe: () => () => {},
+      onFrame: (fn: (f: Frame) => void) => {
+        listeners.add(fn);
+        return () => listeners.delete(fn);
+      },
+    } as unknown as Player;
+    let renders = 0;
+    const { result } = await renderHook(() => {
+      renders++;
+      return usePreviewFrame({ lamp, player: p });
+    });
+    const before = renders;
+    // 30 frames in one second
+    for (let i = 0; i < 30; i++) {
+      await act(async () => {
+        for (const fn of listeners) fn({ colors: [{ r: i, g: 0, b: 0 }], brightness: 100 });
+        jest.advanceTimersByTime(33);
+      });
+    }
+    await act(async () => {
+      jest.advanceTimersByTime(200);
+    });
+    expect(renders - before).toBeLessThanOrEqual(PREVIEW_FPS + 2);
+    expect(renders - before).toBeGreaterThanOrEqual(PREVIEW_FPS - 2);
+    expect(result.current.colors[0]).toEqual({ r: 29, g: 0, b: 0 });
+  } finally {
+    jest.useRealTimers();
+  }
 });

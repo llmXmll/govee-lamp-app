@@ -45,16 +45,50 @@ export function usePreviewFrame(opts?: {
 
 type TaggedFrame = { frame: Frame; programId: string | null; startedAt: number | null };
 
-/** The player's latest frame, tagged with the program run it belongs to. */
+/**
+ * The most often the on-screen preview follows the player. The lamp gets every frame (30 a second
+ * over streaming); redrawing the room glow that often kept the main thread busy and made scrolling
+ * catch, so the screen takes at most this many and always ends on the newest one. A new program shows at once.
+ */
+export const PREVIEW_FPS = 10;
+
+/** The player's latest frame, tagged with the program run it belongs to, at most PREVIEW_FPS times a second. */
 function useLatestFrame(p: Player): TaggedFrame | null {
   const [latest, setLatest] = useState<TaggedFrame | null>(null);
-  useEffect(
-    () =>
-      p.onFrame((frame) => {
-        const { programId, startedAt } = p.getState();
-        setLatest({ frame, programId, startedAt });
-      }),
-    [p],
-  );
+  useEffect(() => {
+    const gapMs = 1000 / PREVIEW_FPS;
+    let shownAt = -Infinity;
+    let waiting: TaggedFrame | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let shown: TaggedFrame | null = null;
+    const show = (tagged: TaggedFrame) => {
+      shownAt = Date.now();
+      shown = tagged;
+      waiting = null;
+      setLatest(tagged);
+    };
+    const off = p.onFrame((frame) => {
+      const { programId, startedAt } = p.getState();
+      const tagged = { frame, programId, startedAt };
+      const wait = shownAt + gapMs - Date.now();
+      const newRun = shown === null || shown.programId !== programId || shown.startedAt !== startedAt;
+      if (newRun && timer !== null) {
+        clearTimeout(timer); // a frame of the program before is not shown over the new one
+        timer = null;
+      }
+      if (newRun || (wait <= 0 && timer === null)) return show(tagged);
+      waiting = tagged; // the newest frame replaces the one waiting
+      if (timer === null) {
+        timer = setTimeout(() => {
+          timer = null;
+          if (waiting) show(waiting);
+        }, Math.max(0, wait));
+      }
+    });
+    return () => {
+      off();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [p]);
   return latest;
 }
