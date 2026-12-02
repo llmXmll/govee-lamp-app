@@ -35,7 +35,7 @@ import {
   type ParsedColor,
   type RGB,
 } from '../color';
-import { blackbody, flameHeat } from './fire';
+import { blackbody, flameHeat, flameLevel } from './fire';
 import { H8076_PROFILE } from '../govee/profile';
 import type { Frame } from '../govee/types';
 import { EFFECT_TYPES, type Easing, type EffectType, type Layer, type ParamValues, type ProgramSpec } from './program';
@@ -106,13 +106,16 @@ const GRADIENT_SPREAD_STEP_MS = MIN_STEP_MS / 4;
 const SPARKLE_MIN_MS = 700;
 /**
  * Flash limit for fire (see fire.ts for the model): its clocks saturate at this speed. At speed 50
- * the wide tongues pass a segment in about 1.6 s and the licks in 0.4 s with a small amplitude;
- * twice as fast is where a hot tip could still fit 4 swings in a second, so speeds above this burn
- * like it (measured at 7, 14 and 15 segments over 60 s at 33, 50 and 100 ms: at most 3 swings).
+ * the wide tongues pass a segment in about 1.8 s and the licks in 0.4 s with a small amplitude;
+ * much faster and a tip could fit 4 swings in a second, so speeds above this burn like it
+ * (measured at 7, 14 and 15 segments over 60 s at 33, 50 and 100 ms: at most 3 swings).
  */
-const FIRE_MAX_SPEED = 80;
-/** Heat below which the fire's edge is translucent (the layer below shows through). */
-const FIRE_FADE_HEAT = 0.12;
+const FIRE_MAX_SPEED = 70;
+/**
+ * Heat below which the fire's edge is translucent (the layer below shows through): wide enough
+ * that a tip crossing zero fades in over several frames (flash limit) instead of snapping on.
+ */
+const FIRE_FADE_HEAT = 0.3;
 /** Fire's default base glow (the `ember` field), percent. */
 const DEFAULT_EMBER = 40;
 
@@ -473,8 +476,16 @@ const RENDERERS: Record<EffectType, EffectRenderer> = {
         put(px, j, BLACK, 0);
         continue;
       }
-      if (palette) ramp(px, j, palette, h * (palette.length - 1));
-      else put(px, j, blackbody(h));
+      if (palette) {
+        // the palette picks the colour by heat; brightness falls with heat as in the blackbody ramp
+        ramp(px, j, palette, h * (palette.length - 1));
+        const level = flameLevel(h);
+        px.r[j] *= level;
+        px.g[j] *= level;
+        px.b[j] *= level;
+      } else {
+        put(px, j, blackbody(h));
+      }
       // the flame's faint edge fades in over the layer below instead of switching on
       px.a[j] = Math.min(1, h / FIRE_FADE_HEAT);
     }

@@ -245,14 +245,15 @@ describe('effects', () => {
     expect(litSegments(100)).toBeGreaterThan(litSegments(10));
   });
 
-  test('fire: the base burns in the brightest palette color, whichever order the colors come in', () => {
-    for (const colors of [
-      ['#400000', '#ffff00'],
-      ['#ffff00', '#400000'],
-    ]) {
-      const p = program([{ effect: 'fire', colors, intensity: 100, seed: 4 }]);
-      // dark red + (yellow - dark red) * heat, and the base never cools below about 0.6 heat
-      for (const t of [0, 700, 1400, 2100]) expect(render(p, t).colors[0].g).toBeGreaterThan(120);
+  test('fire: the hottest zone burns in the brightest palette color, whichever order the colors come in', () => {
+    const order = (colors: string[]) => program([{ effect: 'fire', colors, intensity: 100, seed: 4 }]);
+    const a = order(['#400000', '#ffff00']);
+    const b = order(['#ffff00', '#400000']);
+    for (const t of [0, 700, 1400, 2100]) {
+      expect(render(a, t)).toEqual(render(b, t));
+      // dark red + (yellow - dark red) * heat: the hottest segment sits well above the coals' red
+      expect(Math.max(...render(a, t).colors.map((c) => c.g))).toBeGreaterThan(120);
+      expect(render(a, t).colors[0].g).toBeLessThan(Math.max(...render(a, t).colors.map((c) => c.g)));
     }
   });
 

@@ -46,18 +46,6 @@ export const BUILTIN_PROGRAMS: LightProgram[] = [
     kind: 'animated',
     layers: [{ effect: 'wave', colors: ['#2fd4ff', '#06246b'], speed: 25, intensity: 75 }],
   }),
-  builtin('campfire', {
-    name: 'Campfire',
-    emoji: '🔥',
-    description: 'A cozy fire flickering at the bottom of the lamp above glowing embers.',
-    kind: 'animated',
-    layers: [
-      { effect: 'solid', colors: ['#1f0600'] },
-      { effect: 'fire', colors: [], speed: 45, intensity: '$height', seed: 7 },
-    ],
-    params: [{ key: 'height', label: 'Flame height', type: 'number', default: 55, min: 10, max: 100, step: 5 }],
-    fps: 20,
-  }),
   builtin('aurora-night', {
     name: 'Aurora Night',
     emoji: '🌌',

@@ -84,6 +84,13 @@ test('findBuiltin("builtin-…") returns it; unknown -> undefined', () => {
   for (const p of BUILTIN_PROGRAMS) expect(findBuiltin(p.id)).toBe(p);
 });
 
+test('names are unique across every built-in (the Fire collection owns Campfire)', () => {
+  const names = BUILTIN_PROGRAMS.map((p) => p.name.toLowerCase());
+  expect(new Set(names).size).toBe(names.length);
+  expect(findBuiltin('builtin-campfire')).toBeUndefined();
+  expect(findBuiltin('builtin-fire-campfire')?.name).toBe('Campfire');
+});
+
 test('BUILTIN_PROGRAMS order is [the everyday ones, RED, FIRE, OCEAN, SUNSET, NEON, AURORA]', () => {
   const collections = [RED_COLLECTION, FIRE_COLLECTION, OCEAN_COLLECTION, SUNSET_COLLECTION, NEON_COLLECTION, AURORA_COLLECTION];
   const tail = collections.flat();
