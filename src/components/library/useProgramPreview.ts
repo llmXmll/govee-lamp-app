@@ -6,10 +6,13 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useSharedValue, type SharedValue } from 'react-native-reanimated';
 
-import type { RGB } from '@/lib/color';
+import { parseColorValue, type RGB } from '@/lib/color';
 import { defaultParamValues } from '@/lib/engine/normalize';
 import type { ParamValues, ProgramSpec } from '@/lib/engine/program';
 import { renderFrame } from '@/lib/engine/render';
+import type { Frame } from '@/lib/govee/types';
+import { INITIAL_LAMP_STATE } from '@/lib/lamp/service';
+import { previewColorsFromState } from '@/lib/lamp/preview';
 
 /** Cards and the hero animate at this rate: enough to read the motion, light on the JS thread. */
 export const PREVIEW_FPS = 8;
@@ -17,20 +20,50 @@ export const PREVIEW_FPS = 8;
 const subscribers = new Set<() => void>();
 let timer: ReturnType<typeof setInterval> | null = null;
 
-function subscribe(fn: () => void): () => void {
+function unsubscribe(fn: () => void): void {
+  subscribers.delete(fn);
+  if (subscribers.size === 0 && timer) {
+    clearInterval(timer);
+    timer = null;
+  }
+}
+
+/**
+ * Runs `fn` on every preview tick (the one shared interval). A subscriber that throws is dropped so
+ * the others keep ticking and the interval survives. Returns unsubscribe.
+ */
+export function subscribePreviewTick(fn: () => void): () => void {
   subscribers.add(fn);
   if (!timer) {
     timer = setInterval(() => {
-      for (const s of [...subscribers]) s();
+      for (const s of [...subscribers]) {
+        try {
+          s();
+        } catch {
+          unsubscribe(s);
+        }
+      }
     }, 1000 / PREVIEW_FPS);
   }
-  return () => {
-    subscribers.delete(fn);
-    if (subscribers.size === 0 && timer) {
-      clearInterval(timer);
-      timer = null;
-    }
-  };
+  return () => unsubscribe(fn);
+}
+
+/**
+ * The still a card shows: the first frame of a rendered program; for a native program (which the
+ * lamp draws itself) the music colour, or the scene hint palette the lamp preview also uses.
+ */
+export function stillFrame(program: ProgramSpec, values: ParamValues, segments: number): Frame {
+  if (program.kind === 'native') {
+    const native = program.native;
+    const colorValue = native?.kind === 'music' ? native.color : undefined;
+    const resolved = colorValue?.startsWith('$') ? values[colorValue.slice(1)] : colorValue;
+    const color = typeof resolved === 'string' ? parseColorValue(resolved)?.rgb : undefined;
+    const colors = color
+      ? Array.from({ length: segments }, () => color)
+      : previewColorsFromState({ ...INITIAL_LAMP_STATE, on: true, scene: { code: native?.kind === 'scene' ? native.code : 0 } }, segments);
+    return { colors, brightness: 100 };
+  }
+  return renderFrame(program, 0, values, segments);
 }
 
 export type ProgramPreview = {
@@ -47,7 +80,7 @@ export type ProgramPreview = {
  */
 export function useProgramPreview(program: ProgramSpec | null, segments: number, params?: ParamValues, active = true): ProgramPreview {
   const values = useMemo(() => params ?? (program ? defaultParamValues(program) : {}), [params, program]);
-  const first = useMemo(() => (program ? renderFrame(program, 0, values, segments) : null), [program, values, segments]);
+  const first = useMemo(() => (program ? stillFrame(program, values, segments) : null), [program, values, segments]);
   const frame = useSharedValue<RGB[]>([]);
   // The clock starts once per program, so a param change mid-loop does not restart the motion.
   const startedAt = useRef(Date.now());
@@ -60,7 +93,7 @@ export function useProgramPreview(program: ProgramSpec | null, segments: number,
       frame.set([]);
       return;
     }
-    return subscribe(() => {
+    return subscribePreviewTick(() => {
       frame.set(renderFrame(program, Date.now() - startedAt.current, values, segments).colors);
     });
   }, [program, values, segments, active, frame]);

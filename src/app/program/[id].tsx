@@ -2,7 +2,7 @@
  * Program detail: the program in the room (live, from renderFrame), Play/Stop, its params, Duplicate,
  * Edit JSON (normalizeProgram warnings) and Delete for user programs.
  */
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -10,7 +10,7 @@ import { QUICK_COLORS } from '@/components/color/palettes';
 import { Slider } from '@/components/color/Slider';
 import { Swatches } from '@/components/color/Swatches';
 import { RoomLamp } from '@/components/lamp/RoomLamp';
-import { ActionRow, ConfirmSheet, Empty, groupTitleOf, Icon, JsonSheet, NavBar, useProgramPreview } from '@/components/library';
+import { ActionRow, ConfirmSheet, Empty, groupTitleOf, Icon, JsonSheet, NavBar, stashWarnings, takeWarnings, useProgramPreview } from '@/components/library';
 import { AppText, Button, Card, PressableScale, Screen, SwitchRow } from '@/components/ui';
 import { Colors, HitTarget, Radius, Spacing } from '@/constants/theme';
 import { usePlayerState } from '@/hooks/usePlayer';
@@ -66,8 +66,10 @@ function ProgramDetail({ program, isUser }: { program: LightProgram; isUser: boo
   const [params, setParams] = useState<ParamValues>(() => (active ? playerState.params : defaultParamValues(program)));
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [warnings, setWarnings] = useState<string[]>([]);
-  const preview = useProgramPreview(program, segments, params);
+  // Warnings stashed by an Edit JSON that landed here (a built-in's edit saves a copy and navigates).
+  const [warnings, setWarnings] = useState<string[]>(() => takeWarnings(program.id));
+  const focused = useIsFocused();
+  const preview = useProgramPreview(program, segments, params, focused);
   const json = useMemo(() => JSON.stringify(specOf(program), null, 2), [program]);
 
   const setParam = (key: string, value: string | number | boolean) => {
@@ -94,13 +96,14 @@ function ProgramDetail({ program, isUser }: { program: LightProgram; isUser: boo
       return { error: 'That is not valid JSON.' };
     }
     const result = normalizeProgram(parsed);
-    setWarnings(result.warnings);
     const now = Date.now();
     if (isUser) {
+      setWarnings(result.warnings);
       updateProgram(program.id, { ...result.program, updatedAt: now });
     } else {
       const copy: LightProgram = { ...result.program, id: newId('prog'), version: PROGRAM_VERSION, createdBy: 'user', createdAt: now, updatedAt: now };
       addProgram(copy);
+      stashWarnings(copy.id, result.warnings);
       router.replace(`/program/${copy.id}`);
     }
     return {};

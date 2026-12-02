@@ -9,7 +9,7 @@ const mine: LightProgram = { id: 'prog-1', name: 'Mine', kind: 'static', layers:
 describe('Library program groups', () => {
   it('orders the collections Red, Ocean, Sunset, Neon, Aurora', () => {
     expect(COLLECTIONS.map((c) => c.id)).toEqual(['red', 'ocean', 'sunset', 'neon', 'aurora']);
-    expect(COLLECTIONS[0].programs).toBe(RED_COLLECTION);
+    expect(COLLECTIONS[0].programs).toEqual(RED_COLLECTION);
   });
 
   it('everyday built-ins are the built-ins outside every collection', () => {
@@ -24,6 +24,17 @@ describe('Library program groups', () => {
     const groups = programGroups([mine, { ...mine, id: 'prog-2', name: 'Newer' }]);
     expect(groups[groups.length - 1].title).toBe(USER_GROUP_TITLE);
     expect(groups[groups.length - 1].programs.map((p) => p.id)).toEqual(['prog-2', 'prog-1']);
+  });
+
+  it('puts a Fire collection (ids builtin-fire-…, tag fire) right after Red', () => {
+    const fire: LightProgram = { id: 'builtin-fire-embers', name: 'Embers', kind: 'static', layers: [], createdBy: 'builtin', tags: ['fire'] };
+    const tagged: LightProgram = { id: 'builtin-hearth', name: 'Hearth', kind: 'static', layers: [], createdBy: 'builtin', tags: ['fire'] };
+    const groups = programGroups([], [...BUILTIN_PROGRAMS, fire, tagged]);
+    expect(groups.map((g) => g.id)).toEqual(['red', 'fire', 'ocean', 'sunset', 'neon', 'aurora', 'everyday']);
+    expect(groups[1].title).toBe('Fire collection');
+    expect(groups[1].programs.map((p) => p.id)).toEqual(['builtin-fire-embers', 'builtin-hearth']);
+    expect(groups.find((g) => g.id === 'everyday')!.programs).not.toContain(tagged);
+    expect(programGroups([]).map((g) => g.id)).not.toContain('fire');
   });
 
   it('names the group a program belongs to', () => {

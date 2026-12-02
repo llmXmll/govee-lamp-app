@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
+import type { RGB } from '@/lib/color';
 import type { LightProgram } from '@/lib/engine/program';
-import type { PanelSpec } from '@/lib/panels/panel';
+import type { PanelSpec, Widget } from '@/lib/panels/panel';
 
 import { PanelRenderer, type PanelDeps } from './PanelRenderer';
 
@@ -19,6 +20,7 @@ const program: LightProgram = {
 };
 
 const increment = { nativeEvent: { actionName: 'increment' } };
+const activate = { nativeEvent: { actionName: 'activate' } };
 
 function makeDeps() {
   const deps = {
@@ -27,7 +29,7 @@ function makeDeps() {
       setBrightness: jest.fn(async (_percent: number) => undefined),
       setWhite: jest.fn(async (_kelvin: number) => undefined),
       setColor: jest.fn(async () => undefined),
-      setSegments: jest.fn(async () => undefined),
+      setSegments: jest.fn(async (_colors: (RGB | null)[]) => undefined),
       playScene: jest.fn(async () => undefined),
     },
     player: {
@@ -140,5 +142,41 @@ describe('PanelRenderer', () => {
     await render(<PanelRenderer panel={spec} deps={deps} />);
     expect(screen.getByTestId('panel-w-1-1')).toBeOnTheScreen();
     expect(screen.getByTestId('panel-w-0-0')).toBeOnTheScreen();
+  });
+
+  it('colorPicker for the lamp sets the lamp colour', async () => {
+    const deps = makeDeps();
+    await render(<PanelRenderer panel={panel([{ type: 'colorPicker', label: 'Tint', target: 'lamp' }])} deps={deps} />);
+    await fireEvent(screen.getByTestId('panel-w-0-0'), 'accessibilityAction', increment);
+    expect(deps.lamp.setColor).toHaveBeenCalledWith({ r: expect.any(Number), g: expect.any(Number), b: expect.any(Number) });
+    expect(deps.player.setParam).not.toHaveBeenCalled();
+  });
+
+  it('colorPicker for a program param sets the param to a hex colour', async () => {
+    const deps = makeDeps();
+    const widget = { type: 'colorPicker' as const, label: 'Tint', target: 'programParam' as const, programId: program.id, paramKey: 'tint' };
+    await render(<PanelRenderer panel={panel([widget])} deps={deps} />);
+    await fireEvent(screen.getByTestId('panel-w-0-0'), 'accessibilityAction', increment);
+    expect(deps.player.setParam).toHaveBeenCalledWith('tint', expect.stringMatching(/^#[0-9a-f]{6}$/));
+    expect(deps.lamp.setColor).not.toHaveBeenCalled();
+  });
+
+  it('segmentPainter paints the lamp segments', async () => {
+    const deps = makeDeps();
+    await render(<PanelRenderer panel={panel([{ type: 'segmentPainter', label: 'Paint' }])} deps={deps} segments={15} />);
+    await fireEvent(screen.getByTestId('panel-w-0-0-seg-3'), 'accessibilityAction', activate);
+    expect(deps.lamp.setSegments).toHaveBeenCalledTimes(1);
+    const next = deps.lamp.setSegments.mock.calls[0]![0];
+    expect(next).toHaveLength(15);
+    expect(next[3]).toEqual({ r: expect.any(Number), g: expect.any(Number), b: expect.any(Number) });
+  });
+
+  it('a malformed widget does not crash the panel', async () => {
+    const deps = makeDeps();
+    const bogus = { type: 'bogus', label: 'What' } as unknown as Widget;
+    await render(<PanelRenderer panel={panel([bogus, { type: 'note', text: 'still here' }])} deps={deps} />);
+    expect(screen.getByText('still here')).toBeOnTheScreen();
+    expect(screen.getByTestId('panel-w-0-0')).toBeOnTheScreen();
+    expect(screen.getByText('Unsupported control')).toBeOnTheScreen();
   });
 });

@@ -14,6 +14,8 @@ export type ProgramGridProps = {
   width: number;
   segments: number;
   playingId: string | null;
+  /** False while the screen is not shown: cards freeze on their stills. */
+  active?: boolean;
   onOpen: (program: LightProgram) => void;
   onLongPress?: (program: LightProgram) => void;
   onPlay: (program: LightProgram) => void;
@@ -24,7 +26,7 @@ const COLUMNS = 2;
 const GAP = Spacing.md;
 
 /** A titled 2-column grid of ProgramCards: equal widths and gaps, a short last row on the leading edge. */
-export function ProgramGrid({ title, hint, programs, width, segments, playingId, onOpen, onLongPress, onPlay, onStop }: ProgramGridProps) {
+export function ProgramGrid({ title, hint, programs, width, segments, playingId, active = true, onOpen, onLongPress, onPlay, onStop }: ProgramGridProps) {
   const cardWidth = gridItemWidth(width, COLUMNS, GAP);
   if (programs.length === 0) return null;
   return (
@@ -39,6 +41,7 @@ export function ProgramGrid({ title, hint, programs, width, segments, playingId,
             width={cardWidth}
             segments={segments}
             playing={playingId === program.id}
+            active={active}
             onPress={() => onOpen(program)}
             onLongPress={onLongPress ? () => onLongPress(program) : undefined}
             onPlay={() => onPlay(program)}

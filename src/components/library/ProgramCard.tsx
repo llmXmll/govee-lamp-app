@@ -16,6 +16,8 @@ export type ProgramCardProps = {
   segments: number;
   /** This program is the one on the lamp: red outline, solid "Playing" chip. */
   playing: boolean;
+  /** False while the screen is not shown: the preview freezes on its still (default true). */
+  active?: boolean;
   onPress: () => void;
   onLongPress?: () => void;
   onPlay: () => void;
@@ -34,8 +36,8 @@ const DESCRIPTION_LINES = 2;
  * The mockup's gallery card (md): a live RoomLamp, the name, a two-line description and a Play chip.
  * Tap the card for the program's detail; tap the chip to play or stop it. No emoji.
  */
-export const ProgramCard = memo(function ProgramCard({ program, width, segments, playing, onPress, onLongPress, onPlay, onStop, testID }: ProgramCardProps) {
-  const preview = useProgramPreview(program, segments);
+export const ProgramCard = memo(function ProgramCard({ program, width, segments, playing, active = true, onPress, onLongPress, onPlay, onStop, testID }: ProgramCardProps) {
+  const preview = useProgramPreview(program, segments, undefined, active);
   return (
     <PressableScale
       testID={testID}

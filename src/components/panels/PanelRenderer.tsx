@@ -110,6 +110,13 @@ function WidgetView({ widget, deps, segments, testID }: WidgetProps) {
           {widget.text}
         </AppText>
       );
+    default:
+      // A widget kind this build does not know (newer data): say so instead of crashing the panel.
+      return (
+        <AppText variant="caption" color="textFaint" testID={testID}>
+          Unsupported control
+        </AppText>
+      );
   }
 }
 
