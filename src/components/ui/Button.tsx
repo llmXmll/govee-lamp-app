@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Colors, Radius, Spacing } from '@/constants/theme';
@@ -12,8 +13,8 @@ export type ButtonProps = {
   onPress?: () => void;
   variant?: ButtonVariant;
   size?: 'sm' | 'md' | 'lg';
-  /** Emoji or short glyph shown before the label. */
-  icon?: string;
+  /** Short glyph (text) or an element (an SF Symbol) shown before the label. */
+  icon?: string | ReactNode;
   loading?: boolean;
   disabled?: boolean;
   full?: boolean;
@@ -79,9 +80,7 @@ export function Button({
           <ActivityIndicator color={Colors[FG[variant]]} />
         ) : (
           <>
-            {icon ? (
-              <AppText variant={size === 'lg' ? 'h3' : 'body'}>{icon}</AppText>
-            ) : null}
+            {typeof icon === 'string' ? <AppText variant={size === 'lg' ? 'h3' : 'body'}>{icon}</AppText> : (icon ?? null)}
             <AppText variant={size === 'sm' ? 'caption' : size === 'lg' ? 'h3' : 'body'} color={FG[variant]} style={styles.label}>
               {label}
             </AppText>
