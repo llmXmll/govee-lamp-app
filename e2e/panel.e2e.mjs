@@ -18,7 +18,7 @@ const PANEL = {
         { type: 'toggle', label: 'Lamp', onAction: { kind: 'power', on: true }, offAction: { kind: 'power', on: false } },
         { type: 'slider', label: 'Brightness', target: 'brightness' },
         { type: 'palette', label: 'Moods', colors: ['#ff0000', '#ff7a00', '#ffb547'] },
-        { type: 'program', label: 'Campfire', programId: 'builtin-campfire' },
+        { type: 'program', label: 'Campfire', programId: 'builtin-fire-campfire' },
         { type: 'scene', label: 'Sunrise', code: 7 },
         { type: 'note', text: 'Popcorn first.' },
       ],
