@@ -1,0 +1,135 @@
+/**
+ * Pure helpers behind the Studio screen (no React Native imports): segment fills, the Effects
+ * draft as a ProgramSpec, scene search and grouping, and the knob labels.
+ */
+import { clamp, mix, type RGB } from '@/lib/color';
+import { EFFECT_TYPES, type EffectType, type ProgramSpec } from '@/lib/engine/program';
+import type { SceneInfo } from '@/lib/govee/scenes';
+
+export type Direction = 'up' | 'down' | 'bounce';
+
+export type DraftOptions = {
+  effect: EffectType;
+  /** "#rrggbb" palette, bottom first for gradient/segments; up to 6. */
+  colors: string[];
+  /** 0-100 */
+  speed: number;
+  /** 0-100 */
+  intensity: number;
+  direction: Direction;
+  /** Defaults to the effect's friendly name. */
+  name?: string;
+};
+
+/** Friendly names for the effect chips. */
+export const EFFECT_LABELS: Record<EffectType, string> = {
+  solid: 'Solid',
+  gradient: 'Gradient',
+  rainbow: 'Rainbow',
+  breathe: 'Breathe',
+  colorCycle: 'Colour cycle',
+  wave: 'Wave',
+  chase: 'Chase',
+  meteor: 'Meteor',
+  sparkle: 'Sparkle',
+  fire: 'Fire',
+  strobe: 'Strobe',
+  aurora: 'Aurora',
+  segments: 'Segments',
+  keyframes: 'Keyframes',
+};
+
+/** Effects offered in Studio: everything but keyframes (a timeline needs the JSON editor). */
+export const STUDIO_EFFECTS: EffectType[] = EFFECT_TYPES.filter((e) => e !== 'keyframes');
+
+const STATIC_EFFECTS: ReadonlySet<EffectType> = new Set<EffectType>(['solid', 'gradient', 'segments']);
+
+/** Effects that ignore a palette (they bring their own colours). */
+export const PALETTE_FREE: ReadonlySet<EffectType> = new Set<EffectType>(['rainbow', 'fire', 'aurora']);
+
+/** Effects that move along the lamp, so direction matters. */
+export const DIRECTIONAL: ReadonlySet<EffectType> = new Set<EffectType>(['rainbow', 'wave', 'chase', 'meteor', 'colorCycle']);
+
+export const MAX_PALETTE = 6;
+
+/** n colours from a (index 0, the bottom) to b (the top). */
+export function gradientFill(a: RGB, b: RGB, n: number): RGB[] {
+  const count = Math.max(0, Math.floor(n));
+  if (count === 0) return [];
+  if (count === 1) return [{ ...a }];
+  return Array.from({ length: count }, (_, i) => mix(a, b, i / (count - 1)));
+}
+
+/** The bottom half copied onto the top half (a middle segment, with an odd count, stays). */
+export function mirrorBottomToTop(colors: RGB[]): RGB[] {
+  const n = colors.length;
+  const out = colors.map((c) => ({ ...c }));
+  for (let i = 0; i < Math.floor(n / 2); i++) out[n - 1 - i] = { ...colors[i]! };
+  return out;
+}
+
+/** Fills `mask` (bit i = segment i) with the brush. */
+export function paintMask(colors: RGB[], mask: number, brush: RGB): RGB[] {
+  return colors.map((c, i) => (mask & (1 << i) ? { ...brush } : c));
+}
+
+const pct = (v: number) => clamp(Math.round(Number.isFinite(v) ? v : 50), 0, 100);
+
+/**
+ * The Effects draft as a program: one layer, with speed and intensity as `$speed` / `$intensity`
+ * params so a draft already playing on the lamp is retuned with `player.setParam` (no restart).
+ */
+export function draftProgram(opts: DraftOptions): ProgramSpec {
+  const colors = PALETTE_FREE.has(opts.effect) ? [] : opts.colors.slice(0, MAX_PALETTE);
+  return {
+    name: opts.name?.trim() || EFFECT_LABELS[opts.effect],
+    kind: STATIC_EFFECTS.has(opts.effect) ? 'static' : 'animated',
+    layers: [{ effect: opts.effect, colors, speed: '$speed', intensity: '$intensity', direction: opts.direction }],
+    params: [
+      { key: 'speed', label: 'Speed', type: 'number', default: pct(opts.speed), min: 0, max: 100, step: 1 },
+      { key: 'intensity', label: 'Intensity', type: 'number', default: pct(opts.intensity), min: 0, max: 100, step: 1 },
+    ],
+  };
+}
+
+/** One line under the preview's name: "Wave · 3 colours · up". */
+export function describeDraft(opts: DraftOptions): string {
+  const parts = [EFFECT_LABELS[opts.effect]];
+  if (!PALETTE_FREE.has(opts.effect)) {
+    const n = Math.min(MAX_PALETTE, opts.colors.length);
+    parts.push(`${n} ${n === 1 ? 'colour' : 'colours'}`);
+  }
+  if (DIRECTIONAL.has(opts.effect)) parts.push(opts.direction);
+  return parts.join(' · ');
+}
+
+/** Scenes whose name or category contains the query (case-insensitive, trimmed); all for an empty query. */
+export function filterScenes(query: string, scenes: SceneInfo[]): SceneInfo[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return scenes;
+  return scenes.filter((s) => s.name.toLowerCase().includes(q) || (s.category ?? 'other').includes(q));
+}
+
+export type SceneCategory = NonNullable<SceneInfo['category']>;
+export type SceneGroup = { category: SceneCategory; label: string; scenes: SceneInfo[] };
+
+const CATEGORY_ORDER: { category: SceneCategory; label: string }[] = [
+  { category: 'calm', label: 'Calm' },
+  { category: 'nature', label: 'Nature' },
+  { category: 'party', label: 'Party' },
+  { category: 'white', label: 'White' },
+  { category: 'other', label: 'Other' },
+];
+
+/** Scenes grouped by category in a fixed order (empty groups left out). */
+export function groupScenes(scenes: SceneInfo[]): SceneGroup[] {
+  return CATEGORY_ORDER.map(({ category, label }) => ({
+    category,
+    label,
+    scenes: scenes.filter((s) => (s.category ?? 'other') === category),
+  })).filter((g) => g.scenes.length > 0);
+}
+
+/** Speed 50 is the engine's 1.0×. */
+export const formatSpeed = (speed: number): string => `${(pct(speed) / 50).toFixed(1)}×`;
+export const formatPercent = (v: number): string => `${Math.round(v)}%`;
