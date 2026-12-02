@@ -142,6 +142,102 @@ export function linearLights(colors: RGB[], brightness: number, on: boolean, gai
   return out;
 }
 
+/** Linear light -> display value 0..1 through the filmic curve, table-free: runs on the UI thread. */
+export function tone01(x: number): number {
+  'worklet';
+  if (!(x > 0)) return 0;
+  const y = 1 - Math.exp(-x);
+  return y <= 0.0031308 ? y * 12.92 : 1.055 * Math.pow(y, 1 / 2.4) - 0.055;
+}
+/** `toneRGB` as 0..1 values, for the shader's uniforms (UI thread). */
+export function toneRGB01(r: number, g: number, b: number, spill: number): [number, number, number] {
+  'worklet';
+  const mx = Math.max(r, g, b);
+  if (mx > 1) {
+    const s = (mx - 1) * spill;
+    r += s;
+    g += 0.42 * s;
+    b += 0.12 * s;
+  }
+  return [tone01(r), tone01(g), tone01(b)];
+}
+
+/** The shader takes at most this many segments (the H8076 has 15). */
+export const MAX_SEGMENTS = 15;
+
+/**
+ * The per-frame, per-segment terms of the lamp body (the page's drawLamp colours), toned once per
+ * frame instead of once per pixel: bloom and haze colours, the bar's edge and hot core, the pole's
+ * backlit edges (15 RGB triples each, 0..1, unlit segments zero), the 16 segment boundaries on
+ * screen (bottom of segment 0 upward; beyond n the top repeats), the floor streak's and the foot
+ * rim's colour. `lights` is `linearLights(...)` (any length: missing segments are unlit, extra
+ * ones ignored). A worklet.
+ */
+export function segmentTerms(lights: ArrayLike<number>, n: number, geo: LampGeometry) {
+  'worklet';
+  const bloom = new Array<number>(MAX_SEGMENTS * 3).fill(0);
+  const haze = new Array<number>(MAX_SEGMENTS * 3).fill(0);
+  const edge = new Array<number>(MAX_SEGMENTS * 3).fill(0);
+  const core = new Array<number>(MAX_SEGMENTS * 3).fill(0);
+  const back = new Array<number>(MAX_SEGMENTS * 3).fill(0);
+  const count = Math.min(n, MAX_SEGMENTS, geo.seg.length);
+  const put = (out: number[], i: number, c: [number, number, number]) => {
+    out[i * 3] = c[0];
+    out[i * 3 + 1] = c[1];
+    out[i * 3 + 2] = c[2];
+  };
+  for (let i = 0; i < count; i++) {
+    const r = i * 3 + 2 < lights.length ? lights[i * 3] : 0;
+    const g = i * 3 + 2 < lights.length ? lights[i * 3 + 1] : 0;
+    const b = i * 3 + 2 < lights.length ? lights[i * 3 + 2] : 0;
+    put(edge, i, toneRGB01(r * 1.1 + 0.004, g * 1.1 + 0.004, b * 1.1 + 0.005, 0.15));
+    put(core, i, toneRGB01(r * 2.2 + 0.006, g * 2.2 + 0.006, b * 2.2 + 0.007, 0.3));
+    put(back, i, toneRGB01(r * 0.5, g * 0.5, b * 0.5, 0.1));
+    if (r + g + b < 0.0005) continue; // the page skips the glow of an unlit segment
+    put(bloom, i, toneRGB01(r * 0.9, g * 0.9, b * 0.9, 0.2));
+    put(haze, i, toneRGB01(r * 0.5, g * 0.5, b * 0.5, 0.1));
+  }
+  const segY = new Array<number>(MAX_SEGMENTS + 1).fill(0);
+  for (let i = 0; i <= MAX_SEGMENTS; i++) segY[i] = i < count ? geo.seg[i][0] : geo.seg[count - 1][1];
+  const r0 = lights.length >= 3 ? lights[0] : 0;
+  const g0 = lights.length >= 3 ? lights[1] : 0;
+  const b0 = lights.length >= 3 ? lights[2] : 0;
+  return {
+    bloom,
+    haze,
+    edge,
+    core,
+    back,
+    segY,
+    streak: toneRGB01(r0 * 0.9, g0 * 0.9, b0 * 0.9, 0.2),
+    rim: toneRGB01(r0 * 0.35, g0 * 0.35, b0 * 0.35, 0.2),
+  };
+}
+
+/**
+ * Where a new colour glide starts: the point the running glide (from -> to, at blend 0..1) had
+ * reached, so a change mid-glide never jumps. Lengths may differ (segment count change): missing
+ * values count as 0, and the result is as long as the longer input.
+ */
+export function glideFrom(from: ArrayLike<number>, to: ArrayLike<number>, blend: number): number[] {
+  'worklet';
+  const len = Math.max(from.length, to.length);
+  const out = new Array<number>(len);
+  for (let i = 0; i < len; i++) {
+    const a = i < from.length ? from[i] : 0;
+    const b = i < to.length ? to[i] : 0;
+    out[i] = a + (b - a) * blend;
+  }
+  return out;
+}
+
+/** The mockup's breathe: one swell per 4.2 s, 0.86 + 0.14 sin, quantised to 1/40 (a redraw only on a visible step). */
+export const BREATHE_MS = 4200;
+export function breatheAt(tMs: number): number {
+  const k = 0.86 + 0.14 * Math.sin((tMs / BREATHE_MS) * Math.PI * 2);
+  return Math.round(k * 40) / 40;
+}
+
 /** Thumbnail exposure as on the page: the brightest linear channel lands at 0.9, gaining at most 4x. */
 export function thumbExposure(colors: RGB[], brightness: number): number {
   let mx = 0;

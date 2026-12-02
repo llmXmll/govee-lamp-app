@@ -13,22 +13,12 @@
 import { Canvas, Fill, Shader, Skia } from '@shopify/react-native-skia';
 import { useEffect, useMemo, useState } from 'react';
 import { PixelRatio, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import {
-  Easing,
-  ReduceMotion,
-  useDerivedValue,
-  useReducedMotion,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withTiming,
-  type SharedValue,
-} from 'react-native-reanimated';
+import { Easing, ReduceMotion, useDerivedValue, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import { Colors, Motion, RoomLampArt } from '@/constants/theme';
 import { clamp, parseHex, toHex, type RGB } from '@/lib/color';
 
-import { camera, exposureFor, lampGeometry, linearLights, thumbExposure } from './roomLight';
+import { breatheAt, camera, exposureFor, glideFrom, lampGeometry, linearLights, MAX_SEGMENTS, segmentTerms, thumbExposure } from './roomLight';
 
 export type RoomLampProps = {
   /** One colour per segment, index 0 = bottom; length = lamp.profile.segments (7, 14 or 15). */
@@ -47,11 +37,9 @@ export type RoomLampProps = {
 
 /** Labels say this colour when the lamp is off (LampPreview's off gray). */
 const OFF_HEX = toHex(parseHex(Colors.textFaint)!);
-/** The shader takes at most this many segments (the H8076 has 15). */
-export const MAX_SEGMENTS = 15;
-/** The page's slow breathe: 0.86-1 over 4.2 s, never faster than one swell per 4.2 s. */
-const BREATHE_MS = 4200;
-const BREATHE_LOW = 0.86;
+export { MAX_SEGMENTS };
+/** The breathe is sampled at the mockup's 12 fps (and only redraws on a 1/40 step). */
+const BREATHE_FPS = 12;
 
 const byte = (hex: string): [number, number, number] => {
   const c = parseHex(hex)!;
@@ -78,6 +66,15 @@ uniform float expo;      // the room's exposure (roomLight.exposureFor); the lam
 uniform float3 L[15];    // linear light per segment (brightness and thumb exposure applied), index 0 = bottom
 uniform float4 lampY;    // lamp axis x, floor y, foot top y, pole top y (pt; roomLight.lampGeometry)
 uniform float4 lampW;    // pole width, bar width, foot rx, foot ry (pt)
+// Per-frame, per-segment terms toned once on the UI thread (roomLight.segmentTerms), 0..1 display:
+uniform float3 bloom[15]; // bloom colour (zero for an unlit segment)
+uniform float3 haze[15];  // haze colour
+uniform float3 edge[15];  // the bar's edge colour
+uniform float3 core[15];  // the bar's hot core
+uniform float3 back[15];  // the pole's backlit edges
+uniform float segY[16];   // screen y of the segment boundaries, bottom of segment 0 upward
+uniform float3 streak;    // the floor streak's colour
+uniform float3 rim;       // the foot rim's colour
 
 const float ROOM = 2.4;
 const float LX = 0.3;
@@ -159,6 +156,7 @@ float heightAt(float py) {
 // The page's radial glow: stops 0:a, 0.3:0.42a, 0.65:0.1a, 1:0, in an rx x ry ellipse.
 float glowAlpha(float2 p, float2 c, float rx, float ry, float a) {
   if (rx < 0.5 || a <= 0.002) return 0.0;
+  if (abs(p.x - c.x) >= rx || abs(p.y - c.y) >= ry) return 0.0;
   float2 q = float2(p.x - c.x, (p.y - c.y) * rx / ry);
   float d = length(q) / rx;
   if (d >= 1.0) return 0.0;
@@ -176,7 +174,7 @@ float3 drawLamp(float2 p, float3 rgb) {
   float x = lampY.x, floorY = lampY.y, baseY = lampY.z, topY = lampY.w;
   float pw = lampW.x, sw = lampW.y, rx = lampW.z, ry = lampW.w;
   float px = 1.0 / dpr;
-  float hair = max(px, 1.0 / dpr);
+  float hair = max(px, 1.0); // the page's max(1, dpr) device pixels: one point
   float segH = (SEG1 - SEG0) / n;
   // contact shadow under the foot
   { float2 q = float2(p.x - x, (p.y - floorY) * rx / ry);
@@ -189,14 +187,13 @@ float3 drawLamp(float2 p, float3 rgb) {
       float2 q = float2(p.x - x, (p.y - floorY) * rxs / len);
       float d = length(q) / rxs;
       float a = d < 0.5 ? mix(0.16, 0.05, d / 0.5) : d < 1.0 ? mix(0.05, 0.0, (d - 0.5) / 0.5) : 0.0;
-      rgb += toneRGB(L[0] * 0.9, 0.2) * a; } }
+      rgb += streak * a; } }
   // foot: a dark ellipse with a rim lit by the bottom segment
   { float e = length(float2((p.x - x) / rx, (p.y - baseY) / ry));
     float inside = clamp((1.0 - e) * min(rx, ry) / px + 0.5, 0.0, 1.0);
     rgb = mix(rgb, ${f3(byte(Colors.roomFoot))}, inside);
-    float3 rim = max(toneRGB(L[0] * 0.35, 0.2), ${f3(byte(Colors.roomRim))});
     float ring = 1.0 - clamp((abs(1.0 - e) * min(rx, ry) - 0.5 * hair) / px + 0.5, 0.0, 1.0);
-    rgb = mix(rgb, rim, 0.9 * ring); }
+    rgb = mix(rgb, max(rim, ${f3(byte(Colors.roomRim))}), 0.9 * ring); }
   // pole, backlit by the walls on both edges
   { float inPole = cover(p.x, x - pw * 0.5, x + pw * 0.5, px) * cover(p.y, topY, baseY, px);
     rgb = mix(rgb, ${f3(byte(Colors.roomPole))}, inPole); }
@@ -205,36 +202,39 @@ float3 drawLamp(float2 p, float3 rgb) {
   int seg = int(floor(fi));
   bool inBar = fi >= 0.0 && fi < n;
   if (inBar) {
-    float3 Ls = float3(0.0);
-    for (int i = 0; i < 15; i++) { if (i == seg) Ls = L[i]; }
+    // this segment's toned terms (a uniform array takes only a constant index: pick in a loop)
+    float3 edgeC = float3(0.0), coreC = float3(0.0), backC = float3(0.0);
+    for (int i = 0; i < 15; i++) { if (i == seg) { edgeC = edge[i]; coreC = core[i]; backC = back[i]; } }
     float edgeL = cover(p.x, x - pw * 0.5, x - pw * 0.5 + hair, px) + cover(p.x, x + pw * 0.5 - hair, x + pw * 0.5, px);
-    rgb = mix(rgb, toneRGB(Ls * 0.5, 0.1), 0.85 * clamp(edgeL, 0.0, 1.0));
+    rgb = mix(rgb, backC, 0.85 * clamp(edgeL, 0.0, 1.0));
     // the segments behind one frosted diffuser: edge colour plus a hot core, no gaps between them
     float inEdge = cover(p.x, x - sw * 0.5, x + sw * 0.5, px);
     float inCore = cover(p.x, x - sw * 0.22, x + sw * 0.22, px);
-    rgb = mix(rgb, toneRGB(Ls * 1.1 + float3(0.004, 0.004, 0.005), 0.15), inEdge);
-    rgb = mix(rgb, toneRGB(Ls * 2.2 + float3(0.006, 0.006, 0.007), 0.3), inCore);
+    rgb = mix(rgb, edgeC, inEdge);
+    rgb = mix(rgb, coreC, inCore);
     // a faint dip where two segments meet (the diffuser blends them)
-    float boundary = screenY(SEG0 + floor(fi + 0.5) * segH);
-    float nearest = floor(fi + 0.5);
-    if (nearest >= 1.0 && nearest < n) {
+    int nearest = int(floor(fi + 0.5));
+    if (nearest >= 1 && float(nearest) < n) {
+      float boundary = 0.0;
+      for (int i = 1; i < 15; i++) { if (i == nearest) boundary = segY[i]; }
       float dip = cover(p.y, boundary - 0.5 * hair, boundary + 0.25 * hair, px) * inEdge;
       rgb *= 1.0 - 0.25 * dip; }
   }
   // the cap on top of the pole
   { float inCap = cover(p.x, x - pw * 0.5 - px, x + pw * 0.5 + px, px) * cover(p.y, topY - pw * 0.4, topY + pw * 0.1, px);
     rgb = mix(rgb, ${f3(byte(Colors.roomCap))}, inCap); }
-  // bloom around each segment, and haze: light scattered in the air around the bar (lighter)
+  // bloom around each segment, and haze: light scattered in the air around the bar (lighter).
+  // Colours were toned once per frame; the glow falloff is tested before any colour work.
   for (int i = 0; i < 15; i++) {
     if (float(i) >= n) break;
-    float3 Li = L[i];
-    if (Li.r + Li.g + Li.b < 0.0005) continue;
-    float y0 = screenY(SEG0 + float(i) * segH);
-    float y1 = screenY(SEG0 + (float(i) + 1.0) * segH);
+    float y0 = segY[i];
+    float y1 = segY[i + 1];
     float segPx = y0 - y1;
     float2 c = float2(x, (y0 + y1) * 0.5);
-    rgb += toneRGB(Li * 0.9, 0.2) * glowAlpha(p, c, max(pw * 2.6, segPx * 1.3), segPx * 1.25, 0.55);
-    rgb += toneRGB(Li * 0.5, 0.1) * glowAlpha(p, c, max(pw * 9.0, segPx * 4.5), segPx * 2.6, 0.1);
+    float ab = glowAlpha(p, c, max(pw * 2.6, segPx * 1.3), segPx * 1.25, 0.55);
+    if (ab > 0.0) rgb += bloom[i] * ab;
+    float ah = glowAlpha(p, c, max(pw * 9.0, segPx * 4.5), segPx * 2.6, 0.1);
+    if (ah > 0.0) rgb += haze[i] * ah;
   }
   return rgb;
 }
@@ -280,12 +280,60 @@ function roomEffect() {
   return effect;
 }
 
-/** Linear lights padded to the shader's 15 triples, scaled by `k`. */
-function padLights(lights: Float32Array, k: number): number[] {
+/** Linear lights padded to the shader's 15 triples. */
+function padLights(lights: ArrayLike<number>): number[] {
   'worklet';
   const out = new Array<number>(MAX_SEGMENTS * 3).fill(0);
-  for (let i = 0; i < lights.length && i < out.length; i++) out[i] = lights[i] * k;
+  for (let i = 0; i < lights.length && i < out.length; i++) out[i] = lights[i];
   return out;
+}
+
+export type RoomUniforms = ReturnType<typeof roomUniforms>;
+/**
+ * The shader's uniforms for one frame: the room's camera and exposure, the lamp's screen geometry,
+ * the 15 linear lights (breathe applied) and the per-segment toned terms. A worklet: with a
+ * player's `animatedFrame` this runs on the UI thread per frame, never in React.
+ */
+export function roomUniforms(input: {
+  lights: ArrayLike<number>;
+  breathe: number;
+  n: number;
+  cam: ReturnType<typeof camera>;
+  geo: ReturnType<typeof lampGeometry>;
+  width: number;
+  height: number;
+  aspect: number;
+  dpr: number;
+  expo: number;
+}) {
+  'worklet';
+  const { lights, breathe, n, cam, geo, width, height, aspect, dpr, expo } = input;
+  const L = padLights(lights);
+  for (let i = 0; i < L.length; i++) L[i] *= breathe;
+  const t = segmentTerms(L, n, geo);
+  return {
+    res: [width, height],
+    F: cam.F,
+    R: cam.R,
+    U: cam.U,
+    C: cam.C,
+    tanH: cam.tanH,
+    aspect,
+    n,
+    dpr,
+    expo,
+    L,
+    lampY: [geo.x, geo.floorY, geo.base, geo.top],
+    lampW: [geo.pole, geo.bar, geo.baseRx, geo.baseRy],
+    bloom: t.bloom,
+    haze: t.haze,
+    edge: t.edge,
+    core: t.core,
+    back: t.back,
+    segY: t.segY,
+    streak: t.streak,
+    rim: t.rim,
+  };
 }
 
 /** Default size before the first layout (the hero's width). */
@@ -308,62 +356,40 @@ export function RoomLamp({ colors, brightness, on, size = 'md', animatedFrame, e
   // Thumbnail exposure scales the lamp's light itself (the page's addLight); the room's exposure is separate.
   const gain = mode === 'thumb' ? thumbExposure(colors, brightness) : 1;
   const expo = exposureFor(n, aspect);
-  const lights = useMemo(() => Array.from(linearLights(colors, brightness, on, gain)), [colors, brightness, on, gain]);
+  const lights = useMemo(() => padLights(linearLights(colors, brightness, on, gain)), [colors, brightness, on, gain]);
+  const lit = on && brightness > 0 && lights.some((v) => v > 0);
 
-  // Colour changes glide (Motion.gentle; Reduce Motion jumps): the previous lights fade into the new.
+  // Colour changes glide (Motion.gentle; Reduce Motion jumps) from wherever the last glide was.
   const from = useSharedValue(lights);
   const to = useSharedValue(lights);
   const blend = useSharedValue(1);
   useEffect(() => {
-    from.value = to.value.map((v, i) => v + (to.value[i] - v) * blend.value);
+    from.value = glideFrom(from.value, to.value, blend.value);
     to.value = lights;
     blend.value = 0;
     blend.value = withTiming(1, { duration: Motion.gentle.duration, easing: Easing.inOut(Easing.quad), reduceMotion: ReduceMotion.System });
   }, [lights, from, to, blend]);
 
-  // The page's slow breathe, unless Reduce Motion is on.
+  // The mockup's slow breathe, sampled at 12 fps in 1/40 steps, only while lit and motion is allowed;
+  // cleared on unmount (an off or dark lamp never animates).
   const breathe = useSharedValue(1);
   useEffect(() => {
-    if (reducedMotion) {
+    if (reducedMotion || !lit) {
       breathe.value = 1;
       return;
     }
-    breathe.value = withRepeat(
-      withSequence(
-        withTiming(BREATHE_LOW, { duration: BREATHE_MS / 2, easing: Easing.inOut(Easing.sin) }),
-        withTiming(1, { duration: BREATHE_MS / 2, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-    );
-  }, [reducedMotion, breathe]);
+    const t0 = Date.now();
+    const id = setInterval(() => {
+      const k = breatheAt(Date.now() - t0);
+      if (k !== breathe.value) breathe.value = k;
+    }, 1000 / BREATHE_FPS);
+    return () => clearInterval(id);
+  }, [reducedMotion, lit, breathe]);
 
   const uniforms = useDerivedValue(() => {
     const frame = animatedFrame?.value;
-    let L: number[];
-    if (frame && frame.length > 0) {
-      L = padLights(linearLights(frame, brightness, on, gain), breathe.value);
-    } else {
-      const a = from.value;
-      const b = to.value;
-      const t = blend.value;
-      L = new Array<number>(MAX_SEGMENTS * 3).fill(0);
-      for (let i = 0; i < b.length && i < L.length; i++) L[i] = (a[i] + (b[i] - a[i]) * t) * breathe.value;
-    }
-    return {
-      res: [width, height],
-      F: cam.F,
-      R: cam.R,
-      U: cam.U,
-      C: cam.C,
-      tanH: cam.tanH,
-      aspect,
-      n,
-      dpr,
-      expo,
-      L,
-      lampY: [geo.x, geo.floorY, geo.base, geo.top],
-      lampW: [geo.pole, geo.bar, geo.baseRx, geo.baseRy],
-    };
+    const l = frame && frame.length > 0 ? linearLights(frame, brightness, on, gain) : glideFrom(from.value, to.value, blend.value);
+    return roomUniforms({ lights: l, breathe: breathe.value, n, cam, geo, width, height, aspect, dpr, expo });
   });
 
   const onLayout = fixed

@@ -13,7 +13,7 @@ import { useAnimatedReaction, useReducedMotion, type SharedValue } from 'react-n
 import { Colors, RoomLampArt } from '@/constants/theme';
 import { clamp, parseHex, toHex, type RGB } from '@/lib/color';
 
-import { camera, exposureFor, lampGeometry, lightMatrix, linearLights, shadeRoom, thumbExposure, toneRGB, type LampGeometry, type LightMatrix } from './roomLight';
+import { breatheAt, exposureFor, lampGeometry, lightMatrix, linearLights, MAX_SEGMENTS, shadeRoom, thumbExposure, toneRGB, type LampGeometry, type LightMatrix } from './roomLight';
 
 export type RoomLampProps = {
   colors: RGB[];
@@ -26,9 +26,7 @@ export type RoomLampProps = {
 };
 
 const OFF_HEX = toHex(parseHex(Colors.textFaint)!);
-export const MAX_SEGMENTS = 15;
-const BREATHE_MS = 4200;
-const BREATHE_LOW = 0.86;
+export { MAX_SEGMENTS };
 /** Redraw rate of the breathe (the page's 12 fps). */
 const BREATHE_FPS = 12;
 /** The buffer is this much smaller than the CSS size, and at most this many pixels (the page's numbers). */
@@ -191,8 +189,13 @@ function drawLamp(s: Stage, L: Float32Array) {
   ctx.globalCompositeOperation = 'source-over';
 }
 
-/** Paints one lamp frame: the room (exposed), then the lamp (from the light as it is). */
-function paint(s: Stage, lights: Float32Array) {
+/** Paints one lamp frame scaled by the breathe `k`: the room (exposed), then the lamp (from the light as it is). */
+function paint(s: Stage, unscaled: Float32Array, k = 1) {
+  let lights = unscaled;
+  if (k !== 1) {
+    lights = new Float32Array(unscaled.length);
+    for (let i = 0; i < unscaled.length; i++) lights[i] = unscaled[i] * k;
+  }
   shadeRoom(s.room, lights, s.expo, s.img.data);
   s.bctx.putImageData(s.img, 0, 0);
   s.ctx.globalCompositeOperation = 'source-over';
@@ -232,6 +235,8 @@ export function RoomLamp({ colors, brightness, on, size = 'md', animatedFrame, e
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stageRef = useRef<Stage | null>(null);
   const lastRef = useRef<Float32Array | null>(null);
+  /** The current breathe factor: every paint, from props or a player, is scaled by it (no flicker). */
+  const breatheRef = useRef(1);
 
   const mode = exposure ?? (size === 'lg' ? 'stage' : 'thumb');
   // Thumbnail exposure scales the lamp's light itself (the page's addLight); the room's exposure is the stage's.
@@ -243,14 +248,14 @@ export function RoomLamp({ colors, brightness, on, size = 'md', animatedFrame, e
     const canvas = canvasRef.current;
     if (!canvas) return;
     stageRef.current = makeStage(canvas, width, height, n);
-    if (stageRef.current) paint(stageRef.current, lastRef.current ?? lights);
+    if (stageRef.current) paint(stageRef.current, lastRef.current ?? lights, breatheRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [width, height, n]);
 
   // A new frame from props.
   useEffect(() => {
     lastRef.current = lights;
-    if (stageRef.current) paint(stageRef.current, lights);
+    if (stageRef.current) paint(stageRef.current, lights, breatheRef.current);
   }, [lights]);
 
   // Frames from a player (Reanimated runs on the JS thread on web).
@@ -260,14 +265,21 @@ export function RoomLamp({ colors, brightness, on, size = 'md', animatedFrame, e
       if (!frame || !stageRef.current) return;
       const l = linearLights(frame, brightness, on, gain);
       lastRef.current = l;
-      paint(stageRef.current, l);
+      paint(stageRef.current, l, breatheRef.current);
     },
     [animatedFrame, brightness, on, gain],
   );
 
-  // The page's slow breathe (0.86-1 over 4.2 s) at 12 fps, unless Reduce Motion is on.
+  // The mockup's slow breathe (0.86 + 0.14 sin over 4.2 s, 1/40 steps) at 12 fps, only while lit and
+  // motion is allowed. Player frames and prop frames are scaled by the same factor, so they never flicker.
+  const lit = on && brightness > 0;
   useEffect(() => {
-    if (reducedMotion) return;
+    if (reducedMotion || !lit) {
+      breatheRef.current = 1;
+      const s = stageRef.current;
+      if (s && lastRef.current) paint(s, lastRef.current, 1);
+      return;
+    }
     let raf = 0;
     let last = 0;
     const t0 = performance.now();
@@ -275,17 +287,16 @@ export function RoomLamp({ colors, brightness, on, size = 'md', animatedFrame, e
       raf = requestAnimationFrame(tick);
       if (now - last < 1000 / BREATHE_FPS || document.visibilityState === 'hidden') return;
       last = now;
+      const k = breatheAt(now - t0);
+      if (k === breatheRef.current) return;
+      breatheRef.current = k;
       const s = stageRef.current;
       const l = lastRef.current;
-      if (!s || !l) return;
-      const k = 1 - ((1 - BREATHE_LOW) / 2) * (1 - Math.cos(((now - t0) / BREATHE_MS) * Math.PI * 2));
-      const scaled = new Float32Array(l.length);
-      for (let i = 0; i < l.length; i++) scaled[i] = l[i] * k;
-      paint(s, scaled);
+      if (s && l) paint(s, l, k);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [reducedMotion]);
+  }, [reducedMotion, lit]);
 
   const onLayout = fixed
     ? undefined

@@ -1,6 +1,6 @@
 import type { RGB } from '@/lib/color';
 
-import { camera, exposureFor, lampGeometry, lightMatrix, linearLights, shadeRoom, thumbExposure, tone, toneRGB } from './roomLight';
+import { breatheAt, camera, exposureFor, glideFrom, lampGeometry, lightMatrix, linearLights, segmentTerms, shadeRoom, thumbExposure, tone, toneRGB } from './roomLight';
 
 const reds: RGB[] = Array.from({ length: 15 }, (_, i) => ({ r: 100 + i * 10, g: 0, b: 30 - i * 2 }));
 const black: RGB[] = Array.from({ length: 15 }, () => ({ r: 0, g: 0, b: 0 }));
@@ -149,5 +149,78 @@ describe('shadeRoom', () => {
     }
     expect(r).toBeGreaterThan(g * 2);
     expect(r).toBeGreaterThan(b * 2);
+  });
+});
+
+describe('segmentTerms (the per-frame uniforms of the shader)', () => {
+  const cam = camera(361 / 432);
+  const hasNaN = (a: ArrayLike<number>) => Array.from(a).some((v) => Number.isNaN(v));
+
+  it.each([7, 14, 15])('has 15 toned triples per term, 16 boundaries, for %i segments, without NaN', (n) => {
+    const geo = lampGeometry(cam, n, 361, 432, 1);
+    const t = segmentTerms(linearLights(reds.slice(0, n), 100, true), n, geo);
+    for (const a of [t.bloom, t.haze, t.edge, t.core, t.back]) {
+      expect(a).toHaveLength(45);
+      expect(hasNaN(a)).toBe(false);
+      for (const v of a) {
+        expect(v).toBeGreaterThanOrEqual(0);
+        expect(v).toBeLessThanOrEqual(1);
+      }
+    }
+    expect(t.segY).toHaveLength(16);
+    expect(hasNaN(t.segY)).toBe(false);
+    expect(t.streak).toHaveLength(3);
+    expect(t.rim).toHaveLength(3);
+    // boundaries go up the screen from segment 0's bottom; beyond n they repeat the top
+    for (let i = 1; i <= n; i++) expect(t.segY[i]).toBeLessThan(t.segY[i - 1]);
+    for (let i = n + 1; i < 16; i++) expect(t.segY[i]).toBe(t.segY[n]);
+    expect(t.segY[0]).toBeCloseTo(geo.seg[0][0], 6);
+    expect(t.segY[n]).toBeCloseTo(geo.seg[n - 1][1], 6);
+  });
+
+  it('is safe when the lights array is longer or shorter than the segment count (7 -> 15 and 15 -> 7)', () => {
+    const seven = linearLights(reds.slice(0, 7), 100, true);
+    const fifteen = linearLights(reds, 100, true);
+    const a = segmentTerms(seven, 15, lampGeometry(cam, 15, 361, 432, 1));
+    const b = segmentTerms(fifteen, 7, lampGeometry(cam, 7, 361, 432, 1));
+    for (const t of [a, b]) for (const arr of [t.bloom, t.haze, t.edge, t.core, t.back, t.segY, t.streak, t.rim]) expect(hasNaN(arr)).toBe(false);
+    expect(a.bloom.slice(21)).toEqual(new Array(24).fill(0)); // segments 7-14 unlit
+  });
+
+  it('is dark when the lamp is off and brighter cores than edges when lit', () => {
+    const geo = lampGeometry(cam, 15, 361, 432, 1);
+    const off = segmentTerms(linearLights(reds, 100, false), 15, geo);
+    expect(off.bloom).toEqual(new Array(45).fill(0));
+    expect(Math.max(...off.core)).toBeLessThan(0.1);
+    const lit = segmentTerms(linearLights(reds, 100, true), 15, geo);
+    expect(lit.core[0]).toBeGreaterThan(lit.edge[0]);
+    expect(lit.bloom[0]).toBeGreaterThan(0);
+    expect(lit.streak[0]).toBeGreaterThan(0);
+  });
+});
+
+describe('glideFrom (colour changes glide from wherever the last glide was)', () => {
+  it('starts a new glide from the interpolated value, not the old target', () => {
+    expect(glideFrom([0, 0, 0], [1, 2, 4], 0.5)).toEqual([0.5, 1, 2]);
+    expect(glideFrom([1, 1, 1], [1, 1, 1], 1)).toEqual([1, 1, 1]);
+  });
+
+  it('pads when the segment count changes, so nothing is NaN', () => {
+    expect(glideFrom([1, 1], [2, 2, 2, 2], 0.5)).toEqual([1.5, 1.5, 1, 1]);
+    expect(glideFrom([1, 1, 1, 1], [3, 3], 0.5)).toEqual([2, 2, 0.5, 0.5]);
+  });
+});
+
+describe('breatheAt (the mockup breathe: 0.86 + 0.14 sin, one swell per 4.2 s, in 1/40 steps)', () => {
+  it('swings between 0.72 and 1 over 4.2 s', () => {
+    // within the 1/40 quantisation (0.0125)
+    expect(Math.abs(breatheAt(0) - 0.86)).toBeLessThanOrEqual(0.0125);
+    expect(breatheAt(1050)).toBe(1);
+    expect(Math.abs(breatheAt(3150) - 0.72)).toBeLessThanOrEqual(0.0125);
+    expect(Math.abs(breatheAt(4200) - 0.86)).toBeLessThanOrEqual(0.0125);
+  });
+
+  it('is quantised to 1/40 so a frame only redraws on a visible step', () => {
+    for (let t = 0; t < 4200; t += 37) expect(Math.round(breatheAt(t) * 40)).toBeCloseTo(breatheAt(t) * 40, 9);
   });
 });

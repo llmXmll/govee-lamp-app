@@ -48,11 +48,33 @@ describe('RoomLamp', () => {
     expect(screen.getByTestId('lamp-preview')).toBeOnTheScreen();
   });
 
+  it('breathes only while lit: an off lamp schedules no animation, a lit one ticks at 12 fps and stops on unmount', async () => {
+    jest.useFakeTimers();
+    const setInterval = jest.spyOn(global, 'setInterval');
+    const clearInterval = jest.spyOn(global, 'clearInterval');
+    const off = await render(<RoomLamp colors={ramp(15)} brightness={80} on={false} />);
+    const dark = await render(<RoomLamp colors={ramp(15)} brightness={0} on />);
+    expect(setInterval).not.toHaveBeenCalled();
+    await off.unmount();
+    await dark.unmount();
+    const lit = await render(<RoomLamp colors={ramp(15)} brightness={80} on />);
+    expect(setInterval).toHaveBeenCalledTimes(1);
+    expect(setInterval.mock.calls[0][1]).toBe(1000 / 12);
+    await lit.unmount();
+    expect(clearInterval).toHaveBeenCalled();
+    setInterval.mockRestore();
+    clearInterval.mockRestore();
+    jest.useRealTimers();
+  });
+
   it('ships a shader that Skia compiles, with the lights as 15 RGB triples', () => {
     const effect = Skia.RuntimeEffect.Make(ROOM_SKSL);
     expect(effect).not.toBeNull();
     const names = Array.from({ length: effect!.getUniformCount() }, (_, i) => effect!.getUniformName(i));
-    expect(names).toEqual(expect.arrayContaining(['res', 'F', 'R', 'U', 'C', 'tanH', 'aspect', 'n', 'dpr', 'expo', 'L', 'lampY', 'lampW']));
-    expect(effect!.getUniformFloatCount()).toBe(2 + 3 * 4 + 5 + 45 + 4 + 4);
+    expect(names).toEqual(
+      expect.arrayContaining(['res', 'F', 'R', 'U', 'C', 'tanH', 'aspect', 'n', 'dpr', 'expo', 'L', 'lampY', 'lampW', 'bloom', 'haze', 'edge', 'core', 'back', 'segY', 'streak', 'rim']),
+    );
+    // camera + scalars + L + lamp geometry + five toned terms + 16 boundaries + streak + rim
+    expect(effect!.getUniformFloatCount()).toBe(2 + 3 * 4 + 5 + 45 + 4 + 4 + 5 * 45 + 16 + 3 + 3);
   });
 });
