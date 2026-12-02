@@ -27,7 +27,6 @@ export const Colors = {
   overlay: 'rgba(0,0,0,0.55)',
   /** Translucent fills and edges (explicit tokens: never append alpha to a colour string). */
   accentTint: 'rgba(255,48,64,0.16)',
-  accentEdge: 'rgba(255,48,64,0.25)',
   dangerTint: 'rgba(255,69,58,0.16)',
   dangerEdge: 'rgba(255,69,58,0.5)',
   /** Neutral info tone (demo lamp, hints): unlike the red accent, it never reads as an error. */
