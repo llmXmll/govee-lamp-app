@@ -132,7 +132,13 @@ class NativeUdpSocket implements UdpSocket {
     try {
       await this.native.send(data, host, port);
     } catch (e) {
-      throw toUdpError(e, 'SEND_FAILED');
+      const error = toUdpError(e, 'SEND_FAILED');
+      // Native closed a socket that died underneath it: the next open() builds a new one.
+      if (error.code === 'CLOSED') {
+        this.opened = false;
+        this.unsubscribe();
+      }
+      throw error;
     }
   }
 
@@ -168,4 +174,9 @@ export function onAppBackground(fn: () => void): () => void {
     if (state === 'background') fn();
   });
   return () => subscription.remove();
+}
+
+/** True while the app is in the foreground. */
+export function isAppActive(): boolean {
+  return AppState.currentState === 'active';
 }

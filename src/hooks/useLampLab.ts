@@ -12,6 +12,9 @@
  *   app leaving 'active' or an unmount stops the run.
  * - A null result (Stop, a lamp that stopped answering, a failed latency probe) changes nothing in
  *   the store; a result saves the run and its capabilities, then the lamp state is refreshed.
+ * - The run holds the socket open on the way to the background (`holdSuspend`) until its restore
+ *   went out, so leaving the app mid-probe does not strand the lamp on a test look.
+ * - `frame` is what the lamp shows for the hero: the streamed frame, else the look the probe set.
  * - `ask`/`confirm` reject as soon as the run aborts, so a Stop mid-question clears the sheet.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -20,7 +23,7 @@ import { AppState, type AppStateStatus } from 'react-native';
 import vectors from '../../docs/research/test_vectors.json';
 import { isLanAvailable } from '@/lib/govee/discovery';
 import { startLampLab, type LabProgress, type LampLabDeps, type LampLabRun } from '@/lib/govee/lampLab';
-import { getLanClient } from '@/lib/govee/lanShared';
+import { getLanClient, holdSuspend } from '@/lib/govee/lanShared';
 import type { Frame } from '@/lib/govee/types';
 import { lamp } from '@/lib/lamp/service';
 import { useAppStore } from '@/lib/store/store';
@@ -91,6 +94,7 @@ export function useLampLab(): {
   const [progress, setProgress] = useState<LabProgress>(IDLE);
   const [sheet, setSheet] = useState<LabSheet>(null);
   const [frame, setFrame] = useState<Frame | null>(null);
+  const [look, setLook] = useState<Frame | null>(null);
   const availableRef = useRef(available);
   availableRef.current = available;
 
@@ -143,10 +147,12 @@ export function useLampLab(): {
         ask: (q, signal) => askOnSheet<number>(signal, (settle) => ({ kind: 'question', text: q.text, answers: q.answers, answer: settle })),
         confirm: (text, signal) => askOnSheet<boolean>(signal, (settle) => ({ kind: 'confirm', text, answer: settle })),
         onFrame: (f) => setFrame(f),
+        onLook: (f) => setLook(f),
         vector,
       };
       const run = startLampLab(deps, probes);
       active = run;
+      holdSuspend(run.result);
       setProgress(run.progress());
       const unsubscribe = run.subscribe(setProgress);
       const finish = (result: LampLabResult | null) => {
@@ -154,6 +160,7 @@ export function useLampLab(): {
         if (active === run) active = null;
         setSheet(null);
         setFrame(null);
+        setLook(null);
         if (result) {
           useAppStore.getState().setLampLab(result);
           void lamp.refresh();
@@ -180,5 +187,5 @@ export function useLampLab(): {
     };
   }, [stop]);
 
-  return { available, progress, sheet, frame, last, runAll, runOne, stop };
+  return { available, progress, sheet, frame: frame ?? look, last, runAll, runOne, stop };
 }

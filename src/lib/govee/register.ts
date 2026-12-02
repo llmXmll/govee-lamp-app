@@ -13,11 +13,15 @@
  * - A multi-colour paint routed to the cloud keeps at most MAX_CLOUD_GROUPS groups (the cloud's one
  *   request per 6 s cannot complete more inside the 15 s drop): the groups with most segments stay
  *   and every other segment takes the nearest kept colour, so the whole paint changes.
- * - AppState 'active' refreshes the lamp state; a capabilities change re-lays the profile.
+ * - AppState 'active' (`onForeground`): while the lamp is connected over Wi-Fi, the stored IP is
+ *   probed; when the lamp no longer answers there, one sweep looks for its device id and, only when
+ *   it is found at another address, the stored IP follows it and the lamp reconnects (a lamp that is
+ *   switched off, or Wi-Fi that is still waking, changes nothing). Then the lamp state is refreshed.
+ * - A capabilities change re-lays the profile.
  */
 import { AppState, type AppStateStatus } from 'react-native';
 
-import { registerTransportFactory, type TransportFactory } from '../lamp/connection';
+import { connectLamp, registerTransportFactory, type TransportFactory } from '../lamp/connection';
 import { lamp } from '../lamp/service';
 import { SETUP_COPY } from '../lamp/setup';
 import { useAppStore } from '../store/store';
@@ -144,6 +148,47 @@ export function cloudFactory(deps: Partial<CloudFactoryDeps> = {}): TransportFac
   };
 }
 
+export type ForegroundDeps = Pick<LanFactoryDeps, 'isLanAvailable' | 'probeLamp' | 'discoverLamps'>;
+
+/** One foreground check at a time: a second 'active' while it runs joins it. */
+let foreground: Promise<void> | null = null;
+
+/**
+ * The app is in front again (Review Focus 1 and 3). The lamp may have a new address since the app
+ * was last used (router restart, DHCP renewal): UDP sends to the old one "succeed" into nothing, so
+ * the app would keep saying "Connected". Never rejects.
+ */
+export function onForeground(deps: Partial<ForegroundDeps> = {}): Promise<void> {
+  if (!foreground) {
+    foreground = followMovedLamp({ ...DEFAULT_LAN_DEPS, ...deps })
+      .catch(() => false)
+      .then((reconnected) => (reconnected ? undefined : lamp.refresh()))
+      .finally(() => {
+        foreground = null;
+      });
+  }
+  return foreground;
+}
+
+/** True when the lamp was found at a new address and reconnected there. */
+async function followMovedLamp(d: ForegroundDeps): Promise<boolean> {
+  const status = lamp.getStatus();
+  if (status.kind !== 'lan' || !status.connected || status.connecting) return false;
+  const { ip, device } = useAppStore.getState().connection;
+  if (!ip || !device || !d.isLanAvailable()) return false;
+  const answered = await d.probeLamp(ip, LAN_FACTORY_TIMING.probeMs);
+  if (answered !== null && isSupportedSku(answered.sku) && sameDevice(answered.device, device)) return false;
+  const lamps = await d.discoverLamps({ timeoutMs: LAN_FACTORY_TIMING.sweepMs });
+  const moved = lamps.find((l) => sameDevice(l.device, device));
+  if (!moved || moved.ip === ip) return false;
+  // The user may have switched lamps or transports while the sweep ran: then this finding is moot.
+  const now = useAppStore.getState().connection;
+  if (now.ip !== ip || now.device !== device || lamp.getStatus().kind !== 'lan') return false;
+  useAppStore.getState().setConnection({ ip: moved.ip, sku: moved.sku, lastSeenAt: Date.now() });
+  await connectLamp();
+  return true;
+}
+
 let registered = false;
 
 /** Registers both factories and the two watchers once; later calls do nothing. */
@@ -154,7 +199,7 @@ export function registerGoveeTransports(): void {
   registerTransportFactory('cloud', cloudFactory());
 
   AppState.addEventListener('change', (state: AppStateStatus) => {
-    if (state === 'active') void lamp.refresh();
+    if (state === 'active') void onForeground();
   });
 
   const layProfile = (caps: LampCapabilities) => lamp.setProfile(applyCapabilities(H8076_PROFILE, caps));

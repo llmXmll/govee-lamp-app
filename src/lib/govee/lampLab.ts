@@ -17,7 +17,7 @@
  *   The run's finally restores the look the first `devStatus` reported (on, brightness, colour or Kelvin).
  * - Unicast only: everything goes to `deps.ip` through the paced client.
  */
-import { BLACK, equalRGB, type RGB } from '../color';
+import { BLACK, equalRGB, kelvinToRgb, type RGB } from '../color';
 import type { ProgramSpec } from '../engine/program';
 import { renderFrame } from '../engine/render';
 import type { LampLabProbeId, LampLabProbeResult, LampLabResult, LampLabStatus } from '../store/types';
@@ -147,6 +147,12 @@ export interface LampLabDeps {
   confirm(text: string, signal: AbortSignal): Promise<boolean>;
   /** What the lamp is being sent, for the hero; null when nothing is streaming. */
   onFrame?(frame: Frame | null): void;
+  /**
+   * The look a probe just put on the lamp (7 colours, bottom first, and the brightness), for the
+   * hero between streams: the documented colour, white, brightness and power commands and every
+   * segment-colour frame. Scenes, music and the razer dialect are not mirrored.
+   */
+  onLook?(frame: Frame): void;
   /** test_vectors.json lookup by name, injected. */
   vector(name: string): Uint8Array;
 }
@@ -613,6 +619,43 @@ export function startLampLab(deps: LampLabDeps, probes: LampLabProbeId[] = LAB_O
     return () => parent.removeEventListener('abort', onAbort);
   };
 
+  /** What the probes have put on the lamp so far, for `deps.onLook`. */
+  const look = { colors: all.map(() => BLACK), brightness: 100, on: true };
+  const showLook = () => deps.onLook?.({ colors: look.on ? [...look.colors] : all.map(() => BLACK), brightness: look.brightness });
+  const mirror = (d: LanDatagram) => {
+    if (!deps.onLook) return;
+    if (d.cmd === 'turn') {
+      look.on = d.data.value === 1;
+    } else if (d.cmd === 'brightness' && typeof d.data.value === 'number') {
+      look.brightness = d.data.value;
+    } else if (d.cmd === 'colorwc') {
+      const kelvin = d.data.colorTemInKelvin;
+      const rgb = typeof kelvin === 'number' && kelvin > 0 ? kelvinToRgb(kelvin) : (d.data.color as RGB);
+      look.colors = all.map(() => ({ r: rgb.r, g: rgb.g, b: rgb.b }));
+    } else {
+      return;
+    }
+    showLook();
+  };
+  /** Segment-colour and segment-white frames (`33 05 15 01 ...`, §3.5.3-4) laid over the look; bits 7-13 are the upper halves of the 7 blocks. */
+  const mirrorFrames = (frames: Uint8Array[]) => {
+    if (!deps.onLook) return;
+    let changed = false;
+    for (const f of frames) {
+      if (f.length !== 20 || f[0] !== 0x33 || f[1] !== 0x05 || f[2] !== 0x15 || f[3] !== 0x01) continue;
+      const kelvin = (f[7]! << 8) | f[8]!;
+      const rgb: RGB = kelvin > 0 ? kelvinToRgb(kelvin) : { r: f[4]!, g: f[5]!, b: f[6]! };
+      const mask = f[12]! | (f[13]! << 8);
+      for (let bit = 0; bit < 2 * LAB_SEGMENTS; bit++) {
+        if (mask & (1 << bit)) {
+          look.colors[bit % LAB_SEGMENTS] = rgb;
+          changed = true;
+        }
+      }
+    }
+    if (changed) showLook();
+  };
+
   const makeCtx = (signal: AbortSignal, budget: Ctx['budget']): Ctx => {
     const throwIfAborted = () => {
       if (root.signal.aborted) throw new LabAborted('stop');
@@ -664,7 +707,10 @@ export function startLampLab(deps: LampLabDeps, probes: LampLabProbeId[] = LAB_O
         throwIfAborted();
       }
     };
-    const send = (d: LanDatagram, pacing?: LanPacing) => guarded(deps.client.send(deps.ip, d, pacing ? { pacing } : undefined));
+    const send = (d: LanDatagram, pacing?: LanPacing) => {
+      mirror(d);
+      return guarded(deps.client.send(deps.ip, d, pacing ? { pacing } : undefined));
+    };
     const request = async (d: LanDatagram, timeoutMs: number) => {
       const reply = await guarded(deps.client.request(deps.ip, d, timeoutMs));
       if (d.cmd !== 'devStatus' || !shared.touched) return reply; // latency has its own verdict (replies < 3)
@@ -690,7 +736,10 @@ export function startLampLab(deps: LampLabDeps, probes: LampLabProbeId[] = LAB_O
       request,
       ask: (q) => withQuestionTimeout((s) => deps.ask(q, s)),
       confirm: (text) => withQuestionTimeout((s) => deps.confirm(text, s)),
-      ptReal: (frames, pacing) => send(lan.ptReal(frames), pacing),
+      ptReal: (frames, pacing) => {
+        mirrorFrames(frames);
+        return send(lan.ptReal(frames), pacing);
+      },
       readDevStatus: async (timeoutMs = LAB_TIMING.readTimeoutMs) => {
         const reply = await request(lan.devStatus(), timeoutMs);
         return reply ? parseDevStatus(reply) : null;

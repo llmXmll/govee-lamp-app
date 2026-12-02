@@ -209,6 +209,7 @@ function start(h: Harness = {}) {
   const answers = { ...HAPPY_ANSWERS, ...h.answers };
   const asked: LabQuestion[] = [];
   const frames: (Frame | null)[] = [];
+  const looks: Frame[] = [];
   const progress: LabProgress[] = [];
   const deps: LampLabDeps = {
     client: fake.client,
@@ -233,11 +234,14 @@ function start(h: Harness = {}) {
     onFrame: (f) => {
       frames.push(f);
     },
+    onLook: (f) => {
+      looks.push(f);
+    },
     vector: vecBytes,
   };
   const run = startLampLab(deps, h.probes);
   run.subscribe((p) => progress.push(p));
-  return { run, deps, asked, frames, progress, ...fake };
+  return { run, deps, asked, frames, looks, progress, ...fake };
 }
 
 /** Advances fake time until the run's result settles (at most `maxMs`). */
@@ -1009,5 +1013,33 @@ describe('the full run', () => {
     const sends = h.sent.filter((s) => s.kind === 'send').map((s) => s.d);
     expect(sends[sends.length - 1]).toEqual({ cmd: 'turn', data: { value: 0 } });
     expect(h.lamp.on).toBe(false);
+  });
+});
+
+describe('the hero mirror (onLook)', () => {
+  const RED = { r: 255, g: 0, b: 0 };
+  const BLACK = { r: 0, g: 0, b: 0 };
+
+  it('the colour probe: brightness 1, then red, dark while the lamp is off, back at 100 %', async () => {
+    const h = start({ probes: ['latency', 'color'] });
+    await finish(h.run);
+    expect(h.looks[0]).toMatchObject({ brightness: 1 });
+    const red = h.looks.find((l) => l.colors.every((c) => c.r === 255 && c.g === 0 && c.b === 0));
+    expect(red).toMatchObject({ brightness: 1 });
+    expect(red!.colors).toHaveLength(7);
+    expect(h.looks.some((l) => l.colors.every((c) => c.r === 0 && c.g === 0 && c.b === 0))).toBe(true); // turn off
+    expect(h.looks[h.looks.length - 1]).toEqual({ colors: Array(7).fill(RED), brightness: 100 });
+  });
+
+  it('the segments probe: black, then one more red block at a time from the bottom', async () => {
+    const h = start({ probes: ['latency', 'frameRate', 'segments'] });
+    await finish(h.run);
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    const one = h.looks.findIndex((l) => same(l.colors, [RED, ...Array(6).fill(BLACK)]));
+    expect(one).toBeGreaterThan(0);
+    expect(h.looks[one - 1]!.colors).toEqual(Array(7).fill(BLACK));
+    for (let n = 1; n <= 7; n++) {
+      expect(h.looks[one + n - 1]!.colors).toEqual([...Array(n).fill(RED), ...Array(7 - n).fill(BLACK)]);
+    }
   });
 });

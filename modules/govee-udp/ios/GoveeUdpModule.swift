@@ -11,7 +11,8 @@ import Foundation
 
  Rejection codes (the JS side maps them onto `UdpErrorCode`):
  BIND_FAILED, SEND_FAILED, LOCAL_NETWORK_DENIED (errno EHOSTUNREACH or EPERM: iOS Local Network
- permission not granted), CLOSED (send without an open socket).
+ permission not granted), CLOSED (send without an open socket, or on a socket iOS reclaimed:
+ errno EBADF, EPIPE, ENOTCONN or ENOTSOCK; the socket is closed and the next open rebuilds it).
  */
 public final class GoveeUdpModule: Module {
   private static let maxDatagram = 4096
@@ -132,6 +133,11 @@ public final class GoveeUdpModule: Module {
       let code = errno
       if code == EHOSTUNREACH || code == EPERM {
         throw udpError("LOCAL_NETWORK_DENIED", "sendto failed: errno \(code)")
+      }
+      if code == EBADF || code == EPIPE || code == ENOTCONN || code == ENOTSOCK {
+        // iOS reclaimed the socket while the app was suspended: close it, JS opens a new one.
+        closeSocket()
+        throw udpError("CLOSED", "sendto failed on a dead socket: errno \(code)")
       }
       throw udpError("SEND_FAILED", "sendto failed: errno \(code)")
     }

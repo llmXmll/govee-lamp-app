@@ -217,3 +217,18 @@ test('onAppBackground fires on "background" only and the returned function unsub
   expect(remove).toHaveBeenCalled();
   spy.mockRestore();
 });
+
+test('a native send that rejects CLOSED (iOS reclaimed the socket) marks it closed: the next open() rebuilds it', async () => {
+  const socket = createNativeUdpSocket()!;
+  await socket.open();
+  mockNative!.send.mockRejectedValueOnce(nativeError('CLOSED', 'sendto failed on a dead socket: errno 32'));
+  const err = await socket.send(new Uint8Array([1]), '192.168.1.42', 4003).catch((e: unknown) => e);
+  expect((err as UdpError).code).toBe('CLOSED');
+  const again = await socket.send(new Uint8Array([1]), '192.168.1.42', 4003).catch((e: unknown) => e);
+  expect((again as UdpError).code).toBe('CLOSED');
+  expect(mockNative!.send).toHaveBeenCalledTimes(1);
+  await socket.open();
+  expect(mockNative!.open).toHaveBeenCalledTimes(2);
+  await socket.send(new Uint8Array([1]), '192.168.1.42', 4003);
+  expect(mockNative!.send).toHaveBeenCalledTimes(2);
+});

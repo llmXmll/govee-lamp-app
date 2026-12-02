@@ -334,6 +334,90 @@ describe('cloudFactory', () => {
   });
 });
 
+const flush = async () => {
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+};
+
+// Review Focus 1: the lamp got a new address while the app was open or in the background.
+describe('onForeground', () => {
+  const MOVED: DiscoveredLamp = { ...LAMP, ip: '192.168.1.77' };
+
+  function connectedOverLan() {
+    load();
+    store.useAppStore.getState().setConnection({ ip: LAMP.ip, device: LAMP.device, sku: LAMP.sku });
+    service.lamp.setStatus({ kind: 'lan', connected: true, connecting: false, error: null });
+    const refresh = jest.spyOn(service.lamp, 'refresh').mockResolvedValue(undefined);
+    const connect = jest.spyOn(conn, 'connectLamp').mockResolvedValue(service.lamp.getStatus());
+    return { refresh, connect };
+  }
+
+  test('the lamp still answers at its address: no sweep, no reconnect, the state is refreshed', async () => {
+    const { refresh, connect } = connectedOverLan();
+    const probeLamp = jest.fn(async () => LAMP);
+    const discoverLamps = jest.fn(async () => [MOVED]);
+    await reg.onForeground({ isLanAvailable: () => true, probeLamp, discoverLamps });
+    expect(probeLamp).toHaveBeenCalledWith(LAMP.ip, reg.LAN_FACTORY_TIMING.probeMs);
+    expect(discoverLamps).not.toHaveBeenCalled();
+    expect(connect).not.toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(store.useAppStore.getState().connection.ip).toBe(LAMP.ip);
+  });
+
+  test('silent at the old address, found by device id at a new one: the stored IP follows and the lamp reconnects', async () => {
+    const { refresh, connect } = connectedOverLan();
+    const discoverLamps = jest.fn(async () => [{ ...MOVED, device: 'aabbccddeeff0011' }]);
+    await reg.onForeground({ isLanAvailable: () => true, probeLamp: async () => null, discoverLamps });
+    expect(discoverLamps).toHaveBeenCalledWith({ timeoutMs: reg.LAN_FACTORY_TIMING.sweepMs });
+    expect(store.useAppStore.getState().connection.ip).toBe(MOVED.ip);
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled(); // the new transport refreshes itself
+  });
+
+  test('another Govee device now sits at the old address: the sweep still finds the lamp', async () => {
+    const { connect } = connectedOverLan();
+    const stranger: DiscoveredLamp = { ip: LAMP.ip, device: '11:22:33:44:55:66:77:88', sku: 'H6159' };
+    await reg.onForeground({ isLanAvailable: () => true, probeLamp: async () => stranger, discoverLamps: async () => [MOVED] });
+    expect(store.useAppStore.getState().connection.ip).toBe(MOVED.ip);
+    expect(connect).toHaveBeenCalledTimes(1);
+  });
+
+  test('the lamp is nowhere (switched off, Wi-Fi still waking): nothing changes, no drop to the demo lamp', async () => {
+    const { refresh, connect } = connectedOverLan();
+    await reg.onForeground({ isLanAvailable: () => true, probeLamp: async () => null, discoverLamps: async () => [] });
+    expect(connect).not.toHaveBeenCalled();
+    expect(store.useAppStore.getState().connection.ip).toBe(LAMP.ip);
+    expect(service.lamp.getStatus()).toMatchObject({ kind: 'lan', connected: true });
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  test('a sweep that fails (no Wi-Fi yet) never rejects and still refreshes', async () => {
+    const { refresh, connect } = connectedOverLan();
+    const discoverLamps = jest.fn(async () => {
+      throw new LampError('Connect your phone to your home Wi-Fi first.', 'unreachable');
+    });
+    await expect(reg.onForeground({ isLanAvailable: () => true, probeLamp: async () => null, discoverLamps })).resolves.toBeUndefined();
+    expect(connect).not.toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  test('not on Wi-Fi control (demo or cloud): no probe, only the refresh', async () => {
+    const { refresh } = connectedOverLan();
+    service.lamp.setStatus({ kind: 'demo', connected: true });
+    const probeLamp = jest.fn(async () => null);
+    await reg.onForeground({ isLanAvailable: () => true, probeLamp, discoverLamps: async () => [MOVED] });
+    expect(probeLamp).not.toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  test('two returns in a row share one check', async () => {
+    connectedOverLan();
+    const probeLamp = jest.fn(async () => LAMP);
+    const deps = { isLanAvailable: () => true, probeLamp, discoverLamps: async () => [] };
+    await Promise.all([reg.onForeground(deps), reg.onForeground(deps)]);
+    expect(probeLamp).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('registerGoveeTransports', () => {
   test('twice registers once; hasTransportFactory("lan") and ("cloud") true', () => {
     const register = jest.spyOn(conn, 'registerTransportFactory');
@@ -352,15 +436,17 @@ describe('registerGoveeTransports', () => {
     expect(appState).toHaveBeenCalledTimes(1);
   });
 
-  test('AppState active -> lamp.refresh()', () => {
+  test('AppState active -> lamp.refresh()', async () => {
     const appState = jest.spyOn(AppState, 'addEventListener');
     const refresh = jest.spyOn(service.lamp, 'refresh').mockResolvedValue(undefined);
     load();
     const handler = appState.mock.calls.find((c) => c[0] === 'change')?.[1] as (s: string) => void;
     expect(handler).toBeDefined();
     handler('background');
+    await flush();
     expect(refresh).not.toHaveBeenCalled();
     handler('active');
+    await flush();
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 

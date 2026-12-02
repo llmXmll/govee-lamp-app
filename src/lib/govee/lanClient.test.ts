@@ -530,3 +530,35 @@ test('suspend() closes the socket and rejects queued datagrams; the next send re
   expect(again.value).toEqual({ queuedMs: 20 });
   expect(cmds(sent)).toEqual(['scan', 'scan', 'scan', 'brightness']);
 });
+
+// Review Focus 3: iOS took the socket while the app was suspended, or its receive loop died.
+test('a socket that reports CLOSED is dropped: that send rejects unreachable, the next send opens a new socket and scans first', async () => {
+  const { socket, sent } = fakeSocket({
+    onSend: (_s, index) => (index === 1 ? Promise.reject(new FakeUdpError('CLOSED')) : undefined),
+  });
+  const c = createLanClient(() => socket);
+  const lost = track(c.send(LAMP, lan.brightness(50)));
+  const queued = track(c.send(LAMP, lan.brightness(60)));
+  await jest.advanceTimersByTimeAsync(200);
+  expectLampError(lost.error, 'unreachable');
+  // The datagram behind it was not thrown away: it went out on the rebuilt socket, after a scan.
+  expect(queued.value).toBeDefined();
+  expect(socket.close).toHaveBeenCalledTimes(1);
+  expect(socket.open).toHaveBeenCalledTimes(2);
+  expect(cmds(sent)).toEqual(['scan', 'brightness', 'scan', 'brightness']);
+});
+
+test('an ordinary send failure (one address down) keeps the socket', async () => {
+  const { socket } = fakeSocket({
+    onSend: (_s, index) => (index === 1 ? Promise.reject(new FakeUdpError('SEND_FAILED')) : undefined),
+  });
+  const c = createLanClient(() => socket);
+  const lost = track(c.send(LAMP, lan.brightness(50)));
+  await jest.advanceTimersByTimeAsync(100);
+  expectLampError(lost.error, 'unreachable');
+  const ok = track(c.send(LAMP, lan.brightness(60)));
+  await jest.advanceTimersByTimeAsync(100);
+  expect(ok.value).toBeDefined();
+  expect(socket.close).not.toHaveBeenCalled();
+  expect(socket.open).toHaveBeenCalledTimes(1);
+});

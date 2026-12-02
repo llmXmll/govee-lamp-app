@@ -16,6 +16,8 @@
  *   do not decode are dropped silently (Review Focus 6).
  * - Local Network permission refused (`LOCAL_NETWORK_DENIED`) rejects `permission_denied` with one
  *   sentence on what to allow, closes the socket, and the next send rebuilds it (Review Focus 2).
+ * - A socket that says it is `CLOSED` (iOS took it while the app was suspended, or its receive loop
+ *   died) is dropped: that datagram rejects `unreachable` and the next send opens a fresh socket.
  * - `suspend()` (app backgrounded) closes the socket and rejects what is queued; the next send
  *   reopens and the lamp gets its scan first (Review Focus 3).
  */
@@ -248,13 +250,18 @@ export function createLanClient(makeSocket: () => UdpSocket | null): LanClient {
     for (const s of ips.values()) for (const e of dequeue(s, () => true)) rejectEntry(e, err);
   };
 
-  /** A hand-off whose socket promise rejected: permission refused tears the socket down for everyone. */
-  const onSendFailure = (err: unknown, entry: Entry | null) => {
+  /**
+   * A hand-off whose socket promise rejected: permission refused tears the socket down for everyone;
+   * a socket that is closed underneath us is dropped, so the next datagram opens a new one.
+   */
+  const onSendFailure = (err: unknown, entry: Entry | null, sock: UdpSocket) => {
     const mapped = toLampError(err);
     if (entry) rejectEntry(entry, mapped);
     if (mapped.code === 'permission_denied') {
       void dropSocket();
       flushAll(mapped);
+    } else if ((err as { code?: unknown } | null)?.code === 'CLOSED' && socket === sock) {
+      void dropSocket();
     }
   };
 
@@ -280,7 +287,7 @@ export function createLanClient(makeSocket: () => UdpSocket | null): LanClient {
         settle(h.entry);
         h.entry.resolve({ queuedMs: now - h.entry.calledAt });
       },
-      (e) => onSendFailure(e, h.entry),
+      (e) => onSendFailure(e, h.entry, sock),
     );
   };
 

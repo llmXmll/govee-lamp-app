@@ -22,7 +22,16 @@ Free. No developer account. Takes about 10 minutes the first time.
 9. Open **Lamp Studio**.
 10. When it asks for **Local Network**, tap **Allow**. The app needs it to find the lamp.
 11. In the **Govee Home** app: open the lamp > settings > turn on **LAN Control**.
-12. This first version (v1) drives the **demo lamp** inside the app; connecting to your real lamp arrives in the next update. Tap **Use demo lamp for now** and try every look.
+12. In Lamp Studio, tap the pill beside the title on Home (it says **Demo lamp**). On **Your lamp**, tap **Scan my Wi-Fi** and pick the lamp. Phone and lamp must be on the same Wi-Fi.
+13. The lamp turns green and the app asks whether you see it. Answer honestly: **Yes** unlocks segments, effects and smooth animation over Wi-Fi.
+14. Then **Settings > Check my lamp (Lamp Lab)** and **Run all tests** (about 5 minutes, see `docs/LAMP_LAB.md`). It measures your lamp's real frame rate and segment count.
+
+No lamp nearby? Tap **Use demo lamp for now**: every look plays on the lamp inside the app.
+
+## If the lamp stops answering
+
+- The app finds the lamp again by itself when its address changes (router restart). Open the app and give it a few seconds.
+- Still nothing: **Settings > Connection > Reconnect**, and check that LAN Control is still on in Govee Home.
 
 ## Every 7 days
 

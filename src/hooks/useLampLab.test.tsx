@@ -4,7 +4,7 @@ import { AppState } from 'react-native';
 import { DEFAULT_CAPABILITIES, type LampCapabilities } from '@/lib/govee/capabilities';
 import { isLanAvailable } from '@/lib/govee/discovery';
 import { LAB_ORDER, startLampLab, type LabProgress, type LampLabDeps, type LampLabRun } from '@/lib/govee/lampLab';
-import { getLanClient } from '@/lib/govee/lanShared';
+import { getLanClient, holdSuspend } from '@/lib/govee/lanShared';
 import { vecBytes } from '@/lib/govee/vectors.testutil';
 import { lamp, type ConnectionStatus } from '@/lib/lamp/service';
 import { useAppStore } from '@/lib/store/store';
@@ -12,7 +12,7 @@ import { DEFAULT_CONNECTION, type LampLabProbeId, type LampLabResult } from '@/l
 
 import { useLampLab } from './useLampLab';
 
-jest.mock('@/lib/govee/lanShared', () => ({ getLanClient: jest.fn() }));
+jest.mock('@/lib/govee/lanShared', () => ({ getLanClient: jest.fn(), holdSuspend: jest.fn() }));
 jest.mock('@/lib/govee/discovery', () => ({ isLanAvailable: jest.fn(() => true) }));
 jest.mock('@/lib/govee/lampLab', () => ({
   ...jest.requireActual('@/lib/govee/lampLab'),
@@ -203,6 +203,22 @@ test('runAll: cancelSequence called, startLampLab called with ip from the store,
   await act(() => run.deps.onFrame?.(frame));
   expect(result.current.frame).toBe(frame);
   await act(() => run.deps.onFrame?.(null));
+  expect(result.current.frame).toBeNull();
+
+  // between streams the hero shows the look the probe set; a streamed frame wins over it
+  const look = { colors: [{ r: 255, g: 0, b: 0 }], brightness: 1 };
+  await act(() => run.deps.onLook?.(look));
+  expect(result.current.frame).toBe(look);
+  await act(() => run.deps.onFrame?.(frame));
+  expect(result.current.frame).toBe(frame);
+  await act(() => run.deps.onFrame?.(null));
+  expect(result.current.frame).toBe(look);
+
+  // the run holds the socket open on the way to the background until its restore went out
+  expect(holdSuspend).toHaveBeenCalledWith(run.result);
+
+  // a finished run clears the hero
+  await act(() => run.finish(null));
   expect(result.current.frame).toBeNull();
 });
 
