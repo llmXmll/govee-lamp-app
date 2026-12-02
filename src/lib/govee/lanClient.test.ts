@@ -101,6 +101,7 @@ test('constants match the Global Constraints', () => {
     gapMs: 20,
     ptRealGapMs: 50,
     minPtRealGapMs: 16,
+    minRazerGapMs: 8,
     afterTurnOnMs: 1000,
     callTimeoutMs: 5000,
     probeResendMs: 500,

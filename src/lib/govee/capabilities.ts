@@ -39,6 +39,10 @@ export interface LampCapabilities {
   razer: Verdict;
   /** ICs behind the segments as razer zones showed them; null until measured. DEVICE-CHECK L14 */
   icCount: number | null;
+  /** Ceiling of the `razer` frame path, Hz (§5.3: 20-40 on the measured units at this zone count). 30 until Lamp Lab's eye test. */
+  razerMaxHz: number;
+  /** Which end razer zone 0 is at. Bottom until Lamp Lab asks. */
+  razerOrder: 'bottom-to-top' | 'top-to-bottom';
   /** Date.now() of the Lamp Lab run that produced these; null for the defaults. */
   measuredAt: number | null;
 }
@@ -58,14 +62,32 @@ export const DEFAULT_CAPABILITIES: LampCapabilities = {
   musicLan: 'unknown',
   razer: 'unknown',
   icCount: null,
+  razerMaxHz: 30,
+  razerOrder: 'bottom-to-top',
   measuredAt: null,
 };
+
+/** The `razer` channel is usable: Lamp Lab saw it paint (§5.3 gate). */
+export const razerOpen = (caps: LampCapabilities): boolean => caps.razer === 'confirmed';
+
+/** Zones in one `razer` frame: the 14 ICs once Lamp Lab told them apart, else the 7 blocks. */
+export const razerZones = (caps: LampCapabilities): 7 | 14 => (caps.icCount === 14 ? 14 : 7);
+
+/**
+ * How many segments the app paints: the ptReal count, or the razer zones when that channel is open
+ * and shows more (the 14 ICs answer to razer even where bits 7-13 of the ptReal mask stay dark).
+ */
+export const paintedSegments = (caps: LampCapabilities): 7 | 14 =>
+  razerOpen(caps) && razerZones(caps) === 14 ? 14 : caps.segments;
+
+/** The send rate of the frame path in use: razer's ceiling when it is open, else ptReal's. */
+export const streamHz = (caps: LampCapabilities): number => Math.max(1, razerOpen(caps) ? caps.razerMaxHz : caps.maxFrameHz);
 
 /** A new profile with the measured segments, segmentOrder, kelvin and brightness.min; musicModes untouched. */
 export function applyCapabilities(profile: LampProfile, caps: LampCapabilities): LampProfile {
   return {
     ...profile,
-    segments: caps.segments,
+    segments: paintedSegments(caps),
     segmentOrder: caps.segmentOrder,
     kelvin: { ...caps.kelvin },
     brightness: { ...profile.brightness, min: caps.minBrightness },
@@ -80,9 +102,21 @@ export function wholeLampSegments(profile: LampProfile): number[] {
 /** Floor of the gap between consecutive ptReal datagrams (Global Constraints: never below 16 ms). */
 export const MIN_PT_REAL_GAP_MS = 16;
 
-/** Gap between consecutive ptReal datagrams to one lamp: max(16, round(1000 / maxFrameHz)). */
+/**
+ * Floor the paced queue keeps between consecutive ptReal datagrams to one lamp: half the frame
+ * period, never below 16 ms. The cadence timer sets the rate; a floor of a whole period would turn
+ * every late timer into a queued frame and a dropped tick after it.
+ */
 export function ptRealGapMs(caps: LampCapabilities): number {
-  return Math.max(MIN_PT_REAL_GAP_MS, Math.round(1000 / caps.maxFrameHz));
+  return streamGapMs(caps.maxFrameHz, MIN_PT_REAL_GAP_MS);
+}
+
+/** Floor of the gap between consecutive razer frames (lanClient: never below 8 ms). */
+export const MIN_RAZER_GAP_MS = 8;
+
+/** Half the period of `hz`, never below `floorMs`. */
+export function streamGapMs(hz: number, floorMs: number): number {
+  return Math.max(floorMs, Math.round(500 / Math.max(1, hz)));
 }
 
 const VERDICTS: readonly Verdict[] = ['unknown', 'confirmed', 'unlikely'];
@@ -127,6 +161,8 @@ export function sanitizeCapabilities(input: unknown): LampCapabilities {
     musicLan: verdict(input.musicLan),
     razer: verdict(input.razer),
     icCount: nullOr(input.icCount, (v) => Number.isInteger(v) && (v as number) >= 0, d.icCount),
+    razerMaxHz: inRange(input.razerMaxHz, 1, MAX_FRAME_HZ) ? input.razerMaxHz : d.razerMaxHz,
+    razerOrder: oneOf(input.razerOrder, ORDERS) ?? d.razerOrder,
     measuredAt: nullOr(input.measuredAt, (v) => inRange(v, 0, Number.MAX_SAFE_INTEGER), d.measuredAt),
   };
 }

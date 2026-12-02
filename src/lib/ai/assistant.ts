@@ -228,6 +228,10 @@ function toAssistantError(error: unknown, { signal, settings }: AskAssistantInpu
   if (error instanceof Anthropic.APIConnectionError) {
     return fail("Couldn't reach Claude. Check your internet connection.", 'network');
   }
+  // Whatever status it comes with: the key was made outside a workspace, and the raw text (headers, ids) helps nobody.
+  if (error instanceof Anthropic.APIError && /not scoped to a workspace|anthropic-workspace-id/i.test(error.apiMessage ?? error.message)) {
+    return fail("This Claude API key isn't tied to a workspace. In the Claude Console, open a workspace, create a key there, and paste it in Settings.", 'auth');
+  }
   if (error instanceof Anthropic.AuthenticationError) {
     return fail('Your Claude API key was rejected. Check it in Settings.', 'auth');
   }

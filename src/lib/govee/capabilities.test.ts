@@ -1,7 +1,13 @@
 import {
   applyCapabilities,
   DEFAULT_CAPABILITIES,
+  MIN_RAZER_GAP_MS,
+  paintedSegments,
   ptRealGapMs,
+  razerOpen,
+  razerZones,
+  streamGapMs,
+  streamHz,
   sanitizeCapabilities,
   wholeLampSegments,
   type LampCapabilities,
@@ -25,6 +31,8 @@ describe('DEFAULT_CAPABILITIES', () => {
       musicLan: 'unknown',
       razer: 'unknown',
       icCount: null,
+      razerMaxHz: 30,
+      razerOrder: 'bottom-to-top',
       measuredAt: null,
     });
     expect(DEFAULT_CAPABILITIES).toMatchObject({ maxFrameHz: 20, wakeMs: 1000, segments: 7, lanPtReal: 'unknown', razer: 'unknown', icCount: null, measuredAt: null });
@@ -58,11 +66,49 @@ test('wholeLampSegments: [0 .. segments-1]', () => {
   expect(wholeLampSegments({ ...H8076_PROFILE, segments: 14 })).toHaveLength(14);
 });
 
-test('ptRealGapMs: round(1000 / maxFrameHz), never below 16', () => {
-  expect(ptRealGapMs(DEFAULT_CAPABILITIES)).toBe(50);
-  expect(ptRealGapMs({ ...DEFAULT_CAPABILITIES, maxFrameHz: 60 })).toBe(17);
-  expect(ptRealGapMs({ ...DEFAULT_CAPABILITIES, maxFrameHz: 200 })).toBe(16);
-  expect(ptRealGapMs({ ...DEFAULT_CAPABILITIES, maxFrameHz: 30 })).toBe(33);
+test('ptRealGapMs: half the frame period (the timer sets the rate, the queue only a floor), never below 16', () => {
+  expect(ptRealGapMs(DEFAULT_CAPABILITIES)).toBe(25);
+  expect(ptRealGapMs({ ...DEFAULT_CAPABILITIES, maxFrameHz: 10 })).toBe(50);
+  expect(ptRealGapMs({ ...DEFAULT_CAPABILITIES, maxFrameHz: 60 })).toBe(16);
+  expect(ptRealGapMs({ ...DEFAULT_CAPABILITIES, maxFrameHz: 30 })).toBe(17);
+  expect(streamGapMs(60, MIN_RAZER_GAP_MS)).toBe(8);
+  expect(streamGapMs(20, MIN_RAZER_GAP_MS)).toBe(25);
+});
+
+describe('the razer (DreamView) channel', () => {
+  const confirmed: LampCapabilities = { ...DEFAULT_CAPABILITIES, razer: 'confirmed', icCount: 14, razerMaxHz: 45 };
+
+  test('open only when Lamp Lab confirmed it', () => {
+    expect(razerOpen(DEFAULT_CAPABILITIES)).toBe(false);
+    expect(razerOpen({ ...DEFAULT_CAPABILITIES, razer: 'unlikely' })).toBe(false);
+    expect(razerOpen(confirmed)).toBe(true);
+  });
+
+  test('14 zones once the ICs were told apart, else 7', () => {
+    expect(razerZones(confirmed)).toBe(14);
+    expect(razerZones({ ...confirmed, icCount: 7 })).toBe(7);
+    expect(razerZones({ ...confirmed, icCount: null })).toBe(7);
+  });
+
+  test('the app paints 14 segments over an open 14-zone channel, although ptReal lights 7', () => {
+    expect(paintedSegments(confirmed)).toBe(14);
+    expect(paintedSegments({ ...confirmed, razer: 'unknown' })).toBe(7);
+    expect(paintedSegments({ ...confirmed, icCount: 7 })).toBe(7);
+    expect(paintedSegments({ ...DEFAULT_CAPABILITIES, segments: 14 })).toBe(14);
+    expect(applyCapabilities(H8076_PROFILE, confirmed).segments).toBe(14);
+  });
+
+  test('streamHz: the razer ceiling when open, else the ptReal ceiling; floor 1', () => {
+    expect(streamHz(confirmed)).toBe(45);
+    expect(streamHz(DEFAULT_CAPABILITIES)).toBe(20);
+    expect(streamHz({ ...DEFAULT_CAPABILITIES, maxFrameHz: 0.2 })).toBe(1);
+  });
+
+  test('sanitize: a bad razerMaxHz or razerOrder takes its default', () => {
+    const s = sanitizeCapabilities({ ...confirmed, razerMaxHz: 900, razerOrder: 'sideways' });
+    expect(s.razerMaxHz).toBe(30);
+    expect(s.razerOrder).toBe('bottom-to-top');
+  });
 });
 
 describe('sanitizeCapabilities', () => {
@@ -91,6 +137,8 @@ describe('sanitizeCapabilities', () => {
       musicLan: 'confirmed',
       razer: 'confirmed',
       icCount: 14,
+      razerMaxHz: 60,
+      razerOrder: 'top-to-bottom',
       measuredAt: 1_700_000_000_000,
     };
     expect(sanitizeCapabilities(measured)).toEqual(measured);

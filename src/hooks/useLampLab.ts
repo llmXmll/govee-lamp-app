@@ -137,6 +137,9 @@ export function useLampLab(): {
       // listeners, all before our run exists (so our own listener does not stop it).
       void lamp.run({ kind: 'stopProgram' });
       lamp.cancelSequence();
+      // The probes talk to the lamp directly: it has to be out of the DreamView channel first (an
+      // armed lamp may not answer devStatus). The disarm is queued ahead of the first probe.
+      void lamp.getTransport()?.stopStreaming?.();
       const deps: LampLabDeps = {
         client: getLanClient(),
         ip,

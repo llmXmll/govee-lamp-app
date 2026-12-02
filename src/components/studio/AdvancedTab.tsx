@@ -15,7 +15,6 @@ import { haptic } from '@/lib/haptics';
 import { lamp } from '@/lib/lamp/service';
 import { useAppStore } from '@/lib/store/store';
 
-import { useStudioStore } from './studioStore';
 
 const PACKET_BYTES = 20;
 const MAX_LOG = 8;
@@ -36,7 +35,8 @@ export function parseHexPacket(text: string): { bytes: Uint8Array } | { error: s
 }
 
 /**
- * Advanced: the gradient switch, DreamView streaming when the connection can stream, a raw packet
+ * Advanced: the gradient switch (DreamView streaming needs no switch: the Wi-Fi connection uses it
+ * by itself once Lamp Lab confirmed it), a raw packet
  * console in developer mode when the connection takes raw packets, and the lamp's state as JSON
  * with a copy button.
  */
@@ -48,14 +48,6 @@ export function AdvancedTab() {
   const transport = lamp.getTransport();
   const capabilities = transport?.capabilities;
 
-  const streaming = useStudioStore((s) => s.streaming);
-  const setStreaming = useStudioStore((s) => s.setStreaming);
-  // A new connection starts without streaming: forget a flag set for an earlier transport.
-  const [streamingTransport, setStreamingTransport] = useState(transport);
-  if (streamingTransport !== transport) {
-    setStreamingTransport(transport);
-    if (streaming) setStreaming(false);
-  }
   const [packet, setPacket] = useState('');
   const [log, setLog] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
@@ -78,12 +70,6 @@ export function AdvancedTab() {
   const setGradient = (on: boolean) => {
     haptic('selection');
     void lamp.setGradient(on);
-  };
-  const toggleStreaming = (on: boolean) => {
-    haptic('selection');
-    setStreaming(on);
-    const t = lamp.getTransport();
-    void (on ? t?.startStreaming?.() : t?.stopStreaming?.());
   };
   const sendPacket = () => {
     const parsed = parseHexPacket(packet);
@@ -111,9 +97,6 @@ export function AdvancedTab() {
     <View style={styles.root}>
       <Card padded={false}>
         <SwitchRow title="Gradient" subtitle="Blend colours between segments" value={state.gradient ?? false} onValueChange={setGradient} testID="studio-gradient-switch" />
-        {capabilities?.frameStreaming ? (
-          <SwitchRow title="Streaming" subtitle="DreamView fast frames for animations" value={streaming} onValueChange={toggleStreaming} testID="studio-streaming-switch" />
-        ) : null}
       </Card>
 
       {developerMode && capabilities?.rawPackets ? (

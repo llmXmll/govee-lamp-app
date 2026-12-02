@@ -299,6 +299,33 @@ export const lan = {
   razer: (pt: Uint8Array): LanDatagram => ({ cmd: 'razer', data: { pt: toBase64(pt) } }),
 };
 
+/** One `BB` dialect frame: `BB <len hi> <len lo> <opcode> <payload> <XOR of every preceding byte>` (§5.2). */
+export function razerFrame(opcode: number, payload: number[]): Uint8Array {
+  const out = new Uint8Array(payload.length + 5);
+  out[0] = 0xbb;
+  out[1] = (payload.length >> 8) & 0xff;
+  out[2] = payload.length & 0xff;
+  out[3] = opcode & 0xff;
+  let xor = 0;
+  for (let i = 0; i < payload.length; i++) out[4 + i] = payload[i]! & 0xff;
+  for (let i = 0; i < out.length - 1; i++) xor ^= out[i]!;
+  out[out.length - 1] = xor;
+  return out;
+}
+
+/** `B1 01`: arms the DreamView channel (`vec razer.arm`). */
+export const razerArm = (): Uint8Array => razerFrame(0xb1, [1]);
+/** `B1 00`: disarms it; the lamp goes back to the look it had (`vec razer.disarm`). */
+export const razerDisarm = (): Uint8Array => razerFrame(0xb1, [0]);
+
+/** `B0 <gradient> <n> (R G B) x n`: one colour per zone, zone 0 first; 1-255 zones (§5.2). */
+export function razerColors(zones: RGB[], gradient = false): Uint8Array {
+  const picked = zones.slice(0, 255);
+  const payload: number[] = [gradient ? 1 : 0, picked.length];
+  for (const c of picked) payload.push(clampInt(c.r, 0, 255), clampInt(c.g, 0, 255), clampInt(c.b, 0, 255));
+  return razerFrame(0xb0, payload);
+}
+
 /** Compact UTF-8 JSON `{"msg":{"cmd":...,"data":{...}}}` (§2.1). */
 export function encodeLan(d: LanDatagram): Uint8Array {
   return utf8Encode(JSON.stringify({ msg: { cmd: d.cmd, data: d.data } }));

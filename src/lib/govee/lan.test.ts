@@ -4,7 +4,7 @@ import { DEFAULT_CAPABILITIES, type LampCapabilities } from './capabilities';
 import type { FrameEaser, FrameEaserOptions } from './easing';
 import { createLanTransport, lanCapabilities, type LanTransportOptions } from './lan';
 import type { LanClient, SendOptions } from './lanClient';
-import { a3Upload, brightness as brightnessFrame, encodeLan, fromBase64, scene as sceneFrame, segColor, toBase64, toHex, white as whiteFrame, type LanDatagram } from './packets';
+import { a3Upload, brightness as brightnessFrame, encodeLan, fromBase64, razerColors, scene as sceneFrame, segColor, toBase64, toHex, white as whiteFrame, type LanDatagram } from './packets';
 import { LampError, type DiscoveredLamp, type Frame, type LampTransport, type TransportCapabilities } from './types';
 import { vecBase64, vecHex } from './vectors.testutil';
 
@@ -422,8 +422,10 @@ describe('the lanPtReal gate', () => {
     const b = await connected();
     expect(b.t.capabilities.frameStreaming).toBe(false);
     expect(b.t.capabilities.maxFps).toBe(2);
-    expect(b.t.startStreaming).toBeUndefined();
-    expect(b.t.stopStreaming).toBeUndefined();
+    // streaming needs Lamp Lab's confirmation first; leaving it is always safe and sends nothing when it was never armed
+    await expectLampError(b.t.startStreaming!(), 'unsupported', 'Run Lamp Lab once so Lamp Studio knows this lamp takes DreamView streaming.');
+    await b.t.stopStreaming!();
+    expect(b.sent).toEqual([]);
     await expectLampError(b.t.segmentColors([{ segments: [0], rgb: RED }]), 'unsupported', GATE_MESSAGE);
     await expectLampError(b.t.segmentBrightness([0], 50), 'unsupported', GATE_MESSAGE);
     await expectLampError(b.t.scene({ code: 22 }), 'unsupported', GATE_MESSAGE);
@@ -545,7 +547,7 @@ describe('ptReal paths (lanPtReal confirmed)', () => {
     await b.t.segmentColors(RAINBOW.map((rgb, i) => ({ segments: [i], rgb })));
     expect(b.sent).toHaveLength(1);
     expect(items(b.sent[0].d)).toEqual(RAINBOW.map((rgb, i) => toBase64(segColor(rgb, [i]))));
-    expect(b.sent[0].o.pacing).toEqual({ ptRealGapMs: 50 });
+    expect(b.sent[0].o.pacing).toEqual({ ptRealGapMs: 25 }); // the queue's floor: half the 50 ms period
 
     b.sent.length = 0;
     await b.t.segmentColors([{ segments: [5, 6, 7, 8, 13], rgb: BLUE }]);
@@ -708,7 +710,7 @@ describe('frame cadence', () => {
     expect(items(b.sent[1].d)).toEqual(items(b.sent[0].d));
   });
 
-  test('sendHz is caps.maxFrameHz alone (floor 1), whatever maxFps: 20 -> 50 ms; 10 -> 100 ms; every cadence ptReal passes pacing round(1000/sendHz)', async () => {
+  test('sendHz is caps.maxFrameHz alone (floor 1), whatever maxFps: 20 -> 50 ms; 10 -> 100 ms; the queue floor every cadence ptReal passes is half the period', async () => {
     const fast = await streaming({ maxFps: 60 });
     expect(fast.t.sendHz).toBe(20);
     const f1 = frameOf(solid(RED));
@@ -718,7 +720,7 @@ describe('frame cadence', () => {
     await fast.t.frame!(f2);
     await jest.advanceTimersByTimeAsync(1000);
     expect(fast.sent.map((s) => s.at)).toEqual([0, 150, 200]);
-    expect(fast.sent.every((s) => s.o.pacing?.ptRealGapMs === 50)).toBe(true);
+    expect(fast.sent.every((s) => s.o.pacing?.ptRealGapMs === 25)).toBe(true);
 
     jest.setSystemTime(0);
     const slow = await streaming({ maxFps: 60, caps: { maxFrameHz: 10 } });
@@ -728,7 +730,7 @@ describe('frame cadence', () => {
     await slow.t.frame!(f2);
     await jest.advanceTimersByTimeAsync(1000);
     expect(slow.sent.map((s) => s.at)).toEqual([0, 200]);
-    expect(slow.sent.every((s) => s.o.pacing?.ptRealGapMs === 100)).toBe(true);
+    expect(slow.sent.every((s) => s.o.pacing?.ptRealGapMs === 50)).toBe(true);
 
     const floor = await streaming({ caps: { maxFrameHz: 0.5 } });
     expect(floor.t.sendHz).toBe(1);
@@ -1198,5 +1200,180 @@ describe('two instances and disconnect', () => {
     await jest.advanceTimersByTimeAsync(1000);
     expect(c.sent.slice(2).every((s) => s.o.owner === b.t)).toBe(true);
     expect(c.sent.length).toBeGreaterThan(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// razer (DreamView) once Lamp Lab confirmed it
+// ---------------------------------------------------------------------------
+
+describe('razer streaming (caps.razer confirmed)', () => {
+  const ARM = vecBase64('razer.arm');
+  const DISARM = vecBase64('razer.disarm');
+  const razerCaps: Partial<LampCapabilities> = { lanPtReal: 'confirmed', razer: 'confirmed', icCount: 14, razerMaxHz: 50 };
+  const open = (extra: Partial<LampCapabilities> = {}, s: Omit<Setup, 'caps'> = {}) =>
+    connected({ createEaser: fakeEaser, ...s, caps: { ...razerCaps, ...extra } });
+  const razers = (sent: Sent[]) => sent.filter((s) => s.d.cmd === 'razer');
+  const pt = (s: Sent) => s.d.data.pt as string;
+  const b0 = (colors: RGB[]) => toBase64(razerColors(colors));
+  const ramp = (n = 14) => Array.from({ length: n }, (_, i) => ({ r: i * 10, g: 0, b: 255 - i * 10 }));
+
+  test('capabilities: frames and segment paints are on, the rate is razerMaxHz, and nothing needs the ptReal gate', async () => {
+    const b = await open({ lanPtReal: 'unknown' });
+    expect(b.t.capabilities).toMatchObject({ frameStreaming: true, segmentColors: true, maxFps: 50, maxFrameHz: 50, rawPackets: false });
+    expect(b.t.sendHz).toBe(50);
+  });
+
+  test('the first frame arms, waits out the settle, then sends the brightness and one 14-zone frame; no ptReal at all', async () => {
+    const b = await open();
+    const colors = ramp();
+    await b.t.frame!(frameOf(colors, 80));
+    expect(b.sent.map((s) => [s.d.cmd, s.at])).toEqual([['razer', 0]]);
+    expect(pt(b.sent[0])).toBe(ARM);
+    await jest.advanceTimersByTimeAsync(119);
+    expect(b.sent).toHaveLength(1);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(b.sent.slice(1).map((s) => [s.d.cmd, s.at])).toEqual([['brightness', 120], ['razer', 120]]);
+    expect(b.sent[1].d.data.value).toBe(80);
+    expect(pt(b.sent[2])).toBe(b0(colors));
+    expect(b.sent[2].o.pacing).toEqual({ razerGapMs: 10 }); // half the 20 ms period
+    expect(ptReals(b.sent)).toEqual([]);
+  });
+
+  test('later frames are one datagram each on a 20 ms timeline; the brightness goes again only when it moves', async () => {
+    const b = await open({}, { createEaser: undefined });
+    await b.t.frame!(frameOf(solid(RED, 14)));
+    await jest.advanceTimersByTimeAsync(120);
+    b.sent.length = 0;
+    for (let i = 1; i <= 5; i++) {
+      await b.t.frame!(frameOf(solid({ r: 255 - i * 40, g: 0, b: i * 40 }, 14), i === 3 ? 60 : 100));
+      await jest.advanceTimersByTimeAsync(20);
+    }
+    const frames = razers(b.sent);
+    expect(frames.length).toBeGreaterThanOrEqual(4);
+    for (let i = 1; i < frames.length; i++) expect(frames[i].at - frames[i - 1].at).toBe(20);
+    expect(frames.every((s) => pt(s) !== ARM)).toBe(true);
+    expect(cmds(b.sent).filter((c) => c === 'brightness').length).toBeLessThanOrEqual(2); // down to 60, back to 100
+    expect(ptReals(b.sent)).toEqual([]);
+  });
+
+  test('a late timer does not push the frames after it: the cadence returns to its timeline', async () => {
+    const delays: number[] = [];
+    let lateOnce = true;
+    const setTimer = ((fn: () => void, ms?: number) => {
+      const wanted = ms ?? 0;
+      delays.push(wanted);
+      // one 20 ms tick fires 15 ms late
+      const extra = wanted === 20 && lateOnce && delays.filter((d) => d === 20).length === 3 ? 15 : 0;
+      if (extra) lateOnce = false;
+      return setTimeout(fn, wanted + extra);
+    }) as typeof setTimeout;
+    const b = await open({}, { createEaser: undefined, setTimer });
+    await b.t.frame!(frameOf(solid(RED, 14)));
+    await jest.advanceTimersByTimeAsync(120);
+    for (let i = 1; i <= 12; i++) {
+      await b.t.frame!(frameOf(solid({ r: 255 - i * 20, g: i, b: i * 20 }, 14)));
+      await jest.advanceTimersByTimeAsync(10);
+    }
+    // one frame left 15 ms late; everything after it is back on the 20 ms grid (the stream starts at 120)
+    const at = razers(b.sent).slice(1).map((s) => s.at);
+    expect(lateOnce).toBe(false);
+    expect(at.filter((t) => t % 20 !== 0)).toHaveLength(1);
+    expect(at[at.length - 1] % 20).toBe(0);
+    expect(at.length).toBeGreaterThanOrEqual(5);
+  });
+
+  test('7 painted colours fill 14 zones in pairs; a top-first lamp gets them reversed', async () => {
+    const seven = await open({ icCount: 14, segments: 7, razer: 'confirmed' });
+    // 14 zones are painted, so the app hands over 14 colours; a short frame is spread
+    await seven.t.frame!(frameOf(RAINBOW));
+    await jest.advanceTimersByTimeAsync(120);
+    expect(pt(razers(seven.sent)[1])).toBe(b0(RAINBOW.flatMap((c) => [c, c])));
+
+    const flipped = await open({ razerOrder: 'top-to-bottom' });
+    const colors = ramp();
+    await flipped.t.frame!(frameOf(colors));
+    await jest.advanceTimersByTimeAsync(120);
+    expect(pt(razers(flipped.sent)[1])).toBe(b0([...colors].reverse()));
+
+    const blocks = await open({ icCount: 7 });
+    await blocks.t.frame!(frameOf(RAINBOW));
+    await jest.advanceTimersByTimeAsync(120);
+    expect(pt(razers(blocks.sent)[1])).toBe(b0(RAINBOW));
+  });
+
+  test('segmentColors paints over razer: 14 addressable, laid over what shows, re-sent every 30 s while it holds', async () => {
+    const b = await open();
+    const paint = track(b.t.segmentColors([{ segments: [0, 13], rgb: RED }]));
+    await jest.advanceTimersByTimeAsync(120);
+    expect(paint.settled).toBe(true);
+    expect(paint.error).toBeUndefined();
+    const expected = solid({ r: 0, g: 0, b: 0 }, 14);
+    expected[0] = RED;
+    expected[13] = RED;
+    expect(razers(b.sent).map(pt)).toEqual([ARM, b0(expected)]);
+    // a second paint keeps the first and needs no new arm
+    await b.t.segmentColors([{ segments: [5], rgb: BLUE }]);
+    expected[5] = BLUE;
+    expect(pt(b.sent[b.sent.length - 1])).toBe(b0(expected));
+    expect(razers(b.sent).filter((s) => pt(s) === ARM)).toHaveLength(1);
+    b.sent.length = 0;
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(razers(b.sent).map(pt)).toEqual([b0(expected), b0(expected)]);
+  });
+
+  test('a colour, a white, a scene or power leaves the channel first: the disarm is queued ahead of the look', async () => {
+    const b = await open({ colorwcLocksPtReal: 'unlikely' });
+    await b.t.frame!(frameOf(ramp()));
+    await jest.advanceTimersByTimeAsync(120);
+    b.sent.length = 0;
+    await b.t.color(RED);
+    expect(b.sent.map((s) => (s.d.cmd === 'razer' ? pt(s) : s.d.cmd))).toEqual([DISARM, 'colorwc']);
+
+    // not armed any more: a second look sends no second disarm, and the next frame arms again
+    b.sent.length = 0;
+    await b.t.white(3000);
+    expect(cmds(b.sent)).toEqual(['colorwc']);
+    b.sent.length = 0;
+    await b.t.frame!(frameOf(ramp()));
+    expect(razers(b.sent).map(pt)).toEqual([ARM]);
+    await jest.advanceTimersByTimeAsync(120);
+
+    b.sent.length = 0;
+    await b.t.power(false);
+    expect(b.sent.map((s) => (s.d.cmd === 'razer' ? pt(s) : s.d.cmd))).toEqual(['turn', DISARM]); // off first: no flash of the old look
+  });
+
+  test('stopStreaming disarms (Lamp Lab calls it before its run); brightness leaves the channel alone', async () => {
+    const b = await open();
+    await b.t.frame!(frameOf(ramp()));
+    await jest.advanceTimersByTimeAsync(120);
+    b.sent.length = 0;
+    await b.t.brightness(40);
+    expect(cmds(b.sent)).toEqual(['brightness']);
+    b.sent.length = 0;
+    await b.t.stopStreaming!();
+    expect(razers(b.sent).map(pt)).toEqual([DISARM]);
+    await b.t.stopStreaming!();
+    expect(razers(b.sent)).toHaveLength(1);
+  });
+
+  test('a stream that rested for more than 2 s sends the arm again with its first frame (a lamp that left the channel recovers)', async () => {
+    const b = await open();
+    await b.t.frame!(frameOf(solid(RED, 14)));
+    await jest.advanceTimersByTimeAsync(5000);
+    b.sent.length = 0;
+    await b.t.frame!(frameOf(solid(BLUE, 14)));
+    expect(razers(b.sent).map(pt)).toEqual([ARM, b0(solid(BLUE, 14))]);
+    expect(b.sent[1].at).toBe(b.sent[0].at); // already armed: no second wait
+  });
+
+  test('without the confirmation nothing razer is ever sent', async () => {
+    const b = await connected({ createEaser: fakeEaser, caps: { lanPtReal: 'confirmed', razer: 'unknown', icCount: 14 } });
+    await b.t.frame!(frameOf(RAINBOW));
+    await b.t.segmentColors([{ segments: [0], rgb: RED }]);
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(razers(b.sent)).toEqual([]);
+    expect(ptReals(b.sent).length).toBeGreaterThan(0);
   });
 });

@@ -1,6 +1,7 @@
 /**
  * One Lamp Lab probe row (the mockup's `.probe`): a 10 pt status dot, the title with an optional
- * subtitle, and the result right-aligned in tabular numerals. A running row's dot pulses with
+ * subtitle, and the result right-aligned in tabular numerals; a row that needs a look carries a
+ * note under it saying why. Dots: white passed, amber check this, red failed. A running row's dot pulses with
  * Motion.gentle (a fade under Reduce Motion). Tappable rows re-run just that probe.
  */
 import { useEffect } from 'react';
@@ -20,6 +21,8 @@ export type ProbeRowProps = {
   status: ProbeRowStatus;
   /** The summary (or the live step while running); null shows nothing. */
   result: string | null;
+  /** Why the row is amber or red, under the row; null shows nothing. */
+  note?: string | null;
   onPress?: () => void;
   /** No separator above (the first row of the list). */
   first?: boolean;
@@ -32,15 +35,15 @@ const SEPARATOR_INSET = Spacing.md + DOT + Spacing.md;
 const PULSE_LOW = 0.35;
 
 const DOT_COLOR: Record<ProbeRowStatus, string> = {
-  ok: Colors.success,
-  warn: Colors.accent,
+  ok: Colors.text,
+  warn: Colors.warning,
   fail: Colors.accent,
   running: Colors.accent,
   skipped: Colors.textFaint,
   wait: Colors.textFaint,
 };
 
-export function ProbeRow({ id, title, subtitle, status, result, onPress, first, testID }: ProbeRowProps) {
+export function ProbeRow({ id, title, subtitle, status, result, note, onPress, first, testID }: ProbeRowProps) {
   const prefix = testID ?? `lab-row-${id}`;
   const reduceMotion = useReducedMotion();
   const pulse = useSharedValue(1);
@@ -96,6 +99,11 @@ export function ProbeRow({ id, title, subtitle, status, result, onPress, first, 
           {content}
         </View>
       )}
+      {note ? (
+        <AppText testID={`${prefix}-note`} color="textDim" style={styles.note}>
+          {note}
+        </AppText>
+      ) : null}
     </View>
   );
 }
@@ -143,6 +151,14 @@ const styles = StyleSheet.create({
   subtitle: {
     fontSize: 13,
     lineHeight: 16,
+  },
+  note: {
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: -Spacing.xs,
+    paddingLeft: SEPARATOR_INSET,
+    paddingRight: Spacing.md,
+    paddingBottom: Spacing.sm,
   },
   result: {
     fontSize: 15,

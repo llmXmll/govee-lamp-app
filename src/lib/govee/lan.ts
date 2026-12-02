@@ -13,15 +13,32 @@
  *   targets and a timer at `sendHz = max(1, caps.maxFrameHz)` (the lamp's ceiling, not the player's
  *   rate) sends the easer's next frame, diffed against the last one sent into colour groups, one
  *   `ptReal` per tick (§5.4). A transport-owned flash limiter judges exactly what is sent.
- * - DreamView streaming (PROTOCOL.md §5.2) is never sent; `startStreaming`/`stopStreaming` are
- *   undefined.  // DEVICE-CHECK L14
+ * - Once Lamp Lab confirmed DreamView (`caps.razer`, PROTOCOL.md §5.2-5.3), the frame path and
+ *   segment paints leave as `razer` frames instead: one small datagram carries every zone (14 when
+ *   Lamp Lab told the ICs apart), at `caps.razerMaxHz`. The channel is armed before the first frame
+ *   (arm, 100 ms, stream), a held look is re-sent every 30 s, and any other look (colour, white,
+ *   scene, music, raw, power) disarms it first. Brightness goes as the documented `brightness`
+ *   command, which the channel survives.  // DEVICE-CHECK L14
+ * - The cadence timer keeps the rate against a timeline (a late timer does not push the frames
+ *   after it), and the paced queue's floor is half a period, so a late tick is sent, not queued.
  * - Every call settles or rejects within LAN_TIMING.callTimeoutMs (5000 ms).
  *
  * The client, the clock, the timers, the capabilities and the easer factory are injected.
  */
-import { clamp, equalRGB, type RGB } from '../color';
+import { clamp, equalRGB, kelvinToRgb, type RGB } from '../color';
 import { createFlashLimiter } from '../engine/flash';
-import { DEFAULT_CAPABILITIES, ptRealGapMs, type LampCapabilities } from './capabilities';
+import {
+  DEFAULT_CAPABILITIES,
+  MIN_PT_REAL_GAP_MS,
+  MIN_RAZER_GAP_MS,
+  paintedSegments,
+  ptRealGapMs,
+  razerOpen,
+  razerZones,
+  streamGapMs,
+  streamHz,
+  type LampCapabilities,
+} from './capabilities';
 import { createFrameEaser, type FrameEaser, type FrameEaserOptions } from './easing';
 import { LAN_TIMING, type LanClient } from './lanClient';
 import { getLanClient } from './lanShared';
@@ -32,6 +49,9 @@ import {
   lan,
   music as musicFrame,
   parseDevStatus,
+  razerArm,
+  razerColors,
+  razerDisarm,
   sceneFrames,
   segColor,
   segLevel,
@@ -92,6 +112,8 @@ export const LAN_TRANSPORT_TIMING = {
   streamIdleMs: 2000,
   /** The cadence rests after this long without anything to send (longer than a flash-limiter hold can last). */
   cadenceIdleMs: 2000,
+  /** After the razer arm before the first colour frame (§5.3 rule 1: at least 100 ms). */
+  armSettleMs: 120,
   /** Between two warnings from frame(). */
   warnEveryMs: 10_000,
   /** The frame path's floor and ceiling when the gate is closed: the service's tick with and without the cloud. */
@@ -112,6 +134,7 @@ const MESSAGES = {
   unknownMusicMode: 'That music mode does not exist on this lamp.',
   tooManyFrames: 'At most 12 frames per send.',
   badFrame: 'A raw frame is 20 bytes.',
+  noStreaming: 'Run Lamp Lab once so Lamp Studio knows this lamp takes DreamView streaming.',
   fallbackTimeout: 'The Govee cloud did not take the command in time.',
 };
 
@@ -119,9 +142,10 @@ const ptRealOpen = (caps: LampCapabilities) => caps.lanPtReal === 'confirmed';
 
 export function lanCapabilities(caps: LampCapabilities, fallback: LampTransport | null): TransportCapabilities {
   const ptReal = ptRealOpen(caps);
+  const razer = razerOpen(caps);
   const viaFallback = fallback !== null;
-  const maxFrameHz = ptReal
-    ? caps.maxFrameHz
+  const maxFrameHz = razer || ptReal
+    ? streamHz(caps)
     : viaFallback
       ? LAN_TRANSPORT_TIMING.fallbackFrameHz
       : LAN_TRANSPORT_TIMING.closedGateFrameHz;
@@ -131,13 +155,13 @@ export function lanCapabilities(caps: LampCapabilities, fallback: LampTransport 
     color: true,
     white: true,
     readState: true,
-    segmentColors: ptReal || viaFallback,
+    segmentColors: razer || ptReal || viaFallback,
     segmentBrightness: (ptReal && caps.segmentBrightnessLan !== 'unlikely') || viaFallback,
     scenes: ptReal || viaFallback,
     music: ptReal || viaFallback,
     gradient: ptReal || viaFallback,
     rawPackets: ptReal,
-    frameStreaming: ptReal,
+    frameStreaming: razer || ptReal,
     maxFrameHz,
     maxFps: maxFrameHz,
   };
@@ -219,13 +243,37 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
   let keepFreshTimer: ReturnType<typeof setTimeout> | null = null;
   let lastWarnAt: number | null = null;
 
-  const sendHz = () => Math.max(1, caps().maxFrameHz);
-  const cadenceGapMs = () => Math.round(1000 / sendHz());
-  const segmentCount = () => caps().segments;
-  /** Index 0 is the bottom; a top-to-bottom lamp has it at the other end. DEVICE-CHECK L9 */
-  const physical = (i: number) => (caps().segmentOrder === 'bottom-to-top' ? i : segmentCount() - 1 - i);
+  // razer (DreamView) channel
+  /** The arm went out and settled: colour frames render. */
+  let armed = false;
+  /** The arm in flight (or done); null when the channel is not wanted. */
+  let armPromise: Promise<void> | null = null;
+  let armGeneration = 0;
+  /** The stream rested: the next frame sends the arm again (cheap, and it recovers a lamp that left the channel by itself). */
+  let rearm = false;
+  /** The colours the lamp shows as far as this transport knows, for a partial segment paint over razer. */
+  let lookColors: RGB[] | null = null;
+  /** When the cadence's latest tick (run or pending) was due on its timeline. */
+  let cadenceDueAt: number | null = null;
+
+  const streamOpen = () => razerOpen(caps()) || ptRealOpen(caps());
+  const sendHz = () => streamHz(caps());
+  const cadencePeriodMs = () => 1000 / sendHz();
+  /** The queue's floor between two frames of the stream: half a period, so an on-time tick never waits. */
+  const cadenceGapMs = () => streamGapMs(sendHz(), razerOpen(caps()) ? MIN_RAZER_GAP_MS : MIN_PT_REAL_GAP_MS);
+  /** What the app paints: the razer zones when that channel is open, else the ptReal segments. */
+  const segmentCount = () => paintedSegments(caps());
+  /** A painted index as a ptReal segment bit. Index 0 is the bottom; a top-to-bottom lamp has it at the other end. DEVICE-CHECK L9 */
+  const physical = (i: number) => {
+    const n = caps().segments;
+    const bit = Math.min(n - 1, Math.floor((i * n) / segmentCount()));
+    return caps().segmentOrder === 'bottom-to-top' ? bit : n - 1 - bit;
+  };
   const inRange = (i: number) => Number.isInteger(i) && i >= 0 && i < segmentCount();
   const allSegments = () => Array.from({ length: segmentCount() }, (_, i) => i);
+  /** Every ptReal segment bit of the lamp. */
+  const wholeLamp = () => Array.from({ length: caps().segments }, (_, i) => i);
+  const delay = (ms: number) => new Promise<void>((resolve) => setTimer(() => resolve(), ms));
   const clampKelvin = (k: number) => clamp(Math.round(k), caps().kelvin.min, caps().kelvin.max);
 
   const notConnected = () => new LampError(MESSAGES.notConnected, 'unreachable');
@@ -372,6 +420,83 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
     otherLook();
   }
 
+  // ---------------------------------------------------------------------------
+  // razer (DreamView), once Lamp Lab confirmed it
+  // ---------------------------------------------------------------------------
+
+  /** Arms the channel once and waits out the settle; a second caller shares the arm in flight. */
+  function ensureArmed(): Promise<void> {
+    if (!armPromise) {
+      const generation = armGeneration;
+      const arming = client
+        .send(ip, lan.razer(razerArm()), { owner: transport })
+        .then(() => delay(LAN_TRANSPORT_TIMING.armSettleMs))
+        .then(() => {
+          if (generation === armGeneration) armed = true;
+        });
+      armPromise = arming;
+      arming.catch(() => {
+        if (armPromise === arming) armPromise = null; // not armed: the next frame tries again
+      });
+    }
+    return armPromise;
+  }
+
+  /**
+   * Leaves the channel before a look sent another way (§5.3 rule 3: such a look ends it on some
+   * models and not on others, so the disarm is explicit). The disarm is queued ahead of that look.
+   */
+  function leaveStream() {
+    armGeneration++;
+    const wasArming = armPromise !== null;
+    armPromise = null;
+    armed = false;
+    rearm = false;
+    if (!wasArming) return;
+    endStream();
+    if (connected) void client.send(ip, lan.razer(razerDisarm()), { owner: transport }).catch(warn);
+  }
+
+  /** One zone colour per razer zone from the painted colours; zone 0 at the end `razerOrder` says. */
+  function zoneColors(colors: RGB[]): RGB[] {
+    const zones = razerZones(caps());
+    const flip = caps().razerOrder !== 'bottom-to-top';
+    return Array.from({ length: zones }, (_, z) => {
+      const at = flip ? zones - 1 - z : z;
+      return colors[Math.min(colors.length - 1, Math.floor((at * colors.length) / zones))] ?? { r: 0, g: 0, b: 0 };
+    });
+  }
+
+  /** The datagrams that take the lamp from `lastSent` to `f` over razer: the brightness when it moved, then one colour frame. */
+  function razerSends(f: Frame): Promise<unknown>[] {
+    const sends: Promise<unknown>[] = [];
+    const colors = f.colors.slice(0, segmentCount());
+    const brightness = clamp(Math.round(f.brightness), 1, 100);
+    if (!lastSent || lastSent.brightness !== brightness) sends.push(client.send(ip, lan.brightness(brightness), { owner: transport }));
+    const same = lastSent !== null && lastSent.colors.length === colors.length && colors.every((c, i) => equalRGB(c, lastSent!.colors[i]));
+    if (!same) sends.push(client.send(ip, lan.razer(razerColors(zoneColors(colors))), { owner: transport, pacing: { razerGapMs: cadenceGapMs() } }));
+    return sends;
+  }
+
+  /** A segment paint over razer: the groups laid over what the lamp shows, held until the next look. */
+  async function razerLook(groups: SegmentColor[]): Promise<void> {
+    const n = segmentCount();
+    const base = lookColors && lookColors.length === n ? lookColors : Array.from({ length: n }, () => ({ r: 0, g: 0, b: 0 }));
+    const colors = base.map((c) => ({ ...c }));
+    for (const g of groups) for (const i of g.segments) if (inRange(i)) colors[i] = { ...g.rgb };
+    endStream();
+    await ensureArmed();
+    if (!connected) throw notConnected();
+    const shown: Frame = { colors, brightness: brightnessShown, kelvin: null };
+    lastSent = shown; // the brightness is the lamp's own: only the colours go out
+    lookColors = colors;
+    otherLookShown = true;
+    delete expected.color;
+    delete expected.kelvin;
+    await client.send(ip, lan.razer(razerColors(zoneColors(colors))), { owner: transport });
+    armKeepFresh();
+  }
+
   function ensureFallback(): Promise<LampTransport> {
     const f = fallback;
     if (!f) return Promise.reject(unsupported(MESSAGES.gateClosed));
@@ -424,7 +549,7 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
 
   /** The easer for the current send period; rebuilt when Lamp Lab changes the lamp's ceiling. */
   function currentEaser(): FrameEaser {
-    const intervalMs = 1000 / sendHz();
+    const intervalMs = cadencePeriodMs();
     if (!easer || easerIntervalMs !== intervalMs) {
       easer = createEaser({ admit: (f, t) => limiter.admit(f, t), sendIntervalMs: intervalMs });
       easerIntervalMs = intervalMs;
@@ -438,6 +563,7 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
     lastFrameAt = null;
     cadenceInFlight = false;
     target = null;
+    cadenceDueAt = null;
     if (cadenceTimer) clearTimer(cadenceTimer);
     if (keepFreshTimer) clearTimer(keepFreshTimer);
     cadenceTimer = keepFreshTimer = null;
@@ -453,7 +579,7 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
     const kelvin = f.kelvin ?? null;
     const whole = !lastSent || lastSent.colors.length !== colors.length;
     if (kelvin !== null && colors.length === n && colors.every((c) => equalRGB(c, colors[0]))) {
-      if (whole || (lastSent?.kelvin ?? null) !== kelvin) frames.push(whiteFrame(clampKelvin(kelvin), allSegments().map(physical)));
+      if (whole || (lastSent?.kelvin ?? null) !== kelvin) frames.push(whiteFrame(clampKelvin(kelvin), wholeLamp()));
     } else {
       const changed = colors.map((_, i) => i).filter((i) => whole || (lastSent?.kelvin ?? null) !== null || !equalRGB(lastSent!.colors[i], colors[i]));
       frames.push(...colorGroupFrames(groupColors(colors, changed)));
@@ -468,13 +594,23 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
     console.warn(`Lamp Studio: a frame to ${ip} was not sent (${e instanceof Error ? e.message : String(e)})`);
   }
 
-  /** A static frame is re-sent once after 30 s, in full (§5.4): a lost datagram does not leave a stale lamp for good. */
+  /**
+   * A static frame is re-sent after 30 s, in full (§5.4): a lost datagram does not leave a stale
+   * lamp for good. Over ptReal once; over razer every 30 s while the look holds (§5.3 rule 2).
+   */
   function armKeepFresh() {
     if (keepFreshTimer) clearTimer(keepFreshTimer);
     keepFreshTimer = setTimer(() => {
       keepFreshTimer = null;
       const f = lastSent;
-      if (!connected || !f || !ptRealOpen(caps())) return;
+      if (!connected || !f) return;
+      if (razerOpen(caps())) {
+        if (!armed) return;
+        void client.send(ip, lan.razer(razerColors(zoneColors(f.colors))), { owner: transport }).catch(warn);
+        armKeepFresh();
+        return;
+      }
+      if (!ptRealOpen(caps())) return;
       lastSent = null;
       const frames = diffFrames(f);
       lastSent = f;
@@ -484,17 +620,20 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
 
   /** Sends one eased frame (nothing when the lamp shows it already); never throws. */
   function sendEased(f: Frame) {
-    const frames = diffFrames(f);
-    const shown: Frame = { colors: f.colors.slice(0, segmentCount()), brightness: clamp(Math.round(f.brightness), 1, 100), kelvin: f.kelvin ?? null };
-    if (frames.length === 0) return;
+    const razer = razerOpen(caps());
+    const frames = razer ? [] : diffFrames(f);
+    const sends = razer ? razerSends(f) : [];
+    const shown: Frame = { colors: f.colors.slice(0, segmentCount()), brightness: clamp(Math.round(f.brightness), 1, 100), kelvin: razer ? null : (f.kelvin ?? null) };
+    if (frames.length === 0 && sends.length === 0) return;
     lastSent = shown;
+    lookColors = shown.colors;
     brightnessShown = shown.brightness;
     otherLookShown = true;
     delete expected.color;
     delete expected.kelvin;
     cadenceInFlight = true;
     cadenceBusyAt = now();
-    sendChunks(frames, cadenceGapMs()).then(
+    (razer ? Promise.all(sends).then(() => undefined) : sendChunks(frames, cadenceGapMs())).then(
       () => {
         cadenceInFlight = false;
       },
@@ -507,9 +646,33 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
     armKeepFresh();
   }
 
+  /** The next tick on the timeline: one period after the last due time, or after now when that is already past. */
+  function scheduleTick(t: number) {
+    const period = cadencePeriodMs();
+    const due = cadenceDueAt === null || cadenceDueAt + period <= t ? t + period : cadenceDueAt + period;
+    cadenceDueAt = due;
+    cadenceTimer = setTimer(tick, Math.max(1, Math.round(due - t)));
+  }
+
   function tick() {
     cadenceTimer = null;
-    if (!connected || !ptRealOpen(caps())) return;
+    if (!connected || !streamOpen()) return;
+    if (razerOpen(caps())) {
+      if (!armed) {
+        // arm, settle, then stream (§5.3 rule 1): the arm's completion starts the cadence
+        ensureArmed().then(
+          () => {
+            if (connected && armed && cadenceTimer === null) tick();
+          },
+          (e) => warn(e),
+        );
+        return;
+      }
+      if (rearm) {
+        rearm = false;
+        void client.send(ip, lan.razer(razerArm()), { owner: transport }).catch(warn);
+      }
+    }
     const t = now();
     if (cadenceInFlight) {
       droppedTicks++; // a send still queued: this tick is dropped, never queued, and the easer is not asked (§5.4)
@@ -523,19 +686,32 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
     if (target === null) return; // the stream caught up: the timer rests until the next frame()
     // nothing to send for a long while: rest too (not while a send is stuck: the target still has to go out after it)
     if (!cadenceInFlight && t - cadenceBusyAt > LAN_TRANSPORT_TIMING.cadenceIdleMs) return;
-    cadenceTimer = setTimer(tick, cadenceGapMs());
+    scheduleTick(t);
   }
 
   async function frame(f: Frame): Promise<void> {
-    if (!connected || !ptRealOpen(caps())) return; // the gate is closed: the service paints by other calls
+    if (!connected || !streamOpen()) return; // the gate is closed: the service paints by other calls
     const t = now();
     const e = currentEaser();
-    if (lastFrameAt !== null && t - lastFrameAt > LAN_TRANSPORT_TIMING.streamIdleMs) e.reset(); // a new program: no glide in
+    if (lastFrameAt !== null && t - lastFrameAt > LAN_TRANSPORT_TIMING.streamIdleMs) {
+      e.reset(); // a new program: no glide in
+      rearm = armed;
+    }
     lastFrameAt = t;
     cadenceBusyAt = t;
     target = f;
     e.setTarget(f, t);
-    if (cadenceTimer === null) tick();
+    if (cadenceTimer === null) {
+      // a rested cadence wakes at once, but never sooner than one period after its last tick was due
+      const next = cadenceDueAt === null ? t : cadenceDueAt + cadencePeriodMs();
+      if (next - t < 1) {
+        cadenceDueAt = t;
+        tick();
+      } else {
+        cadenceDueAt = next;
+        cadenceTimer = setTimer(tick, Math.round(next - t));
+      }
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -551,7 +727,7 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
     capabilities: { get: () => lanCapabilities(caps(), fallback), enumerable: true },
   });
 
-  const methods: Omit<LampTransport, 'kind' | 'capabilities' | 'startStreaming' | 'stopStreaming'> = {
+  const methods: Omit<LampTransport, 'kind' | 'capabilities'> = {
     async connect() {
       const lamp = await client.probe(ip, LAN_TIMING.probeTimeoutMs);
       if (!lamp) throw new LampError(MESSAGES.noAnswer(ip), 'unreachable');
@@ -569,6 +745,11 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
       verifyTimer = null;
       expected = {};
       endStream();
+      // the lamp keeps what it shows; a new connection arms again before it streams
+      armGeneration++;
+      armPromise = null;
+      armed = rearm = false;
+      lookColors = null;
       const f = fallback;
       fallbackReady = null;
       if (f && fallbackConnectedHere) {
@@ -579,10 +760,14 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
 
     isConnected: () => connected,
 
-    power: (on) =>
-      documented(lan.turn(on), (e) => {
+    async power(on) {
+      // `turn` ends the channel on some models (§5.3 rule 3): leave it, before waking and after sleeping (no flash of the old look)
+      if (on) leaveStream();
+      await documented(lan.turn(on), (e) => {
         e.on = on;
-      }),
+      });
+      if (!on) leaveStream();
+    },
 
     brightness: (percent) => {
       const value = clamp(Math.round(percent), 1, 100);
@@ -594,9 +779,11 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
 
     async color(rgb) {
       if (!connected) throw notConnected();
+      leaveStream();
+      lookColors = allSegments().map(() => ({ ...rgb }));
       // DEVICE-CHECK L10: a colorwc may lock ptReal out; while that is not ruled out, paint with ptReal
       if (ptRealOpen(caps()) && caps().colorwcLocksPtReal !== 'unlikely') {
-        await sendPtReal([segColor(rgb, allSegments().map(physical))], ptRealGapMs(caps()));
+        await sendPtReal([segColor(rgb, wholeLamp())], ptRealGapMs(caps()));
         otherLook();
         return;
       }
@@ -609,8 +796,10 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
     async white(kelvin) {
       if (!connected) throw notConnected();
       const k = clampKelvin(kelvin);
+      leaveStream();
+      lookColors = allSegments().map(() => kelvinToRgb(k));
       if (ptRealOpen(caps()) && caps().colorwcLocksPtReal !== 'unlikely') {
-        await sendPtReal([whiteFrame(k, allSegments().map(physical))], ptRealGapMs(caps()));
+        await sendPtReal([whiteFrame(k, wholeLamp())], ptRealGapMs(caps()));
         otherLook();
         return;
       }
@@ -620,18 +809,20 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
       });
     },
 
-    segmentColors: (groups) =>
-      gated(
+    segmentColors: (groups) => {
+      if (connected && razerOpen(caps())) return razerLook(groups);
+      return gated(
         true,
         () => sendLook(colorGroupFrames(groups)),
         (f) => f.segmentColors(groups),
-      ),
+      );
+    },
 
     segmentBrightness: (segments, percent) =>
       gated(
         caps().segmentBrightnessLan !== 'unlikely', // DEVICE-CHECK L12
         () => {
-          const picked = segments.filter(inRange).map(physical);
+          const picked = [...new Set(segments.filter(inRange).map(physical))];
           // level 1-100, never 0 (§3.5.5): the caller paints black for "off"
           return picked.length === 0 ? Promise.resolve() : sendLook([segLevel(clamp(Math.round(percent), 1, 100), picked)]);
         },
@@ -645,6 +836,8 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
           const catalog = findScene(ref.code);
           const param = ref.param ?? catalog?.param;
           if (!param && !catalog) throw unsupported(MESSAGES.noSceneData);
+          leaveStream();
+          lookColors = null;
           const frames = sceneFrames(ref.code, param ? fromBase64(param) : null, catalog?.sceneType ?? 2);
           // an A3 upload and its play frame always go in one datagram, whatever their count (§2.4.6)
           return sendPtReal(frames, ptRealGapMs(caps())).then(opaqueLook);
@@ -660,6 +853,8 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
           const mode = H8076_PROFILE.musicModes.find((m) => m.id === options.mode);
           if (!mode || mode.packetCode === undefined) throw unsupported(MESSAGES.unknownMusicMode);
           const autoColor = options.autoColor ?? options.rgb === undefined;
+          leaveStream();
+          lookColors = null;
           const f = musicFrame({ packetCode: mode.packetCode, sensitivity: options.sensitivity, rgb: autoColor ? null : options.rgb });
           return sendPtReal([f], ptRealGapMs(caps())).then(opaqueLook);
         },
@@ -676,12 +871,25 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
 
     frame,
 
+    /** Arms the DreamView channel ahead of the first frame (frames arm it themselves too). */
+    async startStreaming() {
+      if (!connected) throw notConnected();
+      if (!razerOpen(caps())) throw unsupported(MESSAGES.noStreaming);
+      await ensureArmed();
+    },
+
+    /** Leaves the DreamView channel: the lamp goes back to the look it had before. Lamp Lab calls it before its run. */
+    async stopStreaming() {
+      leaveStream();
+    },
+
     raw: (packets) =>
       gated(
         true,
         () => {
           if (packets.length > MAX_FRAMES_PER_PT_REAL) throw unsupported(MESSAGES.tooManyFrames);
           if (packets.some((p) => p.length !== 20)) throw unsupported(MESSAGES.badFrame);
+          leaveStream();
           return sendPtReal(packets, ptRealGapMs(caps())).then(otherLook);
         },
         (f) => f.raw?.(packets),

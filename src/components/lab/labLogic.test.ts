@@ -41,27 +41,37 @@ describe('probeRowState', () => {
   const idle = { probe: null, step: '', done: [], running: false };
 
   it('waits with no result before any run', () => {
-    expect(probeRowState('latency', idle, null)).toEqual({ status: 'wait', result: null });
+    expect(probeRowState('latency', idle, null)).toMatchObject({ status: 'wait', result: null });
   });
 
   it('shows the last run when idle', () => {
-    expect(probeRowState('latency', idle, last)).toEqual({ status: 'ok', result: '18 ms round trip' });
-    expect(probeRowState('streaming', idle, last)).toEqual({ status: 'skipped', result: 'Not tested' });
-    expect(probeRowState('color', idle, last)).toEqual({ status: 'wait', result: null });
+    expect(probeRowState('latency', idle, last)).toMatchObject({ status: 'ok', result: '18 ms round trip' });
+    expect(probeRowState('streaming', idle, last)).toMatchObject({ status: 'skipped', result: 'Not tested' });
+    expect(probeRowState('color', idle, last)).toMatchObject({ status: 'wait', result: null });
   });
 
   it('the running probe shows the live step; a probe done this run beats the last run', () => {
     const live = { probe: 'frameRate' as const, step: 'Streaming at 30 fps', done: [probe('latency', 'fail', 'No answer')], running: true };
-    expect(probeRowState('frameRate', live, last)).toEqual({ status: 'running', result: 'Streaming at 30 fps' });
-    expect(probeRowState('latency', live, last)).toEqual({ status: 'fail', result: 'No answer' });
+    expect(probeRowState('frameRate', live, last)).toMatchObject({ status: 'running', result: 'Streaming at 30 fps' });
+    expect(probeRowState('latency', live, last)).toMatchObject({ status: 'fail', result: 'No answer' });
     // Not reached yet: the previous result stays until this run replaces it.
-    expect(probeRowState('streaming', live, last)).toEqual({ status: 'skipped', result: 'Not tested' });
+    expect(probeRowState('streaming', live, last)).toMatchObject({ status: 'skipped', result: 'Not tested' });
+  });
+
+  it('a warn or fail row carries the probe\'s reason as its note; a clean row has none', () => {
+    const why = 'The phone sent 9 of 50 frames late.';
+    const done = [{ ...probe('frameRate', 'warn', 'Phone was late at 10 fps'), detail: why }, { ...probe('latency', 'ok', '20 ms'), detail: '5 of 5 answered' }, { ...probe('scenes', 'fail', 'Ran out of time'), detail: 'No time left.' }];
+    const ended = { probe: null, step: '', done, running: false };
+    expect(probeRowState('frameRate', ended, null).note).toBe(why);
+    expect(probeRowState('scenes', ended, null).note).toBe('No time left.');
+    expect(probeRowState('latency', ended, null).note).toBeNull();
+    expect(probeRowState('color', ended, null).note).toBeNull();
   });
 
   it('after a run that ended early, done probes show and the rest fall back', () => {
     const ended = { probe: null, step: 'Lamp stopped answering', done: [probe('latency', 'ok', '20 ms')], running: false };
-    expect(probeRowState('latency', ended, last)).toEqual({ status: 'ok', result: '20 ms' });
-    expect(probeRowState('frameRate', ended, last)).toEqual({ status: 'warn', result: '30 fps' });
+    expect(probeRowState('latency', ended, last)).toMatchObject({ status: 'ok', result: '20 ms' });
+    expect(probeRowState('frameRate', ended, last)).toMatchObject({ status: 'warn', result: '30 fps' });
   });
 });
 

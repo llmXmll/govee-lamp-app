@@ -5,7 +5,8 @@
  * - The socket and the clock are injected (`makeSocket`, `setTimeout`/`Date.now`): this module is
  *   pure, with no react-native, expo or store imports, and runs in jest with fake timers.
  * - Per IP, datagrams leave in call order with at least `gapMs` between hand-offs to the socket;
- *   consecutive `ptReal` wait `pacing.ptRealGapMs` (default 50, never below 16); the datagram after
+ *   consecutive `ptReal` wait `pacing.ptRealGapMs` (default 50, never below 16) and consecutive
+ *   `razer` frames `pacing.razerGapMs` (default `gapMs`, never below 8); the datagram after
  *   a `turn` on waits `pacing.afterTurnOnMs` (default 1000) of that `turn` call. Different IPs are
  *   not paced against each other.
  * - One scan (`lan.scan()` to <ip>:4001) precedes the first command to an IP after every socket
@@ -34,6 +35,8 @@ export const LAN_TIMING = {
   ptRealGapMs: 50,
   /** Floor of the ptReal gap, whatever pacing asks. */
   minPtRealGapMs: 16,
+  /** Floor of the gap between two `razer` datagrams (one frame is one small datagram; §2.5: any gap of 1 ms or more lost nothing). */
+  minRazerGapMs: 8,
   /** After `turn` 1 before the next datagram to that lamp (§2.4.1). DEVICE-CHECK L3 */
   afterTurnOnMs: 1000,
   /** Every call settles or rejects by then. */
@@ -52,6 +55,8 @@ export interface SendReceipt {
 export interface LanPacing {
   /** Gap before this ptReal when the previous datagram to the lamp was a ptReal (capabilities). */
   ptRealGapMs?: number;
+  /** Gap before this `razer` datagram when the previous datagram to the lamp was a `razer` too (default gapMs, never below 8). */
+  razerGapMs?: number;
   /** On a `turn` on call: how long the lamp needs to wake before the next datagram (capabilities.wakeMs). */
   afterTurnOnMs?: number;
 }
@@ -135,6 +140,7 @@ interface IpState {
   /** When the last datagram to this ip was handed to the socket; null before the first. */
   lastSentAt: number | null;
   lastWasPtReal: boolean;
+  lastWasRazer: boolean;
   /** The gap the last datagram demands after itself (a turn on: its afterTurnOnMs), else 0. */
   gapAfterLast: number;
   /** Ends the pump's current gap sleep early (the head entry left the queue). */
@@ -177,7 +183,7 @@ export function createLanClient(makeSocket: () => UdpSocket | null): LanClient {
   const stateFor = (ip: string): IpState => {
     let s = ips.get(ip);
     if (!s) {
-      s = { queue: [], pumping: false, lastSentAt: null, lastWasPtReal: false, gapAfterLast: 0, wake: null };
+      s = { queue: [], pumping: false, lastSentAt: null, lastWasPtReal: false, lastWasRazer: false, gapAfterLast: 0, wake: null };
       ips.set(ip, s);
     }
     return s;
@@ -271,6 +277,7 @@ export function createLanClient(makeSocket: () => UdpSocket | null): LanClient {
     /** The caller's entry; null for the scan the client inserts itself. */
     entry: Entry | null;
     isPtReal: boolean;
+    isRazer: boolean;
     /** What the next datagram to this ip must wait after this one (a turn on: its afterTurnOnMs). */
     gapAfter: number;
   }
@@ -280,6 +287,7 @@ export function createLanClient(makeSocket: () => UdpSocket | null): LanClient {
     const now = Date.now();
     s.lastSentAt = now;
     s.lastWasPtReal = h.isPtReal;
+    s.lastWasRazer = h.isRazer;
     s.gapAfterLast = h.gapAfter;
     sock.send(h.bytes, ip, h.port).then(
       () => {
@@ -295,6 +303,8 @@ export function createLanClient(makeSocket: () => UdpSocket | null): LanClient {
     let gap = LAN_TIMING.gapMs;
     if (s.lastWasPtReal && e.isPtReal) {
       gap = Math.max(LAN_TIMING.minPtRealGapMs, e.pacing.ptRealGapMs ?? LAN_TIMING.ptRealGapMs);
+    } else if (s.lastWasRazer && e.cmd === 'razer') {
+      gap = Math.max(LAN_TIMING.minRazerGapMs, e.pacing.razerGapMs ?? LAN_TIMING.gapMs);
     }
     return Math.max(gap, s.gapAfterLast);
   };
@@ -323,13 +333,13 @@ export function createLanClient(makeSocket: () => UdpSocket | null): LanClient {
         const needsScan = entry.port === LAN_PORTS.command && entry.cmd !== 'scan' && !scanned.has(ip);
         if (needsScan) {
           scanned.add(ip);
-          handOff(s, sock, ip, { bytes: encodeLan(lan.scan()), port: LAN_PORTS.scan, entry: null, isPtReal: false, gapAfter: 0 });
+          handOff(s, sock, ip, { bytes: encodeLan(lan.scan()), port: LAN_PORTS.scan, entry: null, isPtReal: false, isRazer: false, gapAfter: 0 });
           continue; // the entry stays at the head and leaves gapMs later
         }
         s.queue.shift();
         if (entry.cmd === 'scan') scanned.add(ip);
         const gapAfter = entry.isTurnOn ? (entry.pacing.afterTurnOnMs ?? LAN_TIMING.afterTurnOnMs) : 0;
-        handOff(s, sock, ip, { bytes: entry.bytes, port: entry.port, entry, isPtReal: entry.isPtReal, gapAfter });
+        handOff(s, sock, ip, { bytes: entry.bytes, port: entry.port, entry, isPtReal: entry.isPtReal, isRazer: entry.cmd === 'razer', gapAfter });
       }
     } finally {
       s.pumping = false;

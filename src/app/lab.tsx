@@ -168,7 +168,7 @@ export default function LabScreen() {
       <View testID="lab-rows" style={styles.list}>
         {LAB_ORDER.map((id, i) => {
           const row = probeRowState(id, progress, last);
-          return <ProbeRow key={id} id={id} first={i === 0} title={LAB_COPY.rows[id].title} subtitle={LAB_COPY.rows[id].subtitle} status={row.status} result={row.result} onPress={busy ? undefined : () => startOne(id)} testID={`lab-row-${id}`} />;
+          return <ProbeRow key={id} id={id} first={i === 0} title={LAB_COPY.rows[id].title} subtitle={LAB_COPY.rows[id].subtitle} status={row.status} result={row.result} note={row.note} onPress={busy ? undefined : () => startOne(id)} testID={`lab-row-${id}`} />;
         })}
       </View>
 

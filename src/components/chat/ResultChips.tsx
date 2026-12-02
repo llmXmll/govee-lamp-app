@@ -17,7 +17,6 @@ import { programSubtitle, resultChipAction, type ChipKind } from './chatLogic';
 
 const ICON = 14;
 
-
 function runChip(kind: ChipKind, refId: string | undefined) {
   switch (kind) {
     case 'play': {
@@ -61,13 +60,13 @@ function ProgramCard({ program }: { program: LightProgram }) {
       <View style={styles.cardActions}>
         <PressableScale testID={`ai-program-${program.id}-play`} accessibilityLabel={`Play ${program.name}`} onPress={() => void player.play(program)} style={[styles.action, styles.play]}>
           <Glyph symbol="play.fill" fallback="▸" size={ICON} color="accentText" />
-          <AppText variant="callout" color="accentText" style={styles.actionLabel}>
+          <AppText variant="callout" color="accentText" numberOfLines={1} style={styles.actionLabel}>
             Play
           </AppText>
         </PressableScale>
         <PressableScale accessibilityLabel="Open the Library" onPress={() => go('/library')} style={[styles.action, styles.library]}>
           <Glyph symbol="books.vertical" fallback="≡" size={ICON} color="text" />
-          <AppText variant="callout" style={styles.actionLabel}>
+          <AppText variant="callout" numberOfLines={1} style={styles.actionLabel}>
             Library
           </AppText>
         </PressableScale>
@@ -104,6 +103,8 @@ export function ResultChips({ results }: { results: ChatActionResult[] }) {
 
 const styles = StyleSheet.create({
   root: {
+    // the full width of the message column: a card inside a content-sized column collapses to its lamp on the phone
+    alignSelf: 'stretch',
     gap: Spacing.sm,
     alignItems: 'flex-start',
   },

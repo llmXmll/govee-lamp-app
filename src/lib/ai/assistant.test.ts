@@ -273,6 +273,7 @@ describe('askAssistant result', () => {
 describe('askAssistant errors', () => {
   test.each<[string, () => unknown, AssistantErrorCode, RegExp]>([
     ['AuthenticationError -> code auth with message mentioning Settings', () => apiError(401, 'authentication_error', 'invalid x-api-key'), 'auth', /Settings/],
+    ['a key made outside a workspace -> auth, in plain words: no header names, a workspace key and Settings', () => apiError(403, 'permission_error', 'This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header with the ID of the workspace to use. Add the header, or use an API key that is scoped to a workspace.'), 'auth', /^This Claude API key isn't tied to a workspace\. In the Claude Console, open a workspace, create a key there, and paste it in Settings\.$/],
     ['PermissionDeniedError -> code auth, pointing at Settings', () => apiError(403, 'permission_error', 'not allowed'), 'auth', /Settings/],
     ['NotFoundError (bad model id) -> unknown, naming the model and Settings', () => apiError(404, 'not_found_error', 'model: x'), 'unknown', /claude-sonnet-5-5.*Settings/],
     ['RateLimitError -> rate_limited', () => apiError(429, 'rate_limit_error', 'slow down'), 'rate_limited', exactly(WAIT_AND_RETRY)],

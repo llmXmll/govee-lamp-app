@@ -15,7 +15,7 @@ import {
   type LampLabRun,
 } from './lampLab';
 import type { LanClient, SendOptions } from './lanClient';
-import { encodeLan, fromBase64, toBase64, toHex, type LanDatagram } from './packets';
+import { encodeLan, fromBase64, razerColors, toBase64, toHex, type LanDatagram } from './packets';
 import { H8076_PROFILE } from './profile';
 import type { LampLabProbeId, LampLabProbeResult } from '../store/types';
 import type { DiscoveredLamp, Frame } from './types';
@@ -168,6 +168,8 @@ const HAPPY_ANSWERS: Record<string, string> = {
   'Clap or play music. Does the lamp react?': 'Yes',
   'Is the lamp showing a rainbow in seven stripes?': 'Yes',
   'How many red and blue stripes do you see?': '14',
+  'One block is red, the rest blue. Where is the red block?': 'At the bottom',
+  'Did that sweep look perfectly smooth?': 'Yes',
 };
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
@@ -287,7 +289,7 @@ describe('constants and copy', () => {
     for (const s of strings) for (const ch of s) expect(ch.codePointAt(0)!).toBeLessThanOrEqual(0x2bff);
     expect(LAB_RATES_HZ).toEqual([10, 20, 30, 45, 60]);
     expect(LAB_SILENCE_LIMIT).toBe(3);
-    expect(LAB_TIMING).toEqual({ runPerRateMs: 5000, readTimeoutMs: 1000, settleMs: 400, questionTimeoutMs: 120_000, probeBudgetMs: 60_000, stallShare: 0.05 });
+    expect(LAB_TIMING).toEqual({ runPerRateMs: 5000, razerPerRateMs: 3000, readTimeoutMs: 1000, settleMs: 400, questionTimeoutMs: 120_000, probeBudgetMs: 60_000, stallShare: 0.05 });
     expect(LAB_SWEEP_PROGRAM.layers[0]).toMatchObject({ effect: 'gradient', colors: ['#ff3040', '#ff8c3c', '#fff4e0', '#ff3040'], speed: 10, direction: 'up' });
     expect(LAB_SWEEP_PROGRAM.brightness).toBe(100);
   });
@@ -470,18 +472,19 @@ describe('frameRate', () => {
     expect(probeOf(r2!.probes, 'frameRate').data.colorwcLocksPtReal).toBe('unlikely');
   });
 
-  it('datagrams at 10 Hz are 100 ms apart with pacing 100, 60 Hz pacing 17; 5 s per rate; 60 fps · no drops', async () => {
+  it('datagrams at 10 Hz are 100 ms apart; the queue floor is half a period (50 at 10 Hz, never below 16); 5 s per rate; 60 fps · no drops', async () => {
     const h = start({ probes: ['latency', 'frameRate'] });
     const result = await finish(h.run);
-    const at10 = ptReals(h.sent).filter((s) => s.o.pacing?.ptRealGapMs === 100);
+    // the timer keeps the rate; the floor only stops a burst, so a late tick is sent and not queued behind a full period
+    const paced = (gap: number) => ptReals(h.sent).filter((s) => s.o.pacing?.ptRealGapMs === gap);
+    const at10 = paced(50);
     expect(at10).toHaveLength(50);
     for (let i = 1; i < at10.length; i++) expect(at10[i].at - at10[i - 1].at).toBe(100);
     expect(at10[at10.length - 1].at - at10[0].at).toBe(4900);
-    const at60 = ptReals(h.sent).filter((s) => s.o.pacing?.ptRealGapMs === 17);
-    expect(at60).toHaveLength(300 + 180); // 5 s run plus the 3 s replay at the best rate
-    for (const hz of [20, 30, 45]) {
-      expect(ptReals(h.sent).filter((s) => s.o.pacing?.ptRealGapMs === Math.round(1000 / hz)).length).toBe(hz * 5);
-    }
+    expect(paced(25)).toHaveLength(20 * 5);
+    expect(paced(17)).toHaveLength(30 * 5);
+    expect(paced(16)).toHaveLength(45 * 5 + 300 + 180); // 45 and 60 Hz share the 16 ms floor; 60 runs 5 s plus the 3 s replay
+    expect(ptReals(h.sent).some((s) => (s.o.pacing?.ptRealGapMs ?? 16) < 16)).toBe(false);
     const fr = probeOf(result!.probes, 'frameRate');
     expect(fr.status).toBe('ok');
     expect(fr.summary).toBe('60 fps · no drops');
@@ -541,11 +544,29 @@ describe('frameRate', () => {
     expect(fr.data.maxFrameHz).toBeUndefined();
     expect(fr.data['hz20.sent']).toBeUndefined();
     expect(fr.status).toBe('warn');
-    expect(fr.summary).toBe('Drops even at 10 fps');
+    // the phone's own queue, not the lamp: the row says so and the ceiling is left alone
+    expect(fr.summary).toBe('Phone was late at 10 fps');
+    expect(fr.detail).toContain('50 of 50 frames late');
+    expect(fr.data['hz10.stall']).toBe('phone');
     expect(h.asked.some((q) => q.text === 'Did the sweep look smooth?')).toBe(false);
     expect(fr.data.lanPtReal).toBe('confirmed');
     expect(result!.capabilities.maxFrameHz).toBe(DEFAULT_CAPABILITIES.maxFrameHz);
     expect(result!.capabilities.lanPtReal).toBe('confirmed');
+  });
+
+  it('a lamp that goes quiet after the 10 fps stream fell behind itself: the row says so and the ceiling drops to 5', async () => {
+    const h = start({ probes: ['latency', 'frameRate'] });
+    h.run.subscribe((p) => {
+      if (p.step === 'Streaming at 10 fps') h.lamp.silentDevStatus = true;
+      if (p.step === 'Checking the lamp') h.lamp.silentDevStatus = false;
+    });
+    const result = await finish(h.run);
+    const fr = probeOf(result!.probes, 'frameRate');
+    expect(fr.status).toBe('warn');
+    expect(fr.summary).toBe('Lamp falls behind at 10 fps');
+    expect(fr.data).toMatchObject({ 'hz10.sent': 50, 'hz10.skipped': 0, 'hz10.late': 0, 'hz10.readOk': false, 'hz10.stall': 'lamp', maxFrameHz: 5 });
+    expect(h.asked.some((q) => q.text === 'Did the sweep look smooth?')).toBe(false);
+    expect(result!.capabilities.maxFrameHz).toBe(5);
   });
 
   it('every ptReal datagram holds at most 7 frames, each a valid segColor for the profile mask; onFrame gets the frames', async () => {
@@ -692,12 +713,19 @@ describe('streaming', () => {
     const h = start({ probes: ['latency', 'frameRate', 'streaming'] });
     const result = await finish(h.run);
     const razers = h.sent.filter((s) => s.d.cmd === 'razer');
-    expect(razers.map((s) => s.d.data.pt)).toEqual([
-      vecBase64('razer.arm'),
-      vecBase64('razer.b0.zones7_rainbow'),
-      vecBase64('razer.b0.zones14_redblue'),
-      vecBase64('razer.disarm'),
-    ]);
+    expect(razers.slice(0, 3).map((s) => s.d.data.pt)).toEqual([vecBase64('razer.arm'), vecBase64('razer.b0.zones7_rainbow'), vecBase64('razer.b0.zones14_redblue')]);
+    // zone order: zone 0 red, the other 13 blue
+    expect(razers[3].d.data.pt).toBe(toBase64(razerColors([{ r: 255, g: 0, b: 0 }, ...Array.from({ length: 13 }, () => ({ r: 0, g: 0, b: 255 }))])));
+    // the rate sweep: 3 s at 20, 30, 45 and 60 fps, then the 3 s replay at the best; one 14-zone B0 frame per tick
+    const sweep = razers.slice(4, -1);
+    expect(sweep).toHaveLength(60 + 90 + 135 + 180 + 180);
+    for (const s of sweep) {
+      const bytes = fromBase64(s.d.data.pt as string);
+      expect([bytes[0], bytes[3], bytes[5], bytes.length]).toEqual([0xbb, 0xb0, 14, 4 + 2 + 42 + 1]);
+    }
+    expect(sweep.filter((s) => s.o.pacing?.razerGapMs === 25)).toHaveLength(60);
+    expect(sweep.filter((s) => s.o.pacing?.razerGapMs === 8)).toHaveLength(180 + 180);
+    expect(razers[razers.length - 1].d.data.pt).toBe(vecBase64('razer.disarm'));
     expect(toHex(encodeLan(razers[0].d))).toBe(vecHex('lan.datagram.razer.arm'));
     expect(razers[1].at - razers[0].at).toBe(500);
     const statuses = h.sent.filter((s) => s.kind === 'request' && s.d.cmd === 'status');
@@ -707,16 +735,43 @@ describe('streaming', () => {
     expect(order.indexOf(statuses[1])).toBeGreaterThan(order.indexOf(razers[1]));
     expect(order.indexOf(statuses[1])).toBeLessThan(order.indexOf(razers[2]));
     // the red frame that leaves the mode comes after the disarm
-    const redAfter = ptReals(h.sent).filter((s) => s.at >= razers[3].at && commands(s)[0] === vecBase64('frame.color.red.all7'));
+    const redAfter = ptReals(h.sent).filter((s) => s.at >= razers[razers.length - 1].at && commands(s)[0] === vecBase64('frame.color.red.all7'));
     expect(redAfter).toHaveLength(1);
     const st = probeOf(result!.probes, 'streaming');
     expect(st.status).toBe('ok');
-    expect(st.summary).toBe('DreamView: supported · 14 zones');
-    expect(st.data).toEqual({ razer: 'confirmed', icCount: 14, armedRead: true });
-    expect(result!.capabilities).toMatchObject({ razer: 'confirmed', icCount: 14 });
+    expect(st.summary).toBe('Streaming: yes · 14 zones · 60 fps');
+    expect(st.data).toMatchObject({ razer: 'confirmed', icCount: 14, armedRead: true, razerOrder: 'bottom-to-top', razerMaxHz: 60, 'razer60.sent': 180, 'razer60.skipped': 0, 'razer60.late': 0 });
+    expect(result!.capabilities).toMatchObject({ razer: 'confirmed', icCount: 14, razerMaxHz: 60, razerOrder: 'bottom-to-top' });
   });
 
-  it('stripes7 No and no armed flag -> "DreamView: not supported", razer unlikely, no zones14', async () => {
+  it('the eye rules the rate: "stuttered" steps down a rate and replays until it looks smooth; red at the top flips the zones', async () => {
+    let asks = 0;
+    const h = start({ probes: ['latency', 'streaming'], answers: { 'One block is red, the rest blue. Where is the red block?': 'At the top' } });
+    const ask = h.deps.ask;
+    h.deps.ask = (q, signal) => {
+      if (q.text !== 'Did that sweep look perfectly smooth?') return ask(q, signal);
+      h.asked.push(q);
+      return Promise.resolve(++asks <= 2 ? 1 : 0); // 60 and 45 stutter, 30 is smooth
+    };
+    const result = await finish(h.run);
+    const st = probeOf(result!.probes, 'streaming');
+    expect(asks).toBe(3);
+    expect(st.summary).toBe('Streaming: yes · 14 zones · 30 fps');
+    expect(result!.capabilities).toMatchObject({ razerMaxHz: 30, razerOrder: 'top-to-bottom' });
+  });
+
+  it('a phone that cannot keep 45 fps stops the climb there: the replay starts at 30', async () => {
+    const h = start({ probes: ['latency', 'streaming'] });
+    h.run.subscribe((p) => {
+      h.lamp.queuedMs = p.step === 'Streaming at 45 fps' ? 30 : 0; // above the 22 ms period: every frame is late
+    });
+    const result = await finish(h.run);
+    const st = probeOf(result!.probes, 'streaming');
+    expect(st.data).toMatchObject({ 'razer45.late': 135, razerMaxHz: 30 });
+    expect(st.data['razer60.sent']).toBeUndefined();
+  });
+
+  it('stripes7 No and no armed flag -> "Streaming: not supported", razer unlikely, no zones14', async () => {
     const h = start({
       probes: ['latency', 'streaming'],
       answers: { 'Is the lamp showing a rainbow in seven stripes?': 'No' },
@@ -726,7 +781,7 @@ describe('streaming', () => {
     const razers = h.sent.filter((s) => s.d.cmd === 'razer').map((s) => s.d.data.pt);
     expect(razers).toEqual([vecBase64('razer.arm'), vecBase64('razer.b0.zones7_rainbow'), vecBase64('razer.disarm')]);
     const st = probeOf(result!.probes, 'streaming');
-    expect(st.summary).toBe('DreamView: not supported');
+    expect(st.summary).toBe('Streaming: not supported');
     expect(st.data).toEqual({ razer: 'unlikely', icCount: null, armedRead: false });
   });
 });
@@ -915,7 +970,7 @@ describe('mergeCapabilities', () => {
         probe('frameRate', 'warn', { maxFrameHz: 45, lanPtReal: 'confirmed', colorwcLocksPtReal: 'unlikely' }),
         probe('segments', 'ok', { blocks: 7, segments: 14, segmentOrder: 'top-to-bottom', segmentBrightnessLan: 'confirmed' }),
         probe('scenes', 'warn', { firmwareScenes: 'confirmed', libraryScenes: 'unlikely', musicLan: 'unknown' }),
-        probe('streaming', 'ok', { razer: 'confirmed', icCount: 7, armedRead: true }),
+        probe('streaming', 'ok', { razer: 'confirmed', icCount: 7, armedRead: true, razerMaxHz: 45, razerOrder: 'top-to-bottom' }),
       ],
       99,
     );
@@ -934,6 +989,8 @@ describe('mergeCapabilities', () => {
       musicLan: 'unknown',
       razer: 'confirmed',
       icCount: 7,
+      razerMaxHz: 45,
+      razerOrder: 'top-to-bottom',
       measuredAt: 99,
     });
     const withKelvin = mergeCapabilities(DEFAULT_CAPABILITIES, [probe('white', 'ok', { kelvinEcho: true, min: 2700, max: 6000 })], 1);
@@ -982,9 +1039,12 @@ describe('the full run', () => {
     ]);
     expect(h.lamp.color).toEqual(INITIAL);
     expect(h.lamp.brightness).toBe(60);
-    // every razer datagram is one of the four named vectors; nothing else undocumented left
+    // every razer datagram is one of the four named vectors or a B0 colour frame (zone order, rate sweep); nothing else undocumented left
     const allowed = ['razer.arm', 'razer.disarm', 'razer.b0.zones7_rainbow', 'razer.b0.zones14_redblue'].map(vecBase64);
-    for (const s of h.sent.filter((x) => x.d.cmd === 'razer')) expect(allowed).toContain(s.d.data.pt);
+    for (const s of h.sent.filter((x) => x.d.cmd === 'razer')) {
+      const bytes = fromBase64(s.d.data.pt as string);
+      expect(allowed.includes(s.d.data.pt as string) || (bytes[0] === 0xbb && bytes[3] === 0xb0)).toBe(true);
+    }
     const cmds = new Set(h.sent.map((s) => s.d.cmd));
     for (const c of cmds) expect(['turn', 'brightness', 'colorwc', 'devStatus', 'status', 'ptReal', 'razer']).toContain(c);
     expect(h.progress[h.progress.length - 1].running).toBe(false);

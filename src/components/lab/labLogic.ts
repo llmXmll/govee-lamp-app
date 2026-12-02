@@ -35,13 +35,20 @@ export function relativeTime(then: number, now: number): string {
 export type ProbeRowStatus = LampLabStatus | 'wait' | 'running';
 
 /**
- * One row's dot and result text: the probe running now shows its live step; a probe done in this
+ * One row's dot, result text and note: the probe running now shows its live step; a probe done in this
  * run shows this run's summary; otherwise the saved run's; otherwise it waits with nothing.
  */
-export function probeRowState(id: LampLabProbeId, progress: LabProgress, last: LampLabResult | null): { status: ProbeRowStatus; result: string | null } {
-  if (progress.running && progress.probe === id) return { status: 'running', result: progress.step || null };
+export function probeRowState(
+  id: LampLabProbeId,
+  progress: LabProgress,
+  last: LampLabResult | null,
+): { status: ProbeRowStatus; result: string | null; note: string | null } {
+  if (progress.running && progress.probe === id) return { status: 'running', result: progress.step || null, note: null };
   const done = progress.done.find((p) => p.id === id) ?? last?.probes.find((p) => p.id === id);
-  return done ? { status: done.status, result: done.summary } : { status: 'wait', result: null };
+  if (!done) return { status: 'wait', result: null, note: null };
+  // A row that needs a look says why, in the probe's own words; a clean row stays one line.
+  const note = (done.status === 'warn' || done.status === 'fail') && done.detail ? done.detail : null;
+  return { status: done.status, result: done.summary, note };
 }
 
 export type HeroPill = { text: string; tone: 'running' | 'done' | 'idle' };

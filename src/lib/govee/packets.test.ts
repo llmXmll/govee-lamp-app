@@ -367,3 +367,28 @@ describe('LAN datagrams', () => {
     expect(parseStatusArmed({ cmd: 'devStatus', data: { pt: vecBase64('razer.status_pt.idle_capture') } })).toBeNull();
   });
 });
+
+describe('razer (DreamView) frames built here match the golden vectors', () => {
+  const { razerArm, razerColors, razerDisarm, razerFrame } = jest.requireActual<typeof import('./packets')>('./packets');
+  const { vecHex: hex } = jest.requireActual<typeof import('./vectors.testutil')>('./vectors.testutil');
+  const R = { r: 255, g: 0, b: 0 };
+  const G = { r: 0, g: 255, b: 0 };
+  const B = { r: 0, g: 0, b: 255 };
+
+  test('arm and disarm', () => {
+    expect(toHex(razerArm())).toBe(hex('razer.arm'));
+    expect(toHex(razerDisarm())).toBe(hex('razer.disarm'));
+  });
+
+  test('B0 colour frames: length counts the payload, XOR closes the frame', () => {
+    expect(toHex(razerColors([R, G, B]))).toBe(hex('razer.b0.zones3_rgb'));
+    expect(toHex(razerColors([R, G]))).toBe(hex('razer.b0.zones2'));
+    expect(toHex(razerColors(Array.from({ length: 14 }, (_, i) => (i % 2 === 0 ? R : B))))).toBe(hex('razer.b0.zones14_redblue'));
+  });
+
+  test('channels are clamped to bytes and the gradient flag is byte 4', () => {
+    const f = razerColors([{ r: 300, g: -4, b: 12.6 }], true);
+    expect(Array.from(f.slice(0, 9))).toEqual([0xbb, 0x00, 0x05, 0xb0, 1, 1, 255, 0, 13]);
+    expect(razerFrame(0xb1, [1]).length).toBe(6);
+  });
+});

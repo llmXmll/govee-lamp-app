@@ -6,10 +6,11 @@
  * Safety (plan Global Constraints "Lamp Lab safety", Review Focus 5):
  * - Probes send only the documented JSON commands (`turn`, `brightness`, `colorwc`, `devStatus`,
  *   `status`), `ptReal` frames from packets.ts, and the named vectors of test_vectors.json. The
- *   `razer` datagrams are exactly `razer.arm`, `razer.disarm`, `razer.b0.zones7_rainbow` and
- *   `razer.b0.zones14_redblue`, sent only by the `streaming` probe, only after the confirmation
- *   sheet, and the lamp is always disarmed afterwards, also on Stop.
- * - The default run streams 5 s per rate (25 s in all); every probe cuts itself at
+ *   `razer` datagrams are `razer.arm`, `razer.disarm`, `razer.b0.zones7_rainbow`,
+ *   `razer.b0.zones14_redblue` and, once stripes showed, `B0` colour frames from packets.ts (the
+ *   zone-order frame and the rate sweep), sent only by the `streaming` probe, only after the
+ *   confirmation sheet, and the lamp is always disarmed afterwards, also on Stop.
+ * - The default run streams 5 s per ptReal rate (25 s in all) and 3 s per DreamView rate; every probe cuts itself at
  *   `LAB_TIMING.probeBudgetMs`; a question left unanswered for `questionTimeoutMs` stops the run.
  * - Stop, an abandoned question or a lamp that stops answering (`LAB_SILENCE_LIMIT` unanswered
  *   devStatus reads in a row) ends the run with `result` null: nothing half-measured is kept, and
@@ -21,13 +22,14 @@ import { BLACK, equalRGB, kelvinToRgb, type RGB } from '../color';
 import type { ProgramSpec } from '../engine/program';
 import { renderFrame } from '../engine/render';
 import type { LampLabProbeId, LampLabProbeResult, LampLabResult, LampLabStatus } from '../store/types';
-import type { LampCapabilities, Verdict } from './capabilities';
+import { MIN_PT_REAL_GAP_MS, MIN_RAZER_GAP_MS, streamGapMs, type LampCapabilities, type Verdict } from './capabilities';
 import type { LanClient, LanPacing } from './lanClient';
 import {
   lan,
   music,
   parseDevStatus,
   parseStatusArmed,
+  razerColors,
   scene,
   sceneFrames,
   segColor,
@@ -52,6 +54,10 @@ export const LAB_SWEEP_PROGRAM: ProgramSpec = {
 };
 
 export const LAB_RATES_HZ = [10, 20, 30, 45, 60] as const;
+/** The rates of the DreamView sweep: one small datagram per frame, so it starts where ptReal's default ends. */
+export const LAB_RAZER_RATES_HZ = [20, 30, 45, 60] as const;
+/** The ceiling stored when per-colour frames overload the lamp even at the lowest rate. */
+export const LAB_FLOOR_HZ = 5;
 
 /**
  * The probes always address the lamp's 7 base segments (mask 7f 00, PROTOCOL.md §3.3), whatever
@@ -63,6 +69,8 @@ export const LAB_SEGMENTS = 7;
 export const LAB_TIMING = {
   /** Streaming per rate (5 rates: 25 s in all). */
   runPerRateMs: 5000,
+  /** DreamView streaming per rate (4 rates: 12 s in all). */
+  razerPerRateMs: 3000,
   /** devStatus reply timeout for the reads. */
   readTimeoutMs: 1000,
   /** Between a documented write and its devStatus read (§2.5). */
@@ -100,6 +108,8 @@ const QUESTIONS = {
   music: { text: 'Clap or play music. Does the lamp react?', answers: ['Yes', 'No', 'Skip'] },
   stripes7: { text: 'Is the lamp showing a rainbow in seven stripes?', answers: ['Yes', 'No'] },
   stripes14: { text: 'How many red and blue stripes do you see?', answers: ['14', '7', 'Mixed', 'None'] },
+  razerOrder: { text: 'One block is red, the rest blue. Where is the red block?', answers: ['At the bottom', 'At the top'] },
+  razerSmooth: { text: 'Did that sweep look perfectly smooth?', answers: ['Yes', 'No, it stuttered'] },
 } satisfies Record<string, LabQuestion>;
 
 export const LAB_COPY: {
@@ -333,6 +343,54 @@ const white: Probe = async (ctx) => {
   return result('white', 'ok', `${min}–${max} K`, `2000 K read back as ${low}, 9000 K as ${high}.`, data);
 };
 
+/**
+ * Streams the sweep at `hz` for `ms` and returns the phone's own tick counters: `skipped` ticks
+ * found the previous frame still queued, `late` frames waited more than a period in the queue.
+ * The queue's floor is half a period, so an on-time tick never waits and a late one catches up.
+ * `via` 'razer' sends one DreamView frame per tick (`zones` colours, zone 0 at `bottomFirst`'s end).
+ */
+async function streamSweep(ctx: Ctx, hz: number, ms: number, via: 'ptReal' | 'razer', zones = LAB_SEGMENTS, bottomFirst = true) {
+  const { deps, all } = ctx;
+  const period = 1000 / hz;
+  const pacing: LanPacing =
+    via === 'razer' ? { razerGapMs: streamGapMs(hz, MIN_RAZER_GAP_MS) } : { ptRealGapMs: streamGapMs(hz, MIN_PT_REAL_GAP_MS) };
+  const counters = { sent: 0, skipped: 0, late: 0 };
+  const start = deps.now();
+  const inflight: Promise<unknown>[] = [];
+  for (let k = 0; ; k++) {
+    const due = start + Math.round(k * period);
+    if (due - start >= ms) break;
+    if (due > deps.now()) await ctx.sleep(due - deps.now());
+    ctx.throwIfAborted();
+    if (deps.now() - start >= ms) break;
+    if (deps.client.pending(deps.ip) > 0) {
+      counters.skipped++;
+      continue;
+    }
+    const frame = renderFrame(LAB_SWEEP_PROGRAM, deps.now() - start, {}, zones);
+    // the hero draws the 7 blocks
+    deps.onFrame?.(zones === LAB_SEGMENTS ? frame : { ...frame, colors: all.map((i) => frame.colors[Math.floor((i * zones) / LAB_SEGMENTS)]!) });
+    counters.sent++;
+    const sent =
+      via === 'razer'
+        ? ctx.send(lan.razer(razerColors(bottomFirst ? frame.colors : [...frame.colors].reverse())), pacing)
+        : ctx.ptReal(frameToSegColors(frame, all), pacing);
+    inflight.push(
+      sent.then(
+        (receipt) => {
+          if (receipt.queuedMs > period) counters.late++;
+        },
+        () => {
+          counters.late++;
+        },
+      ),
+    );
+  }
+  await Promise.all(inflight);
+  ctx.throwIfAborted();
+  return counters;
+}
+
 const frameRate: Probe = async (ctx) => {
   const { deps, all } = ctx;
   const greenAll = () => ctx.ptReal([segColor(GREEN, all)]);
@@ -382,47 +440,12 @@ const frameRate: Probe = async (ctx) => {
 
   const data: LampLabProbeResult['data'] = { lanPtReal: 'confirmed', colorwcLocksPtReal };
   const stalled: number[] = [];
+  let stalledBy: 'phone' | 'lamp' | null = null;
   let best: number | null = null;
-
-  /** Streams the sweep at `hz` for `ms`; returns the tick counters. */
-  const stream = async (hz: number, ms: number) => {
-    const period = 1000 / hz;
-    const pacing: LanPacing = { ptRealGapMs: Math.max(16, Math.round(period)) };
-    const counters = { sent: 0, skipped: 0, late: 0 };
-    const start = deps.now();
-    const inflight: Promise<unknown>[] = [];
-    for (let k = 0; ; k++) {
-      const due = start + Math.round(k * period);
-      if (due - start >= ms) break;
-      if (due > deps.now()) await ctx.sleep(due - deps.now());
-      ctx.throwIfAborted();
-      if (deps.now() - start >= ms) break;
-      if (deps.client.pending(deps.ip) > 0) {
-        counters.skipped++;
-        continue;
-      }
-      const frame = renderFrame(LAB_SWEEP_PROGRAM, deps.now() - start, {}, LAB_SEGMENTS);
-      deps.onFrame?.(frame);
-      counters.sent++;
-      inflight.push(
-        ctx.ptReal(frameToSegColors(frame, all), pacing).then(
-          (receipt) => {
-            if (receipt.queuedMs > period) counters.late++;
-          },
-          () => {
-            counters.late++;
-          },
-        ),
-      );
-    }
-    await Promise.all(inflight);
-    ctx.throwIfAborted();
-    return counters;
-  };
 
   for (const hz of LAB_RATES_HZ) {
     ctx.step(`Streaming at ${hz} fps`);
-    const c = await stream(hz, LAB_TIMING.runPerRateMs);
+    const c = await streamSweep(ctx, hz, LAB_TIMING.runPerRateMs, 'ptReal');
     deps.onFrame?.(null);
     ctx.step(`Reading back at ${hz} fps`);
     let readOk = (await ctx.readDevStatus()) !== null;
@@ -439,20 +462,32 @@ const frameRate: Probe = async (ctx) => {
     data[`hz${hz}.readOk`] = readOk;
     const attempts = c.sent + c.skipped;
     const share = attempts > 0 ? (c.skipped + c.late) / attempts : 1;
-    const stall = share > LAB_TIMING.stallShare || !readOk; // DEVICE-CHECK L19
+    // Two different stalls: the phone could not keep the rate (its own timers and queue), or the lamp
+    // went quiet after the stream (still working through the frames). DEVICE-CHECK L19
+    const stall: 'phone' | 'lamp' | null = !readOk ? 'lamp' : share > LAB_TIMING.stallShare ? 'phone' : null;
     if (stall) {
       stalled.push(hz);
+      stalledBy = stall;
+      data[`hz${hz}.stall`] = stall;
       break;
     }
     best = hz;
   }
 
   if (best === null) {
-    // Even the lowest rate stalled: no ceiling was measured, the stored one stays (nothing to replay).
-    return result('frameRate', 'warn', `Drops even at ${LAB_RATES_HZ[0]} fps`, `${LAB_RATES_HZ[0]} fps stalled; the frame rate ceiling was not changed.`, data);
+    const hz = LAB_RATES_HZ[0];
+    const missed = Number(data[`hz${hz}.skipped`]) + Number(data[`hz${hz}.late`]);
+    const frames = Number(data[`hz${hz}.sent`]) + Number(data[`hz${hz}.skipped`]);
+    if (stalledBy === 'lamp') {
+      // The lamp itself fell behind: nothing to replay, and the stored ceiling drops to the floor.
+      data.maxFrameHz = LAB_FLOOR_HZ;
+      return result('frameRate', 'warn', `Lamp falls behind at ${hz} fps`, `The lamp stopped answering after ${hz} colour frames a second, so it was still working through them. Colour-by-colour frames are capped at ${LAB_FLOOR_HZ} fps; streaming (below) is the fast path.`, data);
+    }
+    // The phone was late: no lamp ceiling was measured, the stored one stays (nothing to replay).
+    return result('frameRate', 'warn', `Phone was late at ${hz} fps`, `The phone sent ${missed} of ${frames} frames late, so this run says nothing about the lamp. Close other apps and run it again; the frame rate ceiling was not changed.`, data);
   }
   ctx.step(`Replay at ${best} fps`);
-  await stream(best, 3000);
+  await streamSweep(ctx, best, 3000, 'ptReal');
   deps.onFrame?.(null);
   const smooth = (await ctx.ask(QUESTIONS.smooth)) === 0;
   if (!smooth) {
@@ -461,7 +496,8 @@ const frameRate: Probe = async (ctx) => {
   }
   data.maxFrameHz = best;
   const dropsAbove = stalled.length > 0 || !smooth;
-  const detail = `Clean up to ${best} fps${stalled.length ? `; ${stalled[0]} fps stalled` : ''}${smooth ? '' : '; the sweep did not look smooth'}.`;
+  const why = stalledBy === 'lamp' ? 'the lamp fell behind' : 'the phone sent late';
+  const detail = `Clean up to ${best} fps${stalled.length ? `; at ${stalled[0]} fps ${why}` : ''}${smooth ? '' : '; the sweep did not look smooth'}.`;
   return result('frameRate', dropsAbove ? 'warn' : 'ok', `${best} fps · ${dropsAbove ? 'drops above' : 'no drops'}`, detail, data);
 };
 
@@ -557,6 +593,9 @@ const streaming: Probe = async (ctx) => {
   let armed: boolean | null = null;
   let stripes7 = false;
   let stripes14: number | null = null;
+  let razerOrder: LampCapabilities['segmentOrder'] | null = null;
+  let razerMaxHz: number | null = null;
+  const rateData: LampLabProbeResult['data'] = {};
   let armSent = false;
   ctx.step('Arming DreamView');
   await ctx.request(lan.status(), 500);
@@ -573,6 +612,34 @@ const streaming: Probe = async (ctx) => {
       ctx.step('Counting zones');
       await razer('razer.b0.zones14_redblue');
       stripes14 = await ctx.ask(QUESTIONS.stripes14);
+      const zones = stripes14 === 0 ? 2 * LAB_SEGMENTS : LAB_SEGMENTS;
+      // Which end is zone 0? The app paints index 0 at the bottom.
+      ctx.step('Zone order');
+      await ctx.send(lan.razer(razerColors(Array.from({ length: zones }, (_, z) => (z === 0 ? RED : BLUE)))));
+      razerOrder = (await ctx.ask(QUESTIONS.razerOrder)) === 0 ? 'bottom-to-top' : 'top-to-bottom';
+      // How fast can it go? The phone's counters rule a rate out; the eye rules the rest (the lamp sends nothing back).
+      await ctx.send(lan.brightness(100));
+      let best: number = LAB_RAZER_RATES_HZ[0];
+      for (const hz of LAB_RAZER_RATES_HZ) {
+        ctx.step(`Streaming at ${hz} fps`);
+        const c = await streamSweep(ctx, hz, LAB_TIMING.razerPerRateMs, 'razer', zones, razerOrder === 'bottom-to-top');
+        rateData[`razer${hz}.sent`] = c.sent;
+        rateData[`razer${hz}.skipped`] = c.skipped;
+        rateData[`razer${hz}.late`] = c.late;
+        const attempts = c.sent + c.skipped;
+        if (attempts === 0 || (c.skipped + c.late) / attempts > LAB_TIMING.stallShare) break;
+        best = hz;
+      }
+      // Step down until the sweep looks smooth.
+      for (;;) {
+        ctx.step(`Replay at ${best} fps`);
+        await streamSweep(ctx, best, LAB_TIMING.razerPerRateMs, 'razer', zones, razerOrder === 'bottom-to-top');
+        const i = LAB_RAZER_RATES_HZ.indexOf(best as (typeof LAB_RAZER_RATES_HZ)[number]);
+        if ((await ctx.ask(QUESTIONS.razerSmooth)) === 0 || i <= 0) break;
+        best = LAB_RAZER_RATES_HZ[i - 1]!;
+      }
+      deps.onFrame?.(null);
+      razerMaxHz = best;
     }
   } finally {
     // Always disarm once armed, also when the run was stopped mid-probe (Review Focus 5).
@@ -581,10 +648,13 @@ const streaming: Probe = async (ctx) => {
   if (ctx.shared.lanPtReal === 'confirmed') await ctx.ptReal([segColor(RED, all)]);
   const supported = stripes7 || armed === true;
   const icCount = stripes14 === 0 ? 14 : stripes14 === 1 ? 7 : null;
-  const data = { razer: (supported ? 'confirmed' : 'unlikely') as Verdict, icCount, armedRead };
-  if (!supported) return result('streaming', 'ok', 'DreamView: not supported', `No stripes showed${armedRead ? ' and the armed flag stayed off' : '; status did not answer'}.`, data);
+  const data: LampLabProbeResult['data'] = { razer: (supported ? 'confirmed' : 'unlikely') as Verdict, icCount, armedRead, ...rateData };
+  if (razerOrder) data.razerOrder = razerOrder;
+  if (razerMaxHz !== null) data.razerMaxHz = razerMaxHz;
+  if (!supported) return result('streaming', 'ok', 'Streaming: not supported', `No stripes showed${armedRead ? ' and the armed flag stayed off' : '; status did not answer'}.`, data);
   const zones = icCount ? ` · ${icCount} zones` : '';
-  return result('streaming', 'ok', `DreamView: supported${zones}`, `Seven stripes showed${icCount ? `; ${icCount} zones distinct` : ''}${armed ? '; armed flag read 1' : ''}.`, data);
+  const rate = razerMaxHz !== null ? ` · ${razerMaxHz} fps` : '';
+  return result('streaming', 'ok', `Streaming: yes${zones}${rate}`, `Seven stripes showed${icCount ? `; ${icCount} zones distinct` : ''}${armed ? '; armed flag read 1' : ''}${razerMaxHz !== null ? `; smooth at ${razerMaxHz} fps` : ''}.`, data);
 };
 
 const PROBES: Record<LampLabProbeId, Probe> = { latency, color, white, frameRate, segments, scenes, streaming };
@@ -880,6 +950,8 @@ export function mergeCapabilities(prev: LampCapabilities, probes: LampLabProbeRe
       continue;
     }
     if (isNumber(d.maxFrameHz)) next.maxFrameHz = d.maxFrameHz;
+    if (isNumber(d.razerMaxHz)) next.razerMaxHz = d.razerMaxHz;
+    if (d.razerOrder === 'bottom-to-top' || d.razerOrder === 'top-to-bottom') next.razerOrder = d.razerOrder;
     if (isNumber(d.wakeMs)) next.wakeMs = d.wakeMs;
     if (isNumber(d.minBrightness)) next.minBrightness = d.minBrightness;
     if (d.segments === 7 || d.segments === 14) next.segments = d.segments;
