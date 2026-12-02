@@ -78,11 +78,24 @@ export interface LampService {
   playScene(scene: SceneRef): Promise<void>;
   setMusic(options: MusicOptions): Promise<void>;
   setGradient(on: boolean): Promise<void>;
+  playNative(start: Partial<NativeStart>): Promise<void>;  // used by the player for a native program: scene/music
+                                              // and its own brightness, judged by the limiter as one look
+                                              // (brightness first), delayed while the window is full (Task 18)
+  cancelNative(): void;                       // the player's stop()/play(): a native start still waiting is moot
   sendFrame(frame: Frame): Promise<void>;     // used by the player: transport.frame() if available,
                                               // else uniform -> color/white, else diff + segmentColors
   run(action: Action): Promise<void>;         // executes any Action incl. sequence/runProgram/stopProgram
+  readonly flashLimiter: FlashLimiter;        // the lamp's one flash limiter (engine/flash.ts); judges a
+                                              // sequence's output steps too (Task 18)
+  getLook(): LampLook;                        // state + per-segment brightness (lamp/stepModel.ts)
+  admitFrame(frame: Frame): Frame | null;     // the player asks before sendFrame: the frame as it will be
+                                              // sent if the limiter admits it (recorded), else null
   cancelSequence(): void;                     // stops a running sequence; ignored when called synchronously
                                               // from inside that sequence's own step (Task 4 fix)
+  subscribeTakeover(fn: () => void): () => void;  // fired synchronously when the user takes the lamp over:
+                                              // manual controls except brightness/gradient, a top-level
+                                              // run(sequence | runProgram), cancelSequence() (a program
+                                              // started from the UI); never a sequence's own step (Task 18)
   refresh(): Promise<void>;                   // transport.queryState() -> merge into state
 }
 export const lamp: LampService;               // singleton
@@ -90,9 +103,45 @@ export const lamp: LampService;               // singleton
 Rules: every control updates `LampState` optimistically first (UI must feel instant), then calls the
 transport; errors set `ConnectionStatus.error` and never throw into UI handlers (log + status).
 Manual controls (power/color/white/segments/scene/music from the UI or a top-level `run`) stop a running
-program and cancel a running sequence first, synchronously before the first await; brightness and the
-gradient toggle do neither. A sequence's own steps never cancel it, and its output steps start at least
-250 ms apart (flash safety).
+program and cancel a running sequence first, synchronously before the first await, and tell the
+`subscribeTakeover` listeners; so do a top-level `run` of a sequence or runProgram (a favorite) and
+`cancelSequence()` itself (the player calls it when the user starts a program). Brightness and the gradient
+toggle do none of that. A sequence's own steps never cancel it (nor count as a takeover), and its output
+steps start at least 250 ms apart (flash safety). One step model (`src/lib/lamp/stepModel.ts`, pure): every
+control and step is a `LampChange` (`resolveStep(step, profile, onError)` parses a step's colors, clamps its
+numbers to the profile and gives null for a step that changes nothing or that the lamp cannot take: an
+unreadable color, an unknown scene code or music mode, reported through `onError`);
+`applyChange(look, change, profile)` gives the optimistic state the
+service commits AND the look the flash limiter judges (`lampLevelsOfState` in `engine/flash.ts`: off is dark,
+segments ?? fill(color or the kelvin white) scaled by brightness and per-segment brightness; a lit scene or
+music is an opaque lamp at brightness/100, and entering one is a full swing on every channel; a brightness
+step never implies power on). Before a sequence's output step runs, the service asks the limiter for the look
+the step would leave; a rejected step is delayed, never dropped (at most 1 s + 50 ms, then it runs recorded;
+a step that stops the program does so before waiting), keeping the step order and the 250 ms floor. A
+waiting step takes priority: while one waits, the player's frames that would add a swing are held
+(`admitFrame` returns null; frames that change nothing pass) so the window drains and the step goes out
+within 1 s without a forced record; the forced record at the deadline stays only as the last resort (manual
+taps can keep the window full). A `runProgram` step of a native program is judged as the look it leaves
+(`ProgramRunner.nativeStart` -> `nativeChanges`: the scene or music at the program's brightness, an opaque
+look; the same scene or music at another brightness is judged by that brightness), and the player's native
+start then runs through `playNative` without being judged twice; a native program started from the UI is
+judged and delayed by `playNative` itself. Once admitted, both parts of the start are handed to their lanes
+at once (no await between admission and the sends), and the player's `stop()`/`play()` call `cancelNative()`,
+so a start still waiting is moot: nothing of a stale start is sent or recorded. In the limiter, an opaque look
+(`admitOpaque(level, t)`, level = brightness/100 on every channel) is a sample of the lamp's physical run like
+any other level (a swing it completes counts, a swing that spans it is counted when it completes, never
+before) plus one full entry swing for the look itself, and the first change admitted after the look records
+one exit swing on top of its own (a change into or out of a scene or music is a full swing; `wouldSwing` is
+true while that exit is pending; a brightness change inside the same scene or music is judged by its level
+with `{ stillOpaque: true }` and leaves the exit pending, so leaving a look is counted exactly once whatever
+happened inside it; the exit record stands for the real move out of the look, which completes with the first
+value that differs from the exit value or with the next look, so it takes that time when it falls inside the
+window and otherwise ages out like any record); the run is never replaced, so the limiter's history is never short of a
+swing the lamp physically showed (in any 1 s window when the scene shows its brightness, in all when it shows
+anything else), and what it admits never flashes more than the rule allows whatever the scene really looks
+like (property-tested over 20 000 random sequences in both models). Manual controls from the UI (top-level, not sequences) are
+human-paced: never delayed, but recorded in the limiter (as a forced record), so its history is what the
+lamp really showed and the next program or step is judged against it; they already cancel sequences.
 
 ### `src/lib/lamp/connection.ts`
 ```ts
@@ -127,10 +176,28 @@ export const player: {
 // builtins.ts
 export const BUILTIN_PROGRAMS: LightProgram[];           // ids prefixed "builtin-"
 ```
-Player rules: `static` -> render once at t=0 and send; `native` -> `lamp.playScene` / `lamp.setMusic`;
+Player rules: `static` -> render once at t=0 and send; `native` -> `lamp.playNative({ native, brightness })`
+(one judged look: the scene or music and the program's own brightness; never the manual controls, so the
+limiter sees and judges it like any other change; `Player.nativeStart(program, params)` gives that start and
+`ProgramRunner.nativeStart(programId, params)` lets a sequence judge a runProgram step before it runs);
 `animated` -> tick at `min(program.fps ?? 10, settings.maxFps, transport.capabilities.maxFps)`, drop
 a frame if the previous send has not finished (no queue build-up), keep the screen awake while playing
-(expo-keep-awake), stop when the app goes to background.
+(expo-keep-awake), stop when the app goes to background. Flash safety (Task 18): every frame passes the
+lamp's flash limiter through `lamp.admitFrame` at the moment it is handed to `sendFrame`; the service judges
+the frame exactly as it will send it (colors cut to the lamp, the brightness slider's rule applied) against
+the look the lamp will have, and `onFrame` listeners see exactly the frames as sent, in that order
+(judged == sent == shown). An animated frame that arrives while a send is in
+flight, or that the limiter rejects, is dropped, never delayed. A static frame (static program, static
+setParam) is never dropped: it waits (latest only) while a send is in flight or the limiter rejects it and
+goes out as soon as it may, at most 1 s later; stop() and a program switch drop it. The limiter runs on the
+lamp service's one limiter (`lamp.flashLimiter`, shared with the service's sequence-step judging) on one
+monotonic clock (`monotonicNow` in `engine/flash.ts`: `performance.now()` where available), never reset on
+play or stop: restarting or alternating programs (even every 250 ms, from a sequence), or a program's first
+frame after a sequence's color/scene step, is judged like any other change, against what the lamp last got;
+old swings leave the 1 s window by time alone. `play()`
+calls `lamp.cancelSequence()` synchronously before its first lamp call (a program started by the user ends
+an AI sequence and counts as a takeover; from inside a sequence's own runProgram step the service ignores
+it).
 
 ### `src/lib/store/*`
 ```ts
@@ -160,6 +227,12 @@ export async function askAssistant(input: { history: ChatMessage[]; userText: st
 // executor.ts
 export async function executeAssistantTurn(turn: AssistantTurn): Promise<ChatActionResult[]>;
 ```
+Executor rules (Task 18): a turn's lamp and player calls (`applyNow`, `saveProgram` with `runNow`) run one
+after another, each waited for at most 2 s for the report, starting at least 250 ms apart (flash safety).
+User takeover: the executor listens with `lamp.subscribeTakeover` while the turn's calls run; a takeover
+that does not come from the synchronous part of the turn's own `lamp.run` / `player.play` call marks the
+turn taken over, and its remaining lamp/player calls are skipped and reported `{ ok: false, error:
+"Skipped: you changed the lamp." }` (a saved program keeps its `refId`). Store-only actions still run.
 API usage (from the claude-api skill): model `settings.aiModel` (default `claude-opus-5-5`),
 `client.beta.messages.parse` with `betaZodOutputFormat(AssistantTurnSchema)` in `output_config.format`,
 `output_config.effort = settings.aiEffort`, server-side refusal fallback on
@@ -245,7 +318,8 @@ signatures; `docs/superpowers/plans/2026-12-01-lamp-studio-v1.md` says which tas
   exported singletons (`lamp`, `player`, `chat`) are wired to the real modules.
 - **Lamp service extras.** `LampService.setStatus(patch)` (used by connection.ts and the player),
   `registerProgramRunner(runner)` with `ProgramRunner.isPlaying()` = "a program is active" (animated,
-  or a static/native program not yet replaced), `groupSegmentColors(colors)`.
+  or a static/native program not yet replaced) and `ProgramRunner.nativeStart(programId, params)` (what a
+  native program does to the lamp when it starts, for the sequence's flash judging), `groupSegmentColors(colors)`.
   Rapid commands are coalesced per command kind (one call in flight + latest pending value), so slider
   drags never queue up. `setGradient` and `setBrightness` do not stop a running program.
 - **Connection.** `connectLamp()` only reads the store; it never rejects (failures are in the returned

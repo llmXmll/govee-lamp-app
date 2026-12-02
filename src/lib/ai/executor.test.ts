@@ -50,10 +50,29 @@ function createFakeStore(seed: Partial<AppData> = {}, overrides: Partial<AppActi
   };
 }
 
+/** A fake lamp service: `run` as given, plus takeover listeners the test fires with takeOver(). */
+function fakeLamp(run: (action: Action) => Promise<void>) {
+  const listeners = new Set<() => void>();
+  return {
+    run,
+    subscribeTakeover: jest.fn((fn: () => void) => {
+      listeners.add(fn);
+      return () => {
+        listeners.delete(fn);
+      };
+    }),
+    /** The user changes the lamp by hand (a manual control's synchronous takeover path). */
+    takeOver() {
+      for (const fn of [...listeners]) fn();
+    },
+    listenerCount: () => listeners.size,
+  };
+}
+
 /** Recording lamp and player, counter ids per prefix ("prog-1", "fav-1", ...), a fixed clock. */
 function createDeps(store = createFakeStore(), overrides: Partial<ExecutorDeps> = {}) {
   const counts = new Map<string, number>();
-  const lamp = { run: jest.fn(async (_action: Action) => {}) };
+  const lamp = { ...fakeLamp(jest.fn(async (_action: Action) => {})), run: jest.fn(async (_action: Action) => {}) };
   const player = { play: jest.fn(async (_program: LightProgram) => {}) };
   const deps: ExecutorDeps = {
     lamp,
@@ -343,11 +362,9 @@ test('one failing action does not stop the next ones', async () => {
     },
   );
   const { deps } = createDeps(store, {
-    lamp: {
-      run: async () => {
-        throw new Error('Lamp unplugged');
-      },
-    },
+    lamp: fakeLamp(async () => {
+      throw new Error('Lamp unplugged');
+    }),
     normalize: () => {
       // Non-Error throws are reported too.
       throw 'Bad program';
@@ -396,25 +413,23 @@ describe('lamp and player calls', () => {
 
   /** Fake lamp that logs its calls: a sequence takes 3 s (then fails when asked to), anything else settles at once. */
   function slowSequenceLamp(log: string[], sequenceFails = false) {
-    return {
-      run: (action: Action) => {
-        log.push(`start ${action.kind}`);
-        if (action.kind !== 'sequence') return Promise.resolve();
-        return new Promise<void>((resolve, reject) => {
-          setTimeout(() => {
-            log.push(sequenceFails ? 'sequence failed' : 'sequence done');
-            if (sequenceFails) reject(new Error('Lamp dropped off Wi-Fi'));
-            else resolve();
-          }, 3000);
-        });
-      },
-    };
+    return fakeLamp((action: Action) => {
+      log.push(`start ${action.kind}`);
+      if (action.kind !== 'sequence') return Promise.resolve();
+      return new Promise<void>((resolve, reject) => {
+        setTimeout(() => {
+          log.push(sequenceFails ? 'sequence failed' : 'sequence done');
+          if (sequenceFails) reject(new Error('Lamp dropped off Wi-Fi'));
+          else resolve();
+        }, 3000);
+      });
+    });
   }
 
   test('lamp or player work that never settles does not hold up the rest of the turn', async () => {
     const store = createFakeStore();
     const never = () => new Promise<void>(() => {});
-    const { deps } = createDeps(store, { lamp: { run: never }, player: { play: never } });
+    const { deps } = createDeps(store, { lamp: fakeLamp(never), player: { play: never } });
 
     const pending = executeAssistantTurn(
       turn(
@@ -455,6 +470,7 @@ describe('lamp and player calls', () => {
     expect(log).toEqual(['start sequence', 'sequence done', 'start white']);
     await jest.advanceTimersByTimeAsync(1000); // 2 lamp actions x 2 s
     expect(resolved).toBe(true);
+    await jest.advanceTimersByTimeAsync(0);
     await expect(pending).resolves.toEqual([
       { type: 'applyNow', label: 'Red flashes', ok: true },
       { type: 'applyNow', label: 'Warm white', ok: true },
@@ -515,7 +531,7 @@ describe('lamp and player calls', () => {
       log.push(`start ${action.kind}`);
       return action.kind === 'sequence' ? new Promise<void>(() => {}) : Promise.resolve();
     };
-    const { deps } = createDeps(undefined, { lamp: { run } });
+    const { deps } = createDeps(undefined, { lamp: fakeLamp(run) });
 
     const first = executeAssistantTurn(turn({ type: 'applyNow', label: 'Red flashes', action: FLASHES }), deps);
     await jest.advanceTimersByTimeAsync(2000);
@@ -525,5 +541,220 @@ describe('lamp and player calls', () => {
 
     expect(log).toEqual(['start sequence', 'start white']);
     await expect(second).resolves.toEqual([{ type: 'applyNow', label: 'Warm white', ok: true }]);
+  });
+
+  test('two lamp actions in one turn start at least 250 ms apart (fake timers); store-only actions are not delayed', async () => {
+    const log: [string, number][] = [];
+    const store = createFakeStore(
+      {},
+      {
+        addFavorite: () => {
+          log.push(['favorite', Date.now()]);
+        },
+      },
+    );
+    const lamp = fakeLamp(async (action: Action) => {
+      log.push([action.kind, Date.now()]);
+    });
+    const play = async (program: LightProgram) => {
+      log.push([`play ${program.name}`, Date.now()]);
+    };
+    const { deps } = createDeps(store, { lamp, player: { play } });
+    const t0 = Date.now();
+
+    const pending = executeAssistantTurn(
+      turn(
+        { type: 'applyNow', label: 'Red', action: RED },
+        { type: 'saveFavorite', name: 'Red', action: RED },
+        { type: 'applyNow', label: 'Warm white', action: WHITE },
+        { type: 'saveProgram', program: SPEC, runNow: true },
+      ),
+      deps,
+    );
+    await jest.advanceTimersByTimeAsync(1000);
+
+    expect(log).toEqual([
+      ['color', t0],
+      ['favorite', t0],
+      ['white', t0 + 250],
+      ['play Sunset Drift', t0 + 500],
+    ]);
+    await expect(pending).resolves.toHaveLength(4);
+  });
+
+  test('a takeover during a turn skips its remaining lamp and player calls ("Skipped: you changed the lamp."); store-only actions still run', async () => {
+    const log: string[] = [];
+    const store = createFakeStore();
+    const lamp = slowSequenceLamp(log);
+    const play = async (program: LightProgram) => {
+      log.push(`play ${program.name}`);
+    };
+    const { deps } = createDeps(store, { lamp, player: { play } });
+
+    const pending = executeAssistantTurn(
+      turn(
+        { type: 'applyNow', label: 'Red flashes', action: FLASHES },
+        { type: 'applyNow', label: 'Warm white', action: WHITE },
+        { type: 'saveFavorite', name: 'Red', action: RED },
+        { type: 'saveProgram', program: SPEC, runNow: true },
+        { type: 'fileIdea', title: 'Lamp alarm', details: 'Wake me up with light.' },
+      ),
+      deps,
+    );
+    await jest.advanceTimersByTimeAsync(1000);
+    lamp.takeOver(); // the user taps a color while the sequence runs
+    await jest.advanceTimersByTimeAsync(10_000);
+
+    expect(log).toEqual(['start sequence', 'sequence done']);
+    await expect(pending).resolves.toEqual([
+      { type: 'applyNow', label: 'Red flashes', ok: true },
+      { type: 'applyNow', label: 'Warm white', ok: false, error: 'Skipped: you changed the lamp.' },
+      { type: 'saveFavorite', label: 'Saved favorite Red', ok: true, refId: 'fav-1' },
+      { type: 'saveProgram', label: 'Saved program Sunset Drift', ok: false, error: 'Skipped: you changed the lamp.', refId: 'prog-1' },
+      { type: 'fileIdea', label: 'Saved idea Lamp alarm', ok: true, refId: 'idea-1' },
+    ]);
+    expect(store.data.programs.map((p) => p.id)).toEqual(['prog-1']);
+    expect(store.data.favorites).toHaveLength(1);
+  });
+
+  test('a takeover while the next lamp call waits in the queue skips it too', async () => {
+    const log: string[] = [];
+    const lamp = slowSequenceLamp(log);
+    const { deps } = createDeps(undefined, { lamp });
+
+    const pending = executeAssistantTurn(
+      turn(
+        { type: 'applyNow', label: 'Red flashes', action: FLASHES },
+        { type: 'applyNow', label: 'Warm white', action: WHITE },
+      ),
+      deps,
+    );
+    await jest.advanceTimersByTimeAsync(2500); // the sequence's result is in (2 s cap); white is queued behind it
+    lamp.takeOver();
+    await jest.advanceTimersByTimeAsync(10_000);
+
+    expect(log).toEqual(['start sequence', 'sequence done']);
+    await expect(pending).resolves.toEqual([
+      { type: 'applyNow', label: 'Red flashes', ok: true },
+      { type: 'applyNow', label: 'Warm white', ok: false, error: 'Skipped: you changed the lamp.' },
+    ]);
+  });
+
+  test("a takeover fired from inside the executor's own lamp or player call is not the user's", async () => {
+    // Like the real service: a color or scene command fires the takeover synchronously, before its first await.
+    const log: string[] = [];
+    const lamp = fakeLamp(async (action: Action) => {
+      log.push(`start ${action.kind}`);
+    });
+    const ownRun = lamp.run;
+    lamp.run = (action: Action) => {
+      lamp.takeOver();
+      return ownRun(action);
+    };
+    const play = async (program: LightProgram) => {
+      lamp.takeOver();
+      log.push(`play ${program.name}`);
+    };
+    const { deps } = createDeps(undefined, { lamp, player: { play } });
+
+    const pending = executeAssistantTurn(
+      turn(
+        { type: 'applyNow', label: 'Red', action: RED },
+        { type: 'saveProgram', program: SPEC, runNow: true },
+        { type: 'applyNow', label: 'Warm white', action: WHITE },
+      ),
+      deps,
+    );
+    await jest.advanceTimersByTimeAsync(1000);
+
+    expect(log).toEqual(['start color', 'play Sunset Drift', 'start white']);
+    await expect(pending).resolves.toEqual([
+      { type: 'applyNow', label: 'Red', ok: true },
+      { type: 'saveProgram', label: 'Saved program Sunset Drift', ok: true, refId: 'prog-1' },
+      { type: 'applyNow', label: 'Warm white', ok: true },
+    ]);
+  });
+
+  test("the executor listens for takeovers only while the turn's lamp calls run", async () => {
+    const log: string[] = [];
+    const lamp = slowSequenceLamp(log);
+    const { deps } = createDeps(undefined, { lamp });
+
+    await executeAssistantTurn(turn({ type: 'fileIdea', title: 'A', details: 'B' }), deps);
+    expect(lamp.listenerCount()).toBe(0);
+
+    const pending = executeAssistantTurn(turn({ type: 'applyNow', label: 'Red flashes', action: FLASHES }), deps);
+    await jest.advanceTimersByTimeAsync(2500);
+    await pending; // reported after the 2 s cap, the sequence still running
+    expect(lamp.listenerCount()).toBe(1);
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(lamp.listenerCount()).toBe(0);
+  });
+
+  test("a program started from the UI (player.play) during a turn skips the turn's remaining lamp calls; the turn's own saveProgram runNow does not", async () => {
+    const log: string[] = [];
+    const lamp = slowSequenceLamp(log);
+    // Like the real player: play() cancels the sequence, which the service reports as a takeover.
+    const play = async (program: LightProgram) => {
+      lamp.takeOver();
+      log.push(`play ${program.name}`);
+    };
+    const { deps } = createDeps(undefined, { lamp, player: { play } });
+
+    const own = executeAssistantTurn(
+      turn(
+        { type: 'saveProgram', program: SPEC, runNow: true },
+        { type: 'applyNow', label: 'Warm white', action: WHITE },
+      ),
+      deps,
+    );
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(log).toEqual(['play Sunset Drift', 'start white']);
+    await expect(own).resolves.toEqual([
+      { type: 'saveProgram', label: 'Saved program Sunset Drift', ok: true, refId: 'prog-1' },
+      { type: 'applyNow', label: 'Warm white', ok: true },
+    ]);
+
+    log.length = 0;
+    const taken = executeAssistantTurn(
+      turn(
+        { type: 'applyNow', label: 'Red flashes', action: FLASHES },
+        { type: 'applyNow', label: 'Warm white', action: WHITE },
+      ),
+      deps,
+    );
+    await jest.advanceTimersByTimeAsync(1000);
+    await play({ ...SPEC, id: 'prog-ui', name: 'Mine' }); // the user taps a program
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(log).toEqual(['start sequence', 'play Mine', 'sequence done']);
+    await expect(taken).resolves.toEqual([
+      { type: 'applyNow', label: 'Red flashes', ok: true },
+      { type: 'applyNow', label: 'Warm white', ok: false, error: 'Skipped: you changed the lamp.' },
+    ]);
+  });
+
+  test('a tap during the 250 ms gap before the next lamp call skips it', async () => {
+    const log: string[] = [];
+    const lamp = fakeLamp(async (action: Action) => {
+      log.push(`start ${action.kind}`);
+    });
+    const { deps } = createDeps(undefined, { lamp });
+
+    const pending = executeAssistantTurn(
+      turn(
+        { type: 'applyNow', label: 'Red', action: RED },
+        { type: 'applyNow', label: 'Warm white', action: WHITE },
+      ),
+      deps,
+    );
+    await jest.advanceTimersByTimeAsync(100); // red started at once; white waits out the gap
+    lamp.takeOver();
+    await jest.advanceTimersByTimeAsync(1000);
+
+    expect(log).toEqual(['start color']);
+    await expect(pending).resolves.toEqual([
+      { type: 'applyNow', label: 'Red', ok: true },
+      { type: 'applyNow', label: 'Warm white', ok: false, error: 'Skipped: you changed the lamp.' },
+    ]);
   });
 });
