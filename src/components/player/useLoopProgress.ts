@@ -2,13 +2,13 @@
 import { useEffect, useState } from 'react';
 
 import { monotonicNow } from '@/lib/engine/flash';
-import type { ProgramSpec } from '@/lib/engine/program';
+import type { ParamValues, ProgramSpec } from '@/lib/engine/program';
 
 import { loopProgress } from './playerLogic';
 
 const REFRESH_MS = 250;
 
-export function useLoopProgress(program: ProgramSpec, startedAt: number | null): number | null {
+export function useLoopProgress(program: ProgramSpec, startedAt: number | null, params?: ParamValues): number | null {
   const [now, setNow] = useState(() => monotonicNow());
   const ticking = startedAt !== null && program.kind === 'animated';
   useEffect(() => {
@@ -17,5 +17,5 @@ export function useLoopProgress(program: ProgramSpec, startedAt: number | null):
     const handle = setInterval(() => setNow(monotonicNow()), REFRESH_MS);
     return () => clearInterval(handle);
   }, [ticking, startedAt]);
-  return loopProgress(program, startedAt, now);
+  return loopProgress(program, startedAt, now, params);
 }

@@ -8,13 +8,13 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppText, Icon, PressableScale } from '@/components/ui';
 import { Colors, HitTarget, Radius, Spacing } from '@/constants/theme';
-import type { ProgramSpec } from '@/lib/engine/program';
+import type { ParamValues, ProgramSpec } from '@/lib/engine/program';
 
 import { describeLayers } from './playerLogic';
 
 const CHEVRON = 18;
 
-export function HowItsMade({ program, children, testID = 'how-its-made' }: { program: ProgramSpec; children?: ReactNode; testID?: string }) {
+export function HowItsMade({ program, params, children, testID = 'how-its-made' }: { program: ProgramSpec; params?: ParamValues; children?: ReactNode; testID?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <View style={styles.card} testID={testID}>
@@ -33,7 +33,7 @@ export function HowItsMade({ program, children, testID = 'how-its-made' }: { pro
       </PressableScale>
       {open ? (
         <View style={styles.body} testID={`${testID}-body`}>
-          {describeLayers(program).map((line) => (
+          {describeLayers(program, params).map((line) => (
             <AppText key={line} color="textDim">
               {line}
             </AppText>

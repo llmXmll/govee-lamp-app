@@ -26,17 +26,20 @@ export type ScreenProps = {
  */
 export function Screen({ children, title, subtitle, headerRight, scroll = true, tabBar = true, contentStyle, testID }: ScreenProps) {
   const { width } = useWindowDimensions();
+  // headerRight shares the title's row only: the one-line description under it keeps the full width.
   const header = title ? (
     <View style={styles.header}>
-      <View style={styles.titles}>
-        <AppText variant="title">{title}</AppText>
-        {subtitle ? (
-          <AppText variant="body" color="textDim" numberOfLines={1}>
-            {subtitle}
-          </AppText>
-        ) : null}
+      <View style={styles.titleRow} testID={testID ? `${testID}-title-row` : undefined}>
+        <AppText variant="title" style={styles.title}>
+          {title}
+        </AppText>
+        {headerRight}
       </View>
-      {headerRight}
+      {subtitle ? (
+        <AppText variant="body" color="textDim" numberOfLines={1}>
+          {subtitle}
+        </AppText>
+      ) : null}
     </View>
   ) : null;
 
@@ -75,12 +78,15 @@ const styles = StyleSheet.create({
     gap: Spacing.lg,
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
     paddingTop: Spacing.sm,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: Spacing.md,
   },
-  titles: {
-    flex: 1,
+  title: {
+    flexShrink: 1,
   },
 });

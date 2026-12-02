@@ -4,6 +4,7 @@
  * `onPill`, a compact Play / Stop pill sits under the text (the collection grid); without, tapping
  * the card plays (the program screen's row).
  */
+import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { RoomLamp } from '@/components/lamp/RoomLamp';
@@ -33,8 +34,11 @@ export type SetlistCardProps = {
 const PILL_HEIGHT = 32;
 const PILL_GLYPH = 11;
 const PLAYING_BORDER = 2;
+/** The 32 pt pill reaches the 44 pt target without covering the name row above it. */
+const PILL_HIT_SLOP = { top: (HitTarget - PILL_HEIGHT) / 2, bottom: (HitTarget - PILL_HEIGHT) / 2, left: 0, right: 0 };
 
-export function SetlistCard({ program, width, segments, playing, active, onPress, onPill, testID, lampTestID, pillTestID }: SetlistCardProps) {
+/** Memoised: the collection grid holds a dozen of these and the screen re-renders on player state. */
+export const SetlistCard = memo(function SetlistCard({ program, width, segments, playing, active, onPress, onPill, testID, lampTestID, pillTestID }: SetlistCardProps) {
   const preview = useProgramPreview({ program, active, segments });
   return (
     <PressableScale
@@ -58,6 +62,7 @@ export function SetlistCard({ program, width, segments, playing, active, onPress
             testID={pillTestID}
             accessibilityLabel={playing ? `Stop ${program.name}` : `Play ${program.name}`}
             onPress={onPill}
+            hitSlop={PILL_HIT_SLOP}
             style={[styles.pill, playing ? styles.pillPlaying : styles.pillIdle]}>
             <Icon name={playing ? 'stop.fill' : 'play.fill'} size={PILL_GLYPH} color={playing ? Colors.accentText : Colors.accent} />
             <AppText variant="caption" color={playing ? 'accentText' : 'accent'} style={styles.pillLabel}>
@@ -68,7 +73,7 @@ export function SetlistCard({ program, width, segments, playing, active, onPress
       </View>
     </PressableScale>
   );
-}
+});
 
 const styles = StyleSheet.create({
   card: {

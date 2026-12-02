@@ -13,7 +13,7 @@ import { Swatches } from '@/components/color/Swatches';
 import { useTour } from '@/components/collection/useTour';
 import { togglePlay } from '@/components/home/CollectionRow';
 import { ActionRow, ConfirmSheet, Empty, EVERYDAY_PROGRAMS, groupTitleOf, JsonSheet, NavBar, stashWarnings, takeWarnings } from '@/components/library';
-import { favoriteFor, HowItsMade, neighbour, PlayerHeader, SetlistCard, useLoopProgress } from '@/components/player';
+import { favoriteFor, HowItsMade, neighbour, PlayerHeader, SetlistCard } from '@/components/player';
 import { AppText, Card, Screen, SwitchRow } from '@/components/ui';
 import { Colors, gutter, Radius, Spacing } from '@/constants/theme';
 import { usePlayerState } from '@/hooks/usePlayer';
@@ -78,7 +78,6 @@ function ProgramDetail({ program, isUser }: { program: LightProgram; isUser: boo
   const [warnings, setWarnings] = useState<string[]>(() => takeWarnings(program.id));
   const focused = useIsFocused();
   const preview = useProgramPreview({ program, active: focused, segments, params });
-  const fraction = useLoopProgress(program, active ? playerState.startedAt : null);
   const setlist = useMemo(() => setlistOf(program, stored), [program, stored]);
   const tour = useTour(setlist);
   const favorite = favoriteFor(favorites, program.id);
@@ -154,7 +153,8 @@ function ProgramDetail({ program, isUser }: { program: LightProgram; isUser: boo
         program={program}
         preview={preview}
         playing={active}
-        fraction={fraction}
+        startedAt={active ? playerState.startedAt : null}
+        params={params}
         loop={tour.running}
         favorite={favorite !== undefined}
         onPlayPause={active ? stop : play}
@@ -203,7 +203,7 @@ function ProgramDetail({ program, isUser }: { program: LightProgram; isUser: boo
         </ScrollView>
       </View>
 
-      <HowItsMade program={program} testID="program-how" />
+      <HowItsMade program={program} params={params} testID="program-how" />
 
       {warnings.length > 0 ? (
         <Card style={styles.warnings}>

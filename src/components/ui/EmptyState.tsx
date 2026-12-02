@@ -6,7 +6,6 @@ import { AppText } from './AppText';
 import { Button } from './Button';
 
 export type EmptyStateProps = {
-  emoji: string;
   title: string;
   body?: string;
   /** One obvious next step, shown as a button (testID `${testID}-action`). */
@@ -14,11 +13,10 @@ export type EmptyStateProps = {
   testID?: string;
 };
 
-/** Friendly placeholder for an empty list: a big emoji, a title, an optional line and button. */
-export function EmptyState({ emoji, title, body, action, testID }: EmptyStateProps) {
+/** Friendly placeholder for an empty list: a title, an optional line and button. No emoji. */
+export function EmptyState({ title, body, action, testID }: EmptyStateProps) {
   return (
     <View testID={testID} style={styles.root}>
-      <AppText style={styles.emoji}>{emoji}</AppText>
       <AppText variant="h3" center>
         {title}
       </AppText>
@@ -45,10 +43,6 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     paddingVertical: Spacing.xxl,
     paddingHorizontal: Spacing.xl,
-  },
-  emoji: {
-    fontSize: 44,
-    lineHeight: 54,
   },
   action: {
     marginTop: Spacing.sm,

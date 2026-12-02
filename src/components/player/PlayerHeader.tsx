@@ -13,7 +13,7 @@ import { RoomLamp } from '@/components/lamp/RoomLamp';
 import { AppText, Icon, PressableScale, type IconName } from '@/components/ui';
 import { Colors, gutter, HitTarget, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import type { RGB } from '@/lib/color';
-import type { LightProgram } from '@/lib/engine/program';
+import type { LightProgram, ParamValues } from '@/lib/engine/program';
 
 import { CircleButton } from './CircleButton';
 import { ProgressBar } from './ProgressBar';
@@ -23,8 +23,10 @@ export type PlayerHeaderProps = {
   preview: { colors: RGB[]; brightness: number; frame?: SharedValue<RGB[]> };
   /** The program is the one on the lamp. */
   playing: boolean;
-  /** Loop position 0-1, or null for every dash lit. */
-  fraction: number | null;
+  /** The player's `startedAt` while this program runs (the loop bar follows it), else null. */
+  startedAt: number | null;
+  /** The param values the player runs with (the loop length follows them). */
+  params?: ParamValues;
   loop: boolean;
   favorite: boolean;
   onPlayPause: () => void;
@@ -73,7 +75,7 @@ export function PlayerHeader(p: PlayerHeaderProps) {
         </View>
         {p.badge ? <View style={[styles.badge, { left: g }]}>{p.badge}</View> : null}
       </View>
-      <ProgressBar fraction={p.fraction} testID={`${testID}-progress`} />
+      <ProgressBar program={p.program} startedAt={p.startedAt} params={p.params} testID={`${testID}-progress`} />
       <View style={styles.titles}>
         {p.eyebrow ? (
           <AppText variant="caption" color="textFaint" numberOfLines={1} style={styles.eyebrow} testID={`${testID}-eyebrow`}>

@@ -122,6 +122,26 @@ describe('PanelRenderer', () => {
     expect(deps.player.play).not.toHaveBeenCalled();
   });
 
+  it('a button whose action names a missing program is disabled and says so', async () => {
+    const deps = makeDeps();
+    await render(<PanelRenderer panel={panel([{ type: 'button', label: 'Campfire', action: { kind: 'runProgram', programId: 'builtin-campfire' } }])} deps={deps} />);
+    expect(screen.getByText('Not available')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByTestId('panel-w-0-0'));
+    expect(deps.lamp.run).not.toHaveBeenCalled();
+  });
+
+  it('a sequence button with a missing step is disabled; one with every program present runs', async () => {
+    const deps = makeDeps();
+    const missing: Widget = { type: 'button', label: 'Evening', action: { kind: 'sequence', steps: [{ kind: 'color', color: '#ff0000' }, { kind: 'runProgram', programId: 'builtin-campfire' }] } };
+    const fine: Widget = { type: 'button', label: 'Night', action: { kind: 'sequence', steps: [{ kind: 'runProgram', programId: program.id }] } };
+    await render(<PanelRenderer panel={panel([missing, fine])} deps={deps} />);
+    expect(screen.getAllByText('Not available')).toHaveLength(1);
+    await fireEvent.press(screen.getByTestId('panel-w-0-0'));
+    expect(deps.lamp.run).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId('panel-w-0-1'));
+    expect(deps.lamp.run).toHaveBeenCalledWith(fine.action);
+  });
+
   it('renders notes and section titles, never the panel emoji', async () => {
     const deps = makeDeps();
     await render(<PanelRenderer panel={panel([{ type: 'note', text: 'Lights low, popcorn ready.' }], 'Before the film')} deps={deps} />);

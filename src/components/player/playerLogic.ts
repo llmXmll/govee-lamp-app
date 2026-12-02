@@ -3,13 +3,13 @@
  * the setlist's kind labels, the loop progress bar, prev / next through a setlist and the
  * "How it's made" lines. No React Native imports.
  */
-import type { LightProgram, Layer, NumValue, ProgramSpec } from '@/lib/engine/program';
+import { loopLengthMs } from '@/lib/engine/loopLength';
+import { defaultParamValues } from '@/lib/engine/normalize';
+import type { LightProgram, Layer, NumValue, ParamValues, ProgramSpec } from '@/lib/engine/program';
 import type { Favorite } from '@/lib/lamp/actions';
 
 /** The reference page's bar: one dash per twelfth of the loop. */
 export const PROGRESS_DASHES = 12;
-
-const DEFAULT_LOOP_MS = 10_000;
 
 /** "Music mode" / "Lamp scene" / "Still" / "Animated": the setlist card's subtitle. */
 export function kindLabel(program: ProgramSpec): string {
@@ -19,11 +19,14 @@ export function kindLabel(program: ProgramSpec): string {
 
 /**
  * Where the program is in its loop, 0-1, from the player's `startedAt` on the player's clock, or
- * null when the bar should show every dash lit (a native or still program, nothing started).
+ * null when the bar should show every dash lit (a native or still program, a frozen one, nothing
+ * started). The loop is as long as the renderer makes it (engine loopLengthMs) with `params`,
+ * the values the player runs with (default: the program's own).
  */
-export function loopProgress(program: ProgramSpec, startedAt: number | null, now: number): number | null {
+export function loopProgress(program: ProgramSpec, startedAt: number | null, now: number, params: ParamValues = defaultParamValues(program)): number | null {
   if (program.kind !== 'animated' || startedAt === null) return null;
-  const duration = program.durationMs && program.durationMs > 0 ? program.durationMs : DEFAULT_LOOP_MS;
+  const duration = loopLengthMs(program, params);
+  if (duration === null) return null;
   const elapsed = Math.max(0, now - startedAt);
   if (program.loop === false) return Math.min(1, elapsed / duration);
   return (elapsed % duration) / duration;
@@ -41,6 +44,9 @@ export function neighbour(setlist: LightProgram[], currentId: string | null, dir
 export function favoriteFor(favorites: Favorite[], programId: string): Favorite | undefined {
   return favorites.find((f) => f.action.kind === 'runProgram' && f.action.programId === programId);
 }
+
+/** Seconds with at most one decimal ("4", "2.5"). */
+const formatSeconds = (ms: number) => String(Math.round(ms / 100) / 10);
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -71,7 +77,7 @@ function layerLine(program: ProgramSpec, layer: Layer, index: number): string {
 }
 
 /** "How it's made": one line per layer, bottom layer first; a native program in one line. */
-export function describeLayers(program: ProgramSpec): string[] {
+export function describeLayers(program: ProgramSpec, params: ParamValues = defaultParamValues(program)): string[] {
   if (program.kind === 'native') {
     const native = program.native;
     if (native?.kind === 'music') {
@@ -81,7 +87,9 @@ export function describeLayers(program: ProgramSpec): string[] {
     return [`The lamp's own scene ${native?.name ?? ''}${native?.kind === 'scene' ? ` (code ${native.code})` : ''}.`.replace('  ', ' ')];
   }
   const lines = program.layers.map((layer, i) => layerLine(program, layer, i));
-  const loop = program.kind === 'animated' ? `Loops every ${Math.round((program.durationMs ?? DEFAULT_LOOP_MS) / 1000)} s${program.loop === false ? ', then holds' : ''}` : 'Sent once as a still';
+  const length = loopLengthMs(program, params);
+  const loop =
+    program.kind !== 'animated' ? 'Sent once as a still' : length === null ? 'Holds still (speed 0)' : `Loops every ${formatSeconds(length)} s${program.loop === false ? ', then holds' : ''}`;
   const brightness = number(program, 'brightness', program.brightness);
   return [...lines, `${loop}${brightness ? `, ${brightness}` : ''}.`];
 }

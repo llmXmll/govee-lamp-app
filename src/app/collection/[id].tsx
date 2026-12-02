@@ -10,7 +10,7 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { useTour } from '@/components/collection/useTour';
 import { togglePlay } from '@/components/home/CollectionRow';
-import { favoriteFor, HowItsMade, neighbour, PlayerHeader, SetlistCard, useLoopProgress } from '@/components/player';
+import { favoriteFor, HowItsMade, neighbour, PlayerHeader, SetlistCard } from '@/components/player';
 import { AppText, Button, Screen } from '@/components/ui';
 import { gridItemWidth, gutter, MaxContentWidth, Spacing } from '@/constants/theme';
 import { usePlayerState } from '@/hooks/usePlayer';
@@ -63,7 +63,6 @@ function CollectionPlayer({ collection, onClose }: { collection: Collection; onC
   const shown = onLamp ?? collection.programs.find((p) => p.id === pickedId) ?? collection.programs[0];
   const playing = onLamp !== undefined;
   const preview = useProgramPreview({ program: shown, active: focused, segments });
-  const fraction = useLoopProgress(shown, playing ? startedAt : null);
   const favorite = favoriteFor(favorites, shown.id);
 
   const play = (program: typeof shown) => {
@@ -91,7 +90,7 @@ function CollectionPlayer({ collection, onClose }: { collection: Collection; onC
         program={shown}
         preview={preview}
         playing={playing}
-        fraction={fraction}
+        startedAt={playing ? startedAt : null}
         loop={tour.running}
         favorite={favorite !== undefined}
         onPlayPause={() => (playing ? stop() : play(shown))}

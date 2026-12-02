@@ -17,6 +17,7 @@ import { parseHex, toHex, type RGB } from '@/lib/color';
 import { findProgram as findStoredProgram, player, type Player } from '@/lib/engine/player';
 import type { LightProgram } from '@/lib/engine/program';
 import { H8076_PROFILE } from '@/lib/govee/profile';
+import { missingProgramIds } from '@/lib/lamp/availability';
 import { lamp, type LampService } from '@/lib/lamp/service';
 import type { PanelSpec, Widget } from '@/lib/panels/panel';
 
@@ -64,8 +65,20 @@ type WidgetProps = { widget: Widget; deps: Required<PanelDeps>; segments: number
 
 function WidgetView({ widget, deps, segments, testID }: WidgetProps) {
   switch (widget.type) {
-    case 'button':
-      return <Button label={widget.label} variant="secondary" full testID={testID} onPress={() => void deps.lamp.run(widget.action)} />;
+    case 'button': {
+      // A persisted button naming a program a later build removed renders disabled, never "Program not found".
+      const missing = missingProgramIds(widget.action, (id) => deps.findProgram(id) !== undefined).length > 0;
+      return (
+        <View style={styles.stack}>
+          <Button label={widget.label} variant="secondary" full disabled={missing} testID={testID} onPress={() => void deps.lamp.run(widget.action)} />
+          {missing ? (
+            <AppText variant="caption" color="textFaint" center>
+              Not available
+            </AppText>
+          ) : null}
+        </View>
+      );
+    }
     case 'toggle':
       return <ToggleWidget widget={widget} deps={deps} testID={testID} />;
     case 'slider':

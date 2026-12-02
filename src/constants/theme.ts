@@ -44,7 +44,10 @@ export const Colors = {
   /** Shading across the lamp bar: dark edges and a bright middle, so it reads as a glowing tube. */
   glossEdge: 'rgba(0,0,0,0.22)',
   glossShine: 'rgba(255,255,255,0.24)',
-  /** The corner-room render (RoomLamp): the backdrop behind the canvas and the lamp's dark body parts. */
+  /**
+   * The corner-room render (RoomLamp): the backdrop behind the canvas and the lamp's dark body parts.
+   * scripts/make-icon.mjs reads background, roomFoot, roomPole, roomCap and roomRim by name: keep the names.
+   */
   roomBackdrop: '#050203',
   roomFoot: '#0d0b0c',
   roomPole: '#0e0c0d',

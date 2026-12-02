@@ -1,35 +1,50 @@
-import { Stack } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
-import { AppText, Glyph, Screen } from '@/components/ui';
-import { Colors, Radius, Spacing } from '@/constants/theme';
+import { AppText, Glyph, Icon, PressableScale, Screen } from '@/components/ui';
+import { Colors, HitTarget, Radius, Spacing } from '@/constants/theme';
 
 const ICON = 28;
 const BADGE = 64;
+const CLOSE_GLYPH = 20;
 
 /** Lamp Lab placeholder: the probes (frame rate, latency, segments, colour, scenes) come in a later task. */
 export default function LabScreen() {
+  const router = useRouter();
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/settings'));
   return (
-    <>
-      <Stack.Screen options={{ headerShown: true, title: '', headerBackTitle: 'Settings', headerShadowVisible: false, headerStyle: { backgroundColor: Colors.background }, headerTintColor: Colors.accent, headerTitleStyle: { color: Colors.text } }} />
-      <Screen testID="lab-screen" title="Lamp Lab" subtitle="What your lamp can really do" tabBar={false}>
-        <View style={styles.empty}>
-          <View style={styles.badge}>
-            <Glyph symbol="waveform.path.ecg" fallback="~" size={ICON} color="success" />
-          </View>
-          <AppText variant="h3" center>
-            Coming soon
-          </AppText>
-          <AppText color="textDim" center>
-            The Lab will probe your lamp's real limits: frame rate, latency, segments, colour, whites, scenes and streaming, then tune the app to what it finds.
-          </AppText>
+    <Screen
+      testID="lab-screen"
+      title="Lamp Lab"
+      subtitle="What your lamp can really do"
+      tabBar={false}
+      headerRight={
+        <PressableScale testID="lab-close" accessibilityLabel="Close" onPress={back} style={styles.close}>
+          <Icon name="xmark" size={CLOSE_GLYPH} color={Colors.textDim} />
+        </PressableScale>
+      }>
+      <View style={styles.empty}>
+        <View style={styles.badge}>
+          <Glyph symbol="waveform.path.ecg" fallback="~" size={ICON} color="success" />
         </View>
-      </Screen>
-    </>
+        <AppText variant="h3" center>
+          Coming soon
+        </AppText>
+        <AppText color="textDim" center>
+          The Lab will probe your lamp&apos;s real limits: frame rate, latency, segments, colour, whites, scenes and streaming, then tune the app to what it finds.
+        </AppText>
+      </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
+  close: {
+    width: HitTarget,
+    height: HitTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   empty: {
     alignItems: 'center',
     gap: Spacing.sm,

@@ -24,17 +24,20 @@ describe('loopProgress', () => {
     expect(loopProgress(rainbow, null, 1000)).toBeNull();
   });
 
-  it('is the position in the loop (durationMs, default 10 s), wrapping while it loops', () => {
+  it('is the position in the loop as the renderer times it (Rainbow Flow: 4000 * 50 / pace ms), wrapping while it loops', () => {
     expect(loopProgress(rainbow, 1000, 1000)).toBe(0);
-    expect(loopProgress(rainbow, 1000, 3500)).toBeCloseTo(0.25);
+    expect(loopProgress(rainbow, 1000, 3500)).toBeCloseTo(0.25); // default pace 20: 10 s
     expect(loopProgress(rainbow, 1000, 13500)).toBeCloseTo(0.25);
-    const slow: LightProgram = { ...rainbow, durationMs: 4000 };
-    expect(loopProgress(slow, 0, 1000)).toBeCloseTo(0.25);
+    expect(loopProgress(rainbow, 0, 1000, { pace: 50 })).toBeCloseTo(0.25); // the player's pace: 4 s
+    expect(loopProgress(rainbow, 0, 2500, { pace: 100 })).toBeCloseTo(0.25); // 2 s, not durationMs' 10
+    const timed: LightProgram = { ...rainbow, layers: [{ effect: 'colorCycle', colors: ['#f00', '#00f'] }], durationMs: 4000 };
+    expect(loopProgress(timed, 0, 1000)).toBeCloseTo(0.25);
+    expect(loopProgress({ ...rainbow, layers: [{ effect: 'wave', colors: ['#f00', '#00f'], speed: 0 }] }, 0, 1000)).toBeNull();
   });
 
   it('holds at the end when the program does not loop', () => {
-    const once: LightProgram = { ...rainbow, loop: false, durationMs: 2000 };
-    expect(loopProgress(once, 0, 5000)).toBe(1);
+    const once: LightProgram = { ...rainbow, loop: false };
+    expect(loopProgress(once, 0, 50_000)).toBe(1);
   });
 
   it('PROGRESS_DASHES is the reference bar', () => {
@@ -60,7 +63,7 @@ describe('describeLayers', () => {
   it('describes each layer in words, bottom first', () => {
     const lines = describeLayers(findBuiltin('builtin-aurora-night')!);
     expect(lines).toHaveLength(3);
-    expect(lines[2]).toBe('Loops every 10 s.');
+    expect(lines[2]).toBe('Loops every 13.3 s.'); // the aurora layer at speed 15, the slower of the two
     expect(lines[0]).toMatch(/^1\. Aurora/);
     expect(lines[0]).toMatch(/#00ff9c/);
     expect(lines[0]).toMatch(/speed 15/);
