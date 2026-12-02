@@ -31,6 +31,16 @@ export const Colors = {
   dangerEdge: 'rgba(255,69,58,0.5)',
   /** Neutral info tone (demo lamp, hints): unlike the red accent, it never reads as an error. */
   neutralTint: 'rgba(255,255,255,0.06)',
+  /** The AI accent's tint (Ask AI pill, magic chips). */
+  magicTint: 'rgba(255,122,92,0.16)',
+  /** Glass surfaces (the floating tab bar, pills over the hero) and their edge. */
+  glass: 'rgba(26,26,36,0.72)',
+  glassEdge: 'rgba(255,255,255,0.12)',
+  /** Pills floating over the lamp hero: darker, so the room's light shows through. */
+  heroGlass: 'rgba(10,5,6,0.55)',
+  /** The playing program's outline (cards, tiles) and the accent's soft shadow. */
+  accentEdge: 'rgba(255,48,64,0.6)',
+  accentGlow: 'rgba(255,48,64,0.45)',
   /** Shading across the lamp bar: dark edges and a bright middle, so it reads as a glowing tube. */
   glossEdge: 'rgba(0,0,0,0.22)',
   glossShine: 'rgba(255,255,255,0.24)',
