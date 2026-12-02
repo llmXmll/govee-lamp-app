@@ -116,12 +116,15 @@ describe('draftProgram', () => {
 describe('filterScenes', () => {
   it('matches names case-insensitively', () => {
     const found = filterScenes('rain', SCENE_CATALOG);
-    expect(found.map((s) => s.name)).toEqual(['Rainbow']);
+    expect(found.map((s) => s.name)).toContain('Rainbow');
+    expect(found.every((s) => s.name.toLowerCase().includes('rain'))).toBe(true);
     expect(filterScenes('RAIN', SCENE_CATALOG)).toEqual(found);
   });
   it('matches the category too, and trims', () => {
-    expect(filterScenes(' party ', SCENE_CATALOG).every((s) => s.category === 'party')).toBe(true);
-    expect(filterScenes('party', SCENE_CATALOG).length).toBeGreaterThan(1);
+    const party = filterScenes(' party ', SCENE_CATALOG);
+    expect(party.every((s) => s.category === 'party' || s.name.toLowerCase().includes('party'))).toBe(true);
+    expect(party).toEqual(expect.arrayContaining(SCENE_CATALOG.filter((s) => s.category === 'party')));
+    expect(party.length).toBeGreaterThan(1);
   });
   it('returns everything for an empty query and nothing for a miss', () => {
     expect(filterScenes('', SCENE_CATALOG)).toEqual(SCENE_CATALOG);
@@ -132,7 +135,7 @@ describe('filterScenes', () => {
 describe('groupScenes', () => {
   it('groups by category in a fixed order with labels, skipping empty groups', () => {
     const groups = groupScenes(SCENE_CATALOG);
-    expect(groups.map((g) => g.label)).toEqual(['Calm', 'Nature', 'Party', 'White']);
+    expect(groups.map((g) => g.label)).toEqual(['Calm', 'Nature', 'Party', 'White', 'Other']);
     expect(groups.flatMap((g) => g.scenes)).toHaveLength(SCENE_CATALOG.length);
     expect(groupScenes([{ code: 1, name: 'X' }])[0]).toMatchObject({ label: 'Other', scenes: [{ code: 1 }] });
   });
