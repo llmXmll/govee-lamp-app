@@ -329,8 +329,9 @@ describe('createFrameEaser', () => {
     easer.setTarget(BLACK, 100);
     const wide: Frame = { colors: Array.from({ length: 14 }, () => ({ r: 255, g: 255, b: 255 })), brightness: 100 };
     easer.setTarget(wide, 120);
-    expect(easer.shown()).toEqual(wide);
+    expect(easer.shown()).toEqual(BLACK); // until it is sent
     expect(easer.next(130)).toEqual(wide);
+    expect(easer.shown()).toEqual(wide);
     expect(easer.next(150)).toBeNull();
   });
 
@@ -340,8 +341,9 @@ describe('createFrameEaser', () => {
       easer.setTarget(BLACK, 0);
       ticks(easer, 0, 1480, 20);
       easer.setTarget(RED, 1500);
-      expect(easer.shown()).toEqual(RED);
+      expect(easer.shown()).toEqual(BLACK); // until it is sent
       expect(easer.next(1500)).toEqual(RED);
+      expect(easer.shown()).toEqual(RED);
       expect(easer.next(1520)).toBeNull();
     });
 
@@ -355,6 +357,22 @@ describe('createFrameEaser', () => {
       ticks(easer, 5005 + I, 5005 + 2 * I, I);
       easer.setTarget(grey(90), 5000 + 3 * I); // a 10 Hz program
       expect(reds(ticks(easer, 5005 + 3 * I, 5005 + 6 * I, I))).toEqual([5, 34, 64, 90]);
+    });
+
+    test('a fresh target that admit refuses was never sent: shown() stays, the next target eases from it', () => {
+      let allow = true;
+      const easer = createFrameEaser({ admit: () => allow, sendIntervalMs: 10 });
+      easer.setTarget(BLACK, 0);
+      expect(easer.next(0)).toEqual(BLACK);
+      allow = false;
+      easer.setTarget(WHITE, 5000); // fresh, refused
+      expect(easer.next(5000)).toBeNull();
+      expect(easer.shown()).toEqual(BLACK);
+      allow = true;
+      easer.setTarget(grey(99), 5033); // eases from black over 33 ms, not from the unsent white
+      expect(easer.next(5044)).toEqual(grey(33));
+      expect(easer.next(5055)).toEqual(grey(66));
+      expect(easer.next(5066)).toEqual(grey(99));
     });
 
     test('a gap just under the bound still eases over it (clamped to 2000 ms with a 600 ms default)', () => {

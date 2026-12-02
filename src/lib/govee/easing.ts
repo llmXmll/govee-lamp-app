@@ -77,7 +77,7 @@ export function createFrameEaser(o: FrameEaserOptions = {}): FrameEaser {
   let intervalMs = defaultIntervalMs;
   /** `target` has not been sent yet. */
   let pending = false;
-  /** `target` replaced shown at once (a first or fresh look) and must go out as is. */
+  /** `target` is a first or fresh look: it goes out as is, with no line from shown(). */
   let fresh = false;
 
   const reset = () => {
@@ -101,7 +101,8 @@ export function createFrameEaser(o: FrameEaserOptions = {}): FrameEaser {
       target = frame;
       lineStartAt = tMs;
       if (shownFrame === null || shownFrame.colors.length !== frame.colors.length || gap > freshGapMs) {
-        shownFrame = frame;
+        // shown() becomes the fresh frame once next() sends it; the very first target counts as shown
+        if (shownFrame === null) shownFrame = frame;
         start = frame;
         fresh = true;
         pending = true;
