@@ -97,7 +97,7 @@ export default function SettingsScreen() {
   };
 
   return (
-    <Screen testID="settings-screen" title="Settings">
+    <Screen testID="settings-screen" title="Settings" subtitle="Lamp, Claude and the app">
       <SettingsGroup title="Lamp">
         <SettingsRow first testID="settings-lamp-row" icon={ICONS.lamp} title={`Govee ${lamp.profile.sku}`} subtitle={summary.subtitle} value={summary.value} dot={DOT_TONE[summary.tone]} onPress={() => router.push('/connect')} />
         <SettingsRow testID="settings-segments" icon={ICONS.segments} title="Segments" value={String(lamp.profile.segments)} />

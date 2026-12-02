@@ -37,7 +37,7 @@ export default function HomeScreen() {
   const { programId } = usePlayerState();
 
   return (
-    <Screen testID="home-screen" title="Lamp Studio" headerRight={<StatusPill status={status} onPress={() => router.push('/connect')} />}>
+    <Screen testID="home-screen" title="Lamp Studio" subtitle="Your lamp, your looks" headerRight={<StatusPill status={status} onPress={() => router.push('/connect')} />}>
       <LampHero />
       <PowerRow />
       <CollectionRow collection={RED} />

@@ -5,7 +5,7 @@
 import { Platform } from 'react-native';
 
 export const Colors = {
-  background: '#07070B',
+  background: '#050507',
   surface: '#111118',
   surfaceRaised: '#1A1A24',
   surfacePressed: '#232331',
@@ -180,13 +180,15 @@ export const LampArt = {
 
 /**
  * The corner-room render (RoomLamp) per size, from the approved mockup: sm is the fixed AI-card
- * chip (72 x 92 pt); md (program cards, 174 x 128) and lg (the Home hero, 361 x 432) fill their
- * width at the mockup's aspect (width / height). Picture geometry, not layout spacing.
+ * chip (72 x 92 pt); md (program cards, 174 x 128), lg (the Home hero, 361 x 432) and stage (the
+ * player page) fill their width at the mockup's aspect (width / height). Picture geometry, not layout spacing.
  */
 export const RoomLampArt = {
   sm: { width: 72, height: 92 },
   md: { aspect: 174 / 128 },
   lg: { aspect: 361 / 432 },
+  /** The player page's edge-to-edge render (the reference screenshot: 393 x 320). */
+  stage: { aspect: 393 / 320 },
 } as const;
 
 /** Space to leave at the bottom of scroll views so content clears the tab bar. */

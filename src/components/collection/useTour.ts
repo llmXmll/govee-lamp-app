@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { tourAction, type Collection } from '@/lib/collections';
+import { tourAction, type Setlist } from '@/lib/collections';
 import { player } from '@/lib/engine/player';
 import { haptic } from '@/lib/haptics';
 import type { Action } from '@/lib/lamp/actions';
@@ -30,7 +30,7 @@ const appDeps: TourDeps = {
  */
 const runningTours = new Set<string>();
 
-export function useTour(collection: Collection, deps: TourDeps = appDeps): { running: boolean; start: () => void; stop: () => void } {
+export function useTour(collection: Setlist, deps: TourDeps = appDeps): { running: boolean; start: () => void; stop: () => void } {
   const [running, setRunning] = useState(() => runningTours.has(collection.id));
   const mounted = useRef(true);
   useEffect(() => {

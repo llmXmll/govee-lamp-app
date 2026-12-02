@@ -67,7 +67,7 @@ export default function LibraryScreen() {
   };
 
   return (
-    <Screen title="Library" testID="library-screen">
+    <Screen title="Library" subtitle="Programs, panels, favourites and ideas" testID="library-screen">
       <SegmentedControl
         options={TABS}
         value={tab}

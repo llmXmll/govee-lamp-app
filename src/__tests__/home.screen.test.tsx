@@ -22,6 +22,8 @@ jest.mock('@/lib/engine/player', () => {
 describe('Home screen', () => {
   it('shows the Red row, then the Fire row with See all to /collection/fire', async () => {
     await render(<HomeScreen />);
+    expect(screen.getByText('Lamp Studio')).toBeOnTheScreen();
+    expect(screen.getByText('Your lamp, your looks')).toBeOnTheScreen();
     expect(screen.getByTestId('home-red-row')).toBeOnTheScreen();
     expect(screen.getByTestId('home-fire-row')).toBeOnTheScreen();
     expect(screen.getByTestId('home-program-builtin-fire-campfire')).toBeOnTheScreen();

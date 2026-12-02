@@ -94,6 +94,29 @@ export default async (t) => {
     if (await t.page.getByTestId('home-now-playing').count()) throw new Error('still playing after Stop');
   });
 
+  await t.step('the Fire row follows the Red row, and See all opens /collection/fire', async () => {
+    const red = await t.page.getByTestId('home-red-row').boundingBox();
+    const fire = await t.page.getByTestId('home-fire-row').boundingBox();
+    if (!red || !fire || fire.y < red.y) throw new Error(`Fire row should come after Red: ${JSON.stringify({ red, fire })}`);
+    const tiles = await t.page.locator('[data-testid^="home-program-builtin-fire-"]').count();
+    if (tiles < 4) throw new Error(`fire row has ${tiles} tiles`);
+    await t.page.getByTestId('home-see-all-fire').click();
+    await t.expectVisible('collection-screen');
+    const eyebrow = await t.page.getByTestId('collection-eyebrow').textContent();
+    if (!eyebrow?.includes('Fire collection')) throw new Error(`collection eyebrow: ${eyebrow}`);
+    await t.page.getByTestId('collection-close').click();
+    await t.expectVisible('home-screen');
+  });
+
+  await t.step('the Fire quick chip plays Campfire', async () => {
+    await t.page.getByTestId('home-quick-fire').scrollIntoViewIfNeeded();
+    await t.page.getByTestId('home-quick-fire').click();
+    await t.expectVisible('home-now-playing');
+    const np = await t.page.getByTestId('home-now-playing').textContent();
+    if (!np?.includes('Campfire')) throw new Error(`now playing: ${np}`);
+    await t.page.getByTestId('home-stop').click();
+  });
+
   await t.step('an everyday program tile also plays', async () => {
     await t.page.getByTestId('home-program-builtin-warm-evening').click();
     await t.expectVisible('home-now-playing');
@@ -118,7 +141,7 @@ export default async (t) => {
   await t.step('See all opens the Red collection', async () => {
     await t.page.getByTestId('home-see-all-red').click();
     await t.expectVisible('collection-screen');
-    await t.page.getByTestId('collection-back').click();
+    await t.page.getByTestId('collection-close').click();
     await t.expectVisible('home-screen');
   });
 

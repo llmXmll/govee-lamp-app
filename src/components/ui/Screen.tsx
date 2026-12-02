@@ -31,7 +31,7 @@ export function Screen({ children, title, subtitle, headerRight, scroll = true, 
       <View style={styles.titles}>
         <AppText variant="title">{title}</AppText>
         {subtitle ? (
-          <AppText variant="caption" color="textDim">
+          <AppText variant="body" color="textDim" numberOfLines={1}>
             {subtitle}
           </AppText>
         ) : null}

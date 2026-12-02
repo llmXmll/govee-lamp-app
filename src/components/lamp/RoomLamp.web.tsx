@@ -19,7 +19,7 @@ export type RoomLampProps = {
   colors: RGB[];
   brightness: number;
   on: boolean;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'stage';
   animatedFrame?: SharedValue<RGB[]>;
   exposure?: 'thumb' | 'stage';
   testID?: string;
@@ -238,7 +238,7 @@ export function RoomLamp({ colors, brightness, on, size = 'md', animatedFrame, e
   /** The current breathe factor: every paint, from props or a player, is scaled by it (no flicker). */
   const breatheRef = useRef(1);
 
-  const mode = exposure ?? (size === 'lg' ? 'stage' : 'thumb');
+  const mode = exposure ?? (size === 'lg' || size === 'stage' ? 'stage' : 'thumb');
   // Thumbnail exposure scales the lamp's light itself (the page's addLight); the room's exposure is the stage's.
   const gain = mode === 'thumb' ? thumbExposure(colors, brightness) : 1;
   const lights = useMemo(() => linearLights(colors, brightness, on, gain), [colors, brightness, on, gain]);

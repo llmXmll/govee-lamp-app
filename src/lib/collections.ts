@@ -55,8 +55,11 @@ export const TOUR_STEP_MS = 30_000;
 /** How many times the tour goes round (the lamp service clamps a sequence's repeat to its maximum). */
 export const TOUR_ROUNDS = 100;
 
+/** What a tour needs of a collection: any program list with an id (the program screen tours "Everyday" / "Your programs" too). */
+export type Setlist = { id: string; programs: LightProgram[] };
+
 /** "Play all": every program in tour order, TOUR_STEP_MS each, round and round, as one sequence action. */
-export function tourAction(collection: Collection): SequenceAction {
+export function tourAction(collection: Setlist): SequenceAction {
   return {
     kind: 'sequence',
     repeat: TOUR_ROUNDS,

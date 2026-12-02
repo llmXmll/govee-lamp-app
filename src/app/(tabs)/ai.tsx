@@ -72,7 +72,7 @@ export default function AIScreen() {
   );
 
   return (
-    <Screen testID="ai-screen" title="Ideas" headerRight={<ClaudePill />} scroll={false}>
+    <Screen testID="ai-screen" title="Ideas" subtitle="Describe a look and Claude builds it" headerRight={<ClaudePill />} scroll={false}>
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {messages.length === 0 ? (
           <ScrollView style={styles.fill} contentContainerStyle={styles.empty} keyboardShouldPersistTaps="handled">
