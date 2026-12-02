@@ -2,6 +2,7 @@ import { DEFAULT_CAPABILITIES } from '../govee/capabilities';
 import type { CloudDevice } from '../govee/cloudClient';
 import type { LanClient } from '../govee/lanClient';
 import { fromBase64, toHex } from '../govee/packets';
+import { H8076_PROFILE } from '../govee/profile';
 import { LampError, type DiscoveredLamp, type LampTransport } from '../govee/types';
 import { vecHex } from '../govee/vectors.testutil';
 import * as secrets from '../store/secrets';
@@ -299,6 +300,19 @@ describe('the green check', () => {
     await lamp.setTransport(lanTransport(LAMP.ip), 'lan');
     await expect(sendGreenCheck()).resolves.toBe(false);
     expect(useAppStore.getState().capabilities.lanPtReal).toBe('unknown');
+  });
+
+  test('a 14-segment profile -> no datagram, false, store untouched (only the all7 vector is the named probe)', async () => {
+    const client = fakeClient();
+    await lamp.setTransport(lanTransport(LAMP.ip), 'lan');
+    lamp.setProfile({ ...H8076_PROFILE, segments: 14 });
+    try {
+      await expect(sendGreenCheck()).resolves.toBe(false);
+      expect(client.send).not.toHaveBeenCalled();
+      expect(useAppStore.getState().capabilities).toEqual(DEFAULT_CAPABILITIES);
+    } finally {
+      lamp.setProfile(H8076_PROFILE);
+    }
   });
 
   test('answerGreenCheck(true) -> capabilities.lanPtReal confirmed; (false) -> unlikely', () => {

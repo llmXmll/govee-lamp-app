@@ -11,7 +11,8 @@
  *   ctx carries a Govee key (the key travels getSecret -> ctx -> createCloudTransport, nowhere else).
  * - `cloudFactory`: a cloud transport when the ctx carries a key, else null.
  * - A multi-colour paint routed to the cloud keeps at most MAX_CLOUD_GROUPS groups (the cloud's one
- *   request per 6 s cannot complete more inside the 15 s drop): the groups with most segments win.
+ *   request per 6 s cannot complete more inside the 15 s drop): the groups with most segments stay
+ *   and every other segment takes the nearest kept colour, so the whole paint changes.
  * - AppState 'active' refreshes the lamp state; a capabilities change re-lays the profile.
  */
 import { AppState, type AppStateStatus } from 'react-native';
@@ -24,8 +25,9 @@ import { applyCapabilities, type LampCapabilities } from './capabilities';
 import { createCloudTransport, type CloudTransport } from './cloud';
 import { discoverLamps, isLanAvailable, probeLamp } from './discovery';
 import { createLanTransport } from './lan';
-import { H8076_PROFILE } from './profile';
+import { H8076_PROFILE, isSupportedSku } from './profile';
 import { LampError, type DiscoveredLamp, type SegmentColor } from './types';
+import type { RGB } from '../color';
 
 export const LAN_FACTORY_TIMING = {
   /** The probe of the stored IP. */
@@ -61,16 +63,27 @@ const DEFAULT_LAN_DEPS: LanFactoryDeps = {
 const deviceKey = (device: string) => device.replace(/[^0-9a-fA-F]/g, '').toUpperCase();
 const sameDevice = (a: string, b: string) => deviceKey(a) === deviceKey(b);
 
-/** The `max` groups with most segments, in their original order; fewer pass untouched. */
+/**
+ * A paint of at most `max` groups: the `max` groups with most segments are kept (ties by position),
+ * in their original order, and every segment of an omitted group joins the kept group whose colour
+ * is nearest (squared RGB distance), so the lamp shows a `max`-colour approximation of the whole
+ * paint and no segment is left as it was. Fewer groups pass untouched; the input is not mutated.
+ */
 export function dominantGroups(groups: SegmentColor[], max: number = MAX_CLOUD_GROUPS): SegmentColor[] {
   if (groups.length <= max) return groups;
-  return groups
-    .map((group, index) => ({ group, index }))
-    .sort((a, b) => b.group.segments.length - a.group.segments.length || a.index - b.index)
-    .slice(0, max)
-    .sort((a, b) => a.index - b.index)
-    .map((x) => x.group);
+  const ranked = groups.map((group, index) => ({ group, index })).sort((a, b) => b.group.segments.length - a.group.segments.length || a.index - b.index);
+  const keptIndexes = new Set(ranked.slice(0, max).map((x) => x.index));
+  const kept = groups.filter((_, index) => keptIndexes.has(index)).map((g) => ({ segments: [...g.segments], rgb: g.rgb }));
+  for (const [index, group] of groups.entries()) {
+    if (keptIndexes.has(index)) continue;
+    let nearest = kept[0]!;
+    for (const candidate of kept) if (colorDistance(candidate.rgb, group.rgb) < colorDistance(nearest.rgb, group.rgb)) nearest = candidate;
+    nearest.segments.push(...group.segments);
+  }
+  return kept;
 }
+
+const colorDistance = (a: RGB, b: RGB) => (a.r - b.r) ** 2 + (a.g - b.g) ** 2 + (a.b - b.b) ** 2;
 
 function cloudWithGroupCap(t: CloudTransport): CloudTransport {
   return {
@@ -94,10 +107,14 @@ export function lanFactory(deps: Partial<LanFactoryDeps> = {}): TransportFactory
 
     let ip = storedIp;
     const answered = await d.probeLamp(storedIp, LAN_FACTORY_TIMING.probeMs);
-    const isOurs = answered !== null && (!device || sameDevice(answered.device, device));
+    // Ours: the known device id, or (none stored yet) any floor lamp; another SKU never is (Review Focus 6).
+    const isOurs = answered !== null && isSupportedSku(answered.sku) && (!device || sameDevice(answered.device, device));
     if (!isOurs) {
       const moved = device ? await findByDevice(d, device) : null;
-      if (!moved) throw new LampError(SETUP_COPY.noAnswer(storedIp), 'unreachable');
+      if (!moved) {
+        if (answered && !isSupportedSku(answered.sku) && !device) throw new LampError(SETUP_COPY.otherSku(answered.sku), 'unsupported');
+        throw new LampError(SETUP_COPY.noAnswer(storedIp), 'unreachable');
+      }
       ip = moved.ip;
       useAppStore.getState().setConnection({ ip, sku: moved.sku, lastSeenAt: Date.now() });
     }

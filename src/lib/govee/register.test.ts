@@ -178,6 +178,25 @@ describe('lanFactory', () => {
     expect(lanOptions[0]!.ip).toBe('192.168.1.80');
   });
 
+  test('no stored device and a non-H8076 answers at the stored IP -> no transport for that IP, otherSku rejected', async () => {
+    load();
+    const { deps, lanOptions } = lanDeps({
+      probeLamp: jest.fn(async () => ({ ip: LAMP.ip, device: '11:22:33:44:55:66:77:88', sku: 'H6199' })),
+    });
+    const err = await reg.lanFactory(deps)(ctx({ ip: LAMP.ip })).catch((e: unknown) => e);
+    expect((err as Error).name).toBe('LampError');
+    expect((err as LampError).code).toBe('unsupported');
+    expect((err as LampError).message).toBe(setup.SETUP_COPY.otherSku('H6199'));
+    expect(lanOptions).toHaveLength(0);
+    expect(deps.discoverLamps).not.toHaveBeenCalled(); // no device id to sweep for
+
+    // No stored device and the floor lamp answers: that is the lamp.
+    const ok = lanDeps();
+    const t = await reg.lanFactory(ok.deps)(ctx({ ip: LAMP.ip }));
+    expect(t?.kind).toBe('lan');
+    expect(ok.lanOptions[0]!.ip).toBe(LAMP.ip);
+  });
+
   test('no answer and not found -> rejects unreachable with SETUP_COPY.noAnswer(ip)', async () => {
     load();
     const { deps } = lanDeps({ probeLamp: jest.fn(async () => null) });
@@ -271,11 +290,47 @@ describe('cloudFactory', () => {
       { segments: [7], rgb: red },
     ];
     await t.segmentColors(groups);
-    expect(seen).toEqual([[groups[0], groups[1], groups[3]]]);
+    // All red: the omitted segments 3 and 7 are equally near every kept colour and join the first kept group.
+    expect(seen).toEqual([[{ segments: [0, 3, 7], rgb: red }, groups[1], groups[3]]]);
     expect(reg.MAX_CLOUD_GROUPS).toBe(3);
     // Three or fewer groups pass untouched.
     await t.segmentColors(groups.slice(0, 3));
     expect(seen[1]).toEqual(groups.slice(0, 3));
+  });
+
+  test('7 distinct colours -> 3 groups covering all 7 segments; each omitted segment lands on the nearest kept colour', () => {
+    const red = { r: 255, g: 0, b: 0 };
+    const green = { r: 0, g: 255, b: 0 };
+    const blue = { r: 0, g: 0, b: 255 };
+    const groups: SegmentColor[] = [
+      { segments: [0], rgb: red },
+      { segments: [1], rgb: green },
+      { segments: [2], rgb: blue },
+      { segments: [3], rgb: { r: 200, g: 0, b: 0 } }, // nearest red
+      { segments: [4], rgb: { r: 0, g: 200, b: 30 } }, // nearest green
+      { segments: [5], rgb: { r: 0, g: 0, b: 180 } }, // nearest blue
+      { segments: [6], rgb: { r: 255, g: 120, b: 0 } }, // nearest red
+    ];
+    // Equal sizes: the first three groups are kept, in their order, and every other segment moves to one of them.
+    expect(reg.dominantGroups(groups)).toEqual([
+      { segments: [0, 3, 6], rgb: red },
+      { segments: [1, 4], rgb: green },
+      { segments: [2, 5], rgb: blue },
+    ]);
+    // The caller's groups are not mutated.
+    expect(groups[0]!.segments).toEqual([0]);
+    // Larger groups win and keep their order; a dropped group's segments follow its colour, not its position.
+    const sized: SegmentColor[] = [
+      { segments: [0], rgb: { r: 10, g: 0, b: 0 } }, // dropped -> nearest is red (group 3)
+      { segments: [1, 2], rgb: green },
+      { segments: [3, 4], rgb: blue },
+      { segments: [5, 6], rgb: red },
+    ];
+    expect(reg.dominantGroups(sized)).toEqual([
+      { segments: [1, 2], rgb: green },
+      { segments: [3, 4], rgb: blue },
+      { segments: [5, 6, 0], rgb: red },
+    ]);
   });
 });
 

@@ -59,6 +59,7 @@ export type SetupOutcome =
 
 /** The whole lamp green: the `frame.color.green.all7` vector at 7 segments. */
 const GREEN = { r: 0, g: 255, b: 0 };
+const GREEN_CHECK_SEGMENTS = 7;
 
 /** One sentence for any error the setup paths meet; a LampError's code decides, else its message. */
 export function setupMessage(e: unknown): string {
@@ -164,6 +165,8 @@ export async function sendGreenCheck(): Promise<boolean> {
   if (!transport || transport.kind !== 'lan') return false;
   const ip = (transport as { ip?: string }).ip ?? useAppStore.getState().connection.ip;
   if (!ip) return false;
+  // The named probe is the all7 vector alone; a 14-segment profile (Lamp Lab already measured) sends nothing.
+  if (lamp.profile.segments !== GREEN_CHECK_SEGMENTS) return false;
   const client = getLanClient();
   try {
     await client.send(ip, lan.turn(true), { pacing: { afterTurnOnMs: useAppStore.getState().capabilities.wakeMs } });
