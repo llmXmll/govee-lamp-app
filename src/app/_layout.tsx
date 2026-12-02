@@ -2,7 +2,7 @@
  * Root layout: gesture root, the dark navigation theme from the tokens, the store hydration gate,
  * one connectLamp() after hydration (the LAN and cloud transports registered first, from
  * src/lib/govee/register.ts), the player registered as the lamp's program runner, and the
- * root stack: tabs, the connect wizard (modal), collection / panel / program detail routes.
+ * root stack: tabs, the connect wizard (modal), Lamp Lab, collection / panel / program detail routes.
  */
 import '@/lib/engine/player';
 import '@/lib/govee/register';
@@ -51,6 +51,7 @@ export default function RootLayout() {
           <Stack screenOptions={{ headerShown: false, contentStyle: styles.root }}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="connect" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="lab" options={{ headerBackTitle: 'Settings' }} />
             <Stack.Screen name="collection/[id]" />
             <Stack.Screen name="panel/[id]" />
             <Stack.Screen name="program/[id]" />
