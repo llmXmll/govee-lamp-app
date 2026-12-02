@@ -197,6 +197,7 @@ function never(signal: AbortSignal): Promise<never> {
 
 interface Harness {
   lamp?: FakeLampOptions;
+  profile?: typeof H8076_PROFILE;
   answers?: Record<string, string>;
   confirm?: boolean | 'HANG';
   caps?: Partial<LampCapabilities>;
@@ -212,7 +213,7 @@ function start(h: Harness = {}) {
   const deps: LampLabDeps = {
     client: fake.client,
     ip: IP,
-    profile: H8076_PROFILE,
+    profile: h.profile ?? H8076_PROFILE,
     caps: { ...DEFAULT_CAPABILITIES, kelvin: { ...DEFAULT_CAPABILITIES.kelvin }, ...h.caps },
     now: () => Date.now(),
     sleep,
@@ -984,6 +985,19 @@ describe('the full run', () => {
     expect(h.progress[h.progress.length - 1].running).toBe(false);
     // the run never calls `probe` for another ip or sends elsewhere
     for (const call of (h.client.send as jest.Mock).mock.calls) expect(call[0]).toBe(IP);
+  });
+
+  it('a 14-segment profile (a re-run after Lamp Lab stored 14) still sends the 7-segment datagrams, byte-equal', async () => {
+    const base = start();
+    const baseResult = await finish(base.run);
+    const wide = start({ profile: { ...H8076_PROFILE, segments: 14 } });
+    const wideResult = await finish(wide.run);
+    expect(baseResult).not.toBeNull();
+    expect(wideResult).not.toBeNull();
+    const datagrams = (sent: Sent[]) => sent.filter((s) => s.kind === 'send').map((s) => toHex(encodeLan(s.d)));
+    expect(datagrams(wide.sent)).toEqual(datagrams(base.sent));
+    for (const s of ptReals(wide.sent)) expect(commands(s).length).toBeLessThanOrEqual(12); // Global Constraint
+    for (const f of wide.frames) if (f) expect(f.colors).toHaveLength(7);
   });
 
   it('a lamp that was off is turned on for the probes and off again at the end', async () => {

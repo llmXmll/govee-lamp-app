@@ -21,7 +21,7 @@ import { BLACK, equalRGB, type RGB } from '../color';
 import type { ProgramSpec } from '../engine/program';
 import { renderFrame } from '../engine/render';
 import type { LampLabProbeId, LampLabProbeResult, LampLabResult, LampLabStatus } from '../store/types';
-import { type LampCapabilities, type Verdict, wholeLampSegments } from './capabilities';
+import type { LampCapabilities, Verdict } from './capabilities';
 import type { LanClient, LanPacing } from './lanClient';
 import {
   lan,
@@ -52,6 +52,13 @@ export const LAB_SWEEP_PROGRAM: ProgramSpec = {
 };
 
 export const LAB_RATES_HZ = [10, 20, 30, 45, 60] as const;
+
+/**
+ * The probes always address the lamp's 7 base segments (mask 7f 00, PROTOCOL.md §3.3), whatever
+ * `deps.profile.segments` says after an earlier run stored 14: the L2a/L8/L9/L10 vectors, the
+ * "7 / Fewer / More" question and the at-most-12-frames-per-datagram rule all assume 7.
+ */
+export const LAB_SEGMENTS = 7;
 
 export const LAB_TIMING = {
   /** Streaming per rate (5 rates: 25 s in all). */
@@ -178,7 +185,7 @@ interface Ctx {
   confirm(text: string): Promise<boolean>;
   ptReal(frames: Uint8Array[], pacing?: LanPacing): Promise<{ queuedMs: number }>;
   readDevStatus(timeoutMs?: number): Promise<DevStatus | null>;
-  /** The whole lamp as the profile knows it: [0 .. segments-1]. */
+  /** The 7 base segments: [0 .. 6]. */
   all: number[];
   /** The probe budget does not run while a question is open to the user. */
   budget: { pause(): void; resume(): void };
@@ -388,7 +395,7 @@ const frameRate: Probe = async (ctx) => {
         counters.skipped++;
         continue;
       }
-      const frame = renderFrame(LAB_SWEEP_PROGRAM, deps.now() - start, {}, deps.profile.segments);
+      const frame = renderFrame(LAB_SWEEP_PROGRAM, deps.now() - start, {}, LAB_SEGMENTS);
       deps.onFrame?.(frame);
       counters.sent++;
       inflight.push(
@@ -471,7 +478,7 @@ const segments: Probe = async (ctx) => {
   const bit7 = (await ctx.ask(QUESTIONS.bit7)) === 0;
   let fullRed = false;
   if (bit7) {
-    const upper = Array.from({ length: 7 }, (_, i) => i + 7);
+    const upper = Array.from({ length: LAB_SEGMENTS }, (_, i) => i + LAB_SEGMENTS);
     await ctx.ptReal([segColor(BLACK, all), segColor(RED, upper)]);
     fullRed = (await ctx.ask(QUESTIONS.fullRed)) === 0;
   }
@@ -595,7 +602,7 @@ export function startLampLab(deps: LampLabDeps, probes: LampLabProbeId[] = LAB_O
   const shared: Ctx['shared'] = { first: null, found: null, wakeMs: deps.caps.wakeMs, lanPtReal: deps.caps.lanPtReal, touched: false, silentReads: 0 };
   /** The lamp stopped answering: the run ends like a Stop. */
   let gone = false;
-  const all = wholeLampSegments(deps.profile);
+  const all = Array.from({ length: LAB_SEGMENTS }, (_, i) => i);
 
   /** `child` aborts when `parent` does; returns the cleanup. */
   const chain = (parent: AbortSignal, child: AbortController): (() => void) => {
