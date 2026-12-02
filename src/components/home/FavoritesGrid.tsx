@@ -1,8 +1,13 @@
-/** Saved one-tap favourites in a two-column grid; hidden while there are none. */
+/**
+ * Saved one-tap favourites in a two-column grid; hidden while there are none. A favourite whose
+ * program no longer exists renders disabled with "Not available".
+ */
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { AppText, PressableScale, Icon } from '@/components/ui';
 import { Colors, gridItemWidth, gutter, HitTarget, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { findBuiltin } from '@/lib/engine/builtins';
+import { missingProgramIds } from '@/lib/lamp/availability';
 import { lamp } from '@/lib/lamp/service';
 import { useAppStore } from '@/lib/store/store';
 
@@ -12,6 +17,7 @@ const GLYPH = 14;
 
 export function FavoritesGrid() {
   const favorites = useAppStore((s) => s.favorites);
+  const programs = useAppStore((s) => s.programs);
   const { width } = useWindowDimensions();
   if (!favorites.length) return null;
   const inner = Math.min(width, MaxContentWidth) - 2 * gutter(width);
@@ -20,19 +26,31 @@ export function FavoritesGrid() {
     <View style={styles.section}>
       <SectionTitle title="Favourites" />
       <View style={styles.grid}>
-        {favorites.map((f) => (
-          <PressableScale
-            key={f.id}
-            testID={`home-favorite-${f.id}`}
-            accessibilityLabel={f.name}
-            onPress={() => void lamp.run(f.action)}
-            style={[styles.tile, { width: itemWidth }]}>
-            <Icon name="play.fill" size={GLYPH} color={Colors.accent} />
-            <AppText variant="callout" style={styles.name} numberOfLines={1}>
-              {f.name}
-            </AppText>
-          </PressableScale>
-        ))}
+        {favorites.map((f) => {
+          const exists = (id: string) => programs.some((p) => p.id === id) || findBuiltin(id) !== undefined;
+          const available = missingProgramIds(f.action, exists).length === 0;
+          return (
+            <PressableScale
+              key={f.id}
+              testID={`home-favorite-${f.id}`}
+              accessibilityLabel={available ? f.name : `${f.name}, not available`}
+              disabled={!available}
+              onPress={() => void lamp.run(f.action)}
+              style={[styles.tile, { width: itemWidth }, !available && styles.unavailable]}>
+              <Icon name="play.fill" size={GLYPH} color={available ? Colors.accent : Colors.textFaint} />
+              <View style={styles.text}>
+                <AppText variant="callout" color={available ? 'text' : 'textDim'} style={styles.name} numberOfLines={1}>
+                  {f.name}
+                </AppText>
+                {available ? null : (
+                  <AppText variant="caption" color="textFaint" numberOfLines={1}>
+                    Not available
+                  </AppText>
+                )}
+              </View>
+            </PressableScale>
+          );
+        })}
       </View>
     </View>
   );
@@ -59,8 +77,13 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: Colors.border,
   },
-  name: {
+  unavailable: {
+    opacity: 0.7,
+  },
+  text: {
     flex: 1,
+  },
+  name: {
     fontWeight: '600',
   },
 });

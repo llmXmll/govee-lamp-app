@@ -95,8 +95,8 @@ function WidgetView({ widget, deps, segments, testID }: WidgetProps) {
             }}
           />
           {!program ? (
-            <AppText variant="caption" color="danger" center>
-              Program not found
+            <AppText variant="caption" color="textFaint" center>
+              Not available
             </AppText>
           ) : null}
         </View>

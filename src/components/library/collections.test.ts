@@ -3,7 +3,9 @@ import type { LightProgram } from '@/lib/engine/program';
 import { FIRE_COLLECTION } from '@/lib/engine/fireCollection';
 import { RED_COLLECTION } from '@/lib/engine/redCollection';
 
-import { COLLECTIONS, EVERYDAY_PROGRAMS, groupTitleOf, programGroups, USER_GROUP_TITLE } from './collections';
+import { COLLECTIONS as APP_COLLECTIONS } from '@/lib/collections';
+
+import { COLLECTION_DEFS, COLLECTIONS, EVERYDAY_PROGRAMS, groupTitleOf, programGroups, USER_GROUP_TITLE } from './collections';
 
 const mine: LightProgram = { id: 'prog-1', name: 'Mine', kind: 'static', layers: [], createdBy: 'user' };
 
@@ -12,6 +14,10 @@ describe('Library program groups', () => {
     expect(COLLECTIONS.map((c) => c.id)).toEqual(['red', 'fire', 'ocean', 'sunset', 'neon', 'aurora']);
     expect(COLLECTIONS[0].programs).toEqual(RED_COLLECTION);
     expect(COLLECTIONS[1].programs).toEqual(FIRE_COLLECTION);
+  });
+
+  it('takes its order and titles from the one list in src/lib/collections', () => {
+    expect(COLLECTION_DEFS.map((d) => [d.id, d.title])).toEqual(APP_COLLECTIONS.map((c) => [c.id, c.title]));
   });
 
   it('everyday built-ins are the built-ins outside every collection', () => {

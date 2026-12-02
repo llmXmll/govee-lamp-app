@@ -1,9 +1,10 @@
 /**
- * How the Library groups programs: the collections in the Home order (Red first, then Fire, Ocean,
- * Sunset, Neon, Aurora), then the everyday built-ins, then the user's own programs. A collection's
- * programs are the built-ins with its id prefix (`builtin-red-…`) or its tag, so a collection that
- * lands later (Fire) groups itself without a code change here.
+ * How the Library groups programs: the collections in the Home order (src/lib/collections.ts: Red,
+ * Fire, Ocean, Sunset, Neon, Aurora), then the everyday built-ins, then the user's own programs. A
+ * collection's programs are the built-ins with its id prefix (`builtin-red-…`) or its tag, so an
+ * extra program groups itself without a code change here.
  */
+import { COLLECTIONS as APP_COLLECTIONS } from '@/lib/collections';
 import { BUILTIN_PROGRAMS } from '@/lib/engine/builtins';
 import type { LightProgram } from '@/lib/engine/program';
 
@@ -11,11 +12,11 @@ export type ProgramGroup = { id: string; title: string; programs: LightProgram[]
 
 type CollectionDef = { id: string; title: string; prefix: string; tag: string };
 
-export const COLLECTION_DEFS: CollectionDef[] = ['red', 'fire', 'ocean', 'sunset', 'neon', 'aurora'].map((id) => ({
-  id,
-  title: `${id[0]!.toUpperCase()}${id.slice(1)} collection`,
-  prefix: `builtin-${id}-`,
-  tag: id,
+export const COLLECTION_DEFS: CollectionDef[] = APP_COLLECTIONS.map((c) => ({
+  id: c.id,
+  title: c.title,
+  prefix: `builtin-${c.id}-`,
+  tag: c.id,
 }));
 
 export const USER_GROUP_TITLE = 'Your programs';

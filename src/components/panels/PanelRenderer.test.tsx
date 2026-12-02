@@ -117,7 +117,7 @@ describe('PanelRenderer', () => {
   it('an unknown program is disabled and says so', async () => {
     const deps = makeDeps();
     await render(<PanelRenderer panel={panel([{ type: 'program', label: 'Gone', programId: 'prog-missing' }])} deps={deps} />);
-    expect(screen.getByText('Program not found')).toBeOnTheScreen();
+    expect(screen.getByText('Not available')).toBeOnTheScreen();
     await fireEvent.press(screen.getByTestId('panel-w-0-0'));
     expect(deps.player.play).not.toHaveBeenCalled();
   });

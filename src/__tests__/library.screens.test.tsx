@@ -97,6 +97,19 @@ describe('Library screen', () => {
     expect(renders()).toBe(atMount);
   });
 
+  it('the Favorites tab skips a favourite whose program no longer exists', async () => {
+    useAppStore.setState({
+      favorites: [
+        { id: 'fav-ok', name: 'Mine', action: { kind: 'runProgram', programId: 'prog-mine' } },
+        { id: 'fav-gone', name: 'Old campfire', action: { kind: 'runProgram', programId: 'builtin-campfire' } },
+      ],
+    });
+    await render(<LibraryScreen />);
+    await fireEvent.press(screen.getByTestId('library-tabs-favorites'));
+    expect(screen.getByTestId('favorite-row-fav-ok')).toBeOnTheScreen();
+    expect(screen.queryByTestId('favorite-row-fav-gone')).not.toBeOnTheScreen();
+  });
+
   it('deleting the playing user program stops the player', async () => {
     mockPlayerState.programId = 'prog-mine';
     await render(<LibraryScreen />);

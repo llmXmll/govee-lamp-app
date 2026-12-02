@@ -110,6 +110,7 @@ Layers are listed bottom layer first. Each covers the whole lamp, or only the se
 Effects:
 ${effectLines().join('\n')}
 Conventions the renderer follows: in sparkle, colors[0] is the background and colors[1..] the twinkles; fire colors can be in any order; a layer's segments are read bottom to top for every effect except segments (where colors[i] goes to the i-th listed segment).
+A fire layer also takes height (how far up the lamp the flames reach, 0-100; default: its intensity) and ember (the steady ember glow at the base, 0-100, default 40): a candle is low height and low ember, a wildfire high height, a hearth high ember.
 The lamp never flashes more than 2-3 times a second: fast cycles are slowed automatically, so never promise a fast strobe, and use strobe at most speed 30.
 Colors: "#RRGGBB"; "kelvin:2700" for whites (the real white LEDs take over when the whole lamp shows one white); a name: ${colorNames}; or "$key" for a color param.
 Speed and intensity run 0-100 (default 50); speed 50 is about one cycle every 4 s and 0 freezes. Any number can be "$key" to read a number param.

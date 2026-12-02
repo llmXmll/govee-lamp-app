@@ -28,7 +28,8 @@ export type IconName =
   | 'paintpalette'
   | 'plus'
   | 'xmark'
-  | 'lightbulb.fill';
+  | 'lightbulb.fill'
+  | 'flame';
 
 export type IconProps = {
   name: IconName;
@@ -141,6 +142,8 @@ function Shape({ name, color }: { name: IconName; color: string }) {
       return <Path d="M12 5v14M5 12h14" {...stroke} />;
     case 'xmark':
       return <Path d="M6 6l12 12M18 6L6 18" {...stroke} strokeWidth={2.2} />;
+    case 'flame':
+      return <Path d="M12 2.5c.6 3.2 3.2 4.6 4.6 7.2a6 6 0 1 1-10.3 4.6c0-2 .9-3.1 1.7-4.1.3 1.3 1 2 2 2.4C9.7 9 10.4 5.4 12 2.5z" {...stroke} />;
     case 'lightbulb.fill':
       return (
         <>
