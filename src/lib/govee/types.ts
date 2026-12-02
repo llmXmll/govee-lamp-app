@@ -16,13 +16,15 @@ export interface MusicModeInfo {
   /** Id used by the Govee cloud API musicMode capability (Energic=1 ... Vibrate=6 on H8076). */
   id: number;
   name: string;
+  /** The mode byte of the `33 05 0f` music frame (PROTOCOL.md §3.5.8). Absent: the mode is cloud only. */
+  packetCode?: number;
 }
 
 export interface LampProfile {
   sku: string;
   aliases: string[];
   displayName: string;
-  /** Number of individually addressable segments (H8076: 15). */
+  /** Number of individually addressable segments (H8076: 7; 14 once Lamp Lab confirms it). */
   segments: number;
   /** Physical order of segment index 0. */
   segmentOrder: 'bottom-to-top' | 'top-to-bottom';
@@ -100,8 +102,10 @@ export interface TransportCapabilities {
   rawPackets: boolean;
   /** Can read state back from the lamp. */
   readState: boolean;
-  /** Max frames per second this transport can sustain for animations. */
+  /** The tick the player uses for animations (frames per second); never above maxFrameHz. */
   maxFps: number;
+  /** The measured or declared ceiling of the frame path, in Hz (LAN ptReal: capabilities.maxFrameHz). */
+  maxFrameHz: number;
 }
 
 export interface LampTransport {
@@ -157,6 +161,8 @@ export class LampError extends Error {
       | 'auth'
       | 'rate_limited'
       | 'native_module_missing'
+      /** iOS Local Network permission refused or not yet answered. */
+      | 'permission_denied'
       | 'unknown' = 'unknown',
   ) {
     super(message);

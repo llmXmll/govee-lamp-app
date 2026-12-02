@@ -35,6 +35,7 @@ const CAPABILITIES: TransportCapabilities = {
   rawPackets: false,
   readState: true,
   maxFps: 30,
+  maxFrameHz: 60,
 };
 
 const program = (id: string, createdAt: number, extra: Partial<LightProgram> = {}): LightProgram => ({

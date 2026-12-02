@@ -12,7 +12,7 @@ import { usePlayerState, usePreviewFrame } from './usePlayer';
 const RED: RGB = { r: 255, g: 0, b: 0 };
 const BLUE: RGB = { r: 0, g: 0, b: 255 };
 const BLACK: RGB = { r: 0, g: 0, b: 0 };
-const fill = (c: RGB): RGB[] => Array.from({ length: 15 }, () => c);
+const fill = (c: RGB): RGB[] => Array.from({ length: H8076_PROFILE.segments }, () => c);
 
 const RED_STATIC: LightProgram = {
   id: 'red',

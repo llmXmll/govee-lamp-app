@@ -1,11 +1,13 @@
 import { kelvinToRgb, type RGB } from '../color';
 import { INITIAL_LAMP_STATE } from '../lamp/service';
 import { createDemoTransport } from './demo';
+import { H8076_PROFILE } from './profile';
 
 const red: RGB = { r: 255, g: 0, b: 0 };
 const green: RGB = { r: 0, g: 255, b: 0 };
 const blue: RGB = { r: 0, g: 0, b: 255 };
-const fill = <T>(value: T, n = 15): T[] => Array.from({ length: n }, () => value);
+const N = H8076_PROFILE.segments; // 7
+const fill = <T>(value: T, n = N): T[] => Array.from({ length: n }, () => value);
 
 afterEach(() => {
   jest.useRealTimers();
@@ -32,7 +34,7 @@ test('starts where the app lamp state starts, so connecting does not change the 
   });
 });
 
-test('color() sets all 15 segments and queryState returns them', async () => {
+test('color() sets every segment and queryState returns them', async () => {
   const demo = createDemoTransport({ latencyMs: 0 });
   await demo.color(red);
   const state = await demo.queryState();
@@ -45,11 +47,11 @@ test('segmentColors applies groups and ignores out-of-range indexes', async () =
   const demo = createDemoTransport({ latencyMs: 0 });
   await demo.color(red);
   await demo.segmentColors([
-    { segments: [0, 14], rgb: blue },
-    { segments: [-1, 15, 99, 2.5], rgb: green },
+    { segments: [0, N - 1], rgb: blue },
+    { segments: [-1, N, 99, 2.5], rgb: green },
   ]);
   const segments = (await demo.queryState())?.segments;
-  expect(segments).toEqual([blue, ...fill(red, 13), blue]);
+  expect(segments).toEqual([blue, ...fill(red, N - 2), blue]);
 });
 
 test('white(2700) sets kelvin and clears color', async () => {
@@ -75,7 +77,7 @@ test('power, brightness, scene, music, gradient and frame show up in queryState'
   await demo.music({ mode: 3, sensitivity: 60, autoColor: true });
   expect(await demo.queryState()).toMatchObject({ music: { mode: 3, sensitivity: 60, autoColor: true }, scene: null });
 
-  const colors = [blue, ...fill(red, 14)];
+  const colors = [blue, ...fill(red, N - 1)];
   await demo.frame?.({ colors, brightness: 55 });
   expect(await demo.queryState()).toMatchObject({ segments: colors, brightness: 55, music: null, kelvin: null });
 });

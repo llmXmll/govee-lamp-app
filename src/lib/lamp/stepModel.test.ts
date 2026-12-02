@@ -10,7 +10,8 @@ import { applyChange, lookLevels, looksOpaque, nativeChanges, resolveStep, type 
 
 const red: RGB = { r: 255, g: 0, b: 0 };
 const blue: RGB = { r: 0, g: 0, b: 255 };
-const fill = <T>(value: T, n = 15): T[] => Array.from({ length: n }, () => value);
+const N = H8076_PROFILE.segments; // 7
+const fill = <T>(value: T, n = N): T[] => Array.from({ length: n }, () => value);
 const look = (patch: Partial<LampState> = {}, segmentBrightness = fill(100)): LampLook => ({
   state: { ...INITIAL_LAMP_STATE, on: true, brightness: 80, color: red, segments: fill(red), ...patch },
   segmentBrightness,
@@ -20,7 +21,7 @@ const P = H8076_PROFILE;
 test('resolveStep parses and clamps a step into a change; steps without a lamp change or with an unreadable color are null', () => {
   expect(resolveStep({ kind: 'color', color: 'red' }, P)).toEqual({ kind: 'color', rgb: red });
   expect(resolveStep({ kind: 'color', color: 'kelvin:4000' }, P)).toEqual({ kind: 'white', kelvin: 4000 });
-  expect(resolveStep({ kind: 'white', kelvin: 50_000 }, P)).toEqual({ kind: 'white', kelvin: 9000 });
+  expect(resolveStep({ kind: 'white', kelvin: 50_000 }, P)).toEqual({ kind: 'white', kelvin: P.kelvin.max });
   expect(resolveStep({ kind: 'brightness', value: 500 }, P)).toEqual({ kind: 'brightness', value: 100 });
   expect(resolveStep({ kind: 'segments', colors: ['#0000ff', '', 'banana'] }, P)).toEqual({ kind: 'segments', colors: [blue, null, null] });
   expect(resolveStep({ kind: 'segments', colors: ['', 'banana'] }, P)).toBeNull(); // paints nothing
@@ -68,7 +69,7 @@ test('applyChange: color, white and segments turn the lamp on and leave a scene 
   const white = applyChange(colored, { kind: 'white', kelvin: 4000 }, P);
   expect(white.state).toMatchObject({ kelvin: 4000, color: null, segments: fill(kelvinToRgb(4000)) });
   const painted = applyChange(look(), { kind: 'segments', colors: [blue, null, blue] }, P);
-  expect(painted.state.segments).toEqual([blue, red, blue, ...fill(red, 12)]);
+  expect(painted.state.segments).toEqual([blue, red, blue, ...fill(red, N - 3)]);
   expect(painted.state).toMatchObject({ color: red, kelvin: null, on: true });
   const music = applyChange(look(), { kind: 'music', music: { mode: 1, sensitivity: 50 } }, P);
   expect(music.state).toMatchObject({ music: { mode: 1, sensitivity: 50 }, scene: null, segments: null });
@@ -76,9 +77,9 @@ test('applyChange: color, white and segments turn the lamp on and leave a scene 
 
 test('applyChange: segmentBrightness is per segment and judged per segment; a frame repaints the whole lamp', () => {
   const dim = applyChange(look(), { kind: 'segmentBrightness', segments: [0, 1, 2], value: 0 }, P);
-  expect(dim.segmentBrightness).toEqual([0, 0, 0, ...fill(100, 12)]);
+  expect(dim.segmentBrightness).toEqual([0, 0, 0, ...fill(100, N - 3)]);
   expect(dim.state).toEqual(look().state);
-  expect(lookLevels(dim, P.segments).r).toBeCloseTo((0.8 * 12) / 15, 10);
+  expect(lookLevels(dim, P.segments).r).toBeCloseTo((0.8 * (N - 3)) / N, 10);
   const frame = applyChange(
     applyChange(look(), { kind: 'scene', scene: { code: 22 } }, P),
     { kind: 'frame', frame: { colors: fill(blue), brightness: 50, kelvin: null }, color: blue },

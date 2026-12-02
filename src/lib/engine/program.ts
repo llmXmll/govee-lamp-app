@@ -12,9 +12,15 @@
  *  - Deterministic: the same program + time + params always renders the same frame
  *    (randomness comes from `seed`).
  *
- * Coordinates: segment index 0 is the BOTTOM of the lamp, 14 the TOP (H8076 has 15 segments).
+ * Coordinates: segment index 0 is the BOTTOM of the lamp, 6 the TOP (H8076 has 7 segments; the renderer
+ * takes the count from the lamp profile, 14 once Lamp Lab confirms it).
  */
 import { z } from 'zod';
+
+import { H8076_PROFILE } from '../govee/profile';
+
+/** The schema descriptions read the lamp's numbers from the profile, never literals. */
+const { segments: SEGMENTS, kelvin: KELVIN } = H8076_PROFILE;
 
 export const PROGRAM_VERSION = 1;
 
@@ -22,7 +28,7 @@ export const PROGRAM_VERSION = 1;
 export const ColorValueSchema = z
   .string()
   .describe(
-    'A color: "#RRGGBB" hex, "kelvin:2700" for a white temperature (2000-9000 K, uses the lamp\'s white LEDs when the whole lamp is one white), a simple name like "red" or "warmwhite", or "$key" to use a color parameter.',
+    `A color: "#RRGGBB" hex, "kelvin:2700" for a white temperature (${KELVIN.min}-${KELVIN.max} K, uses the lamp's white LEDs when the whole lamp is one white), a simple name like "red" or "warmwhite", or "$key" to use a color parameter.`,
   );
 
 /** A number or "$paramKey". */
@@ -90,7 +96,7 @@ export const LayerSchema = z.object({
   segments: z
     .array(z.number())
     .optional()
-    .describe('Segment indexes this layer covers (0 = bottom ... 14 = top). Omit for the whole lamp.'),
+    .describe(`Segment indexes this layer covers (0 = bottom ... ${SEGMENTS - 1} = top). Omit for the whole lamp.`),
   opacity: NumValueSchema.optional().describe('0-100, default 100.'),
   blend: z.enum(['normal', 'add', 'multiply', 'screen', 'max']).optional().describe('How this layer mixes with the layers below it. Default normal.'),
   keyframes: z.array(KeyframeSchema).optional().describe('Required for effect "keyframes"; ignored otherwise.'),

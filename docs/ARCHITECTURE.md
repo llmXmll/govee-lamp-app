@@ -1,7 +1,7 @@
 # Lamp Studio: architecture
 
 Lamp Studio is an iPhone app (Expo SDK 58, React Native 0.88, expo-router, TypeScript strict) that
-controls a **Govee H8076 / H8076A floor lamp** (15 RGBIC segments + white LEDs) and has a built-in
+controls a **Govee H8076 / H8076A floor lamp** (RGBICW: 7 segments (14 ICs) + warm-white LEDs) and has a built-in
 Claude assistant that turns ideas into light programs, control panels and lamp actions.
 
 Owner: Apurv (GitHub `llmXmll`). Repo: private `llmXmll/govee-lamp-app`.
@@ -47,13 +47,20 @@ Pure modules (`color`, `engine/*` except player timing, `ai/schema`, `panels/pan
 
 - `src/lib/color.ts`: `RGB`, hex/HSV/kelvin helpers, `parseColorValue("#ff0000" | "kelvin:2700" | "red")`.
 - `src/lib/govee/types.ts`: `LampTransport`, `LampState`, `Frame`, `SceneRef`, `MusicOptions`,
-  `SegmentColor`, `TransportCapabilities`, `DiscoveredLamp`, `LampError`.
-- `src/lib/govee/profile.ts`: `H8076_PROFILE` (15 segments, 1-100 %, 2000-9000 K, 6 music modes).
+  `SegmentColor`, `TransportCapabilities` (`maxFps` the player tick, `maxFrameHz` the frame-path ceiling),
+  `DiscoveredLamp`, `LampError`.
+- `src/lib/govee/profile.ts`: `H8076_PROFILE` (7 segments, 1-100 %, 2200-6500 K, 6 music modes with their
+  `packetCode`; PROTOCOL.md §8.6.4).
+- `src/lib/govee/capabilities.ts` (pure): `LampCapabilities`, `DEFAULT_CAPABILITIES` (PROTOCOL.md defaults:
+  20 Hz, 1000 ms wake, 7 segments, 2200-6500 K, every verdict `'unknown'`), `applyCapabilities(profile, caps)`,
+  `wholeLampSegments`, `ptRealGapMs`, `sanitizeCapabilities`. Lamp Lab measures them; the store keeps them.
 - `src/lib/engine/program.ts`: Light Program DSL (zod): `ProgramSpecSchema`, `LightProgramSchema`, `LayerSchema`...
 - `src/lib/lamp/actions.ts`: `ActionSchema` (primitive actions + `sequence`), `FavoriteSchema`, `describeAction`.
 - `src/lib/panels/panel.ts`: `PanelSpecSchema`, `PanelSchema`, `WidgetSchema`.
 - `src/lib/ai/schema.ts`: `AssistantTurnSchema` (reply + actions + suggestions).
-- `src/lib/store/types.ts`: `AppData`, `Settings`, `ChatMessage`, `Idea`, `LampConnection`, defaults.
+- `src/lib/store/types.ts`: `AppData` (with `capabilities: LampCapabilities` and `lampLab: LampLabResult | null`),
+  `Settings` (`maxFps` within `MAX_FPS_RANGE` 1-60, default 30), `ChatMessage`, `Idea`, `LampConnection`,
+  `LampLabResult` / `LampLabProbeResult` (what one Lamp Lab run found), defaults.
 
 ## Module APIs (implement exactly these exports)
 
@@ -65,6 +72,8 @@ export type ConnectionStatus = {
 };
 export interface LampService {
   readonly profile: LampProfile;
+  setProfile(p: LampProfile): void;           // Lamp Lab measured the lamp (applyCapabilities): replaces profile,
+                                              // cuts or pads state.segments with null, notifies state subscribers
   getState(): LampState;                      subscribe(fn: (s: LampState) => void): () => void;
   getStatus(): ConnectionStatus;              subscribeStatus(fn: (s: ConnectionStatus) => void): () => void;
   getTransport(): LampTransport | null;
@@ -266,10 +275,10 @@ UX principles (owner has ADHD): one obvious action per area, big touch targets, 
 feedback (the lamp preview updates immediately), no walls of text, defaults that just work,
 progressive disclosure (simple Home; everything else in Studio).
 
-- **Home**: big glowing lamp preview (15 segments), power button, brightness slider, color swatches +
+- **Home**: big glowing lamp preview (7 segments), power button, brightness slider, color swatches +
   "more colors" sheet, white-temperature slider, favorites grid, a few quick scenes and built-in
   programs, "Ask AI" pill. Connection banner when not connected (tap -> /connect).
-- **Studio** (segmented control): Segments (tap/drag to paint 15 segments, gradient fill, mirror,
+- **Studio** (segmented control): Segments (tap/drag to paint 7 segments, gradient fill, mirror,
   per-segment brightness), Effects (pick effect + palette + speed/intensity with live preview -> save
   as program), Scenes (searchable lamp scene catalog), Music (6 modes, sensitivity, auto color),
   Advanced (gradient toggle, DreamView/streaming toggle when supported, raw packet console in
@@ -299,7 +308,7 @@ Shared UI kit in `src/components/ui` (AppText, Button, Card, Chip, Screen, Secti
 
 `npm test` (jest-expo). Unit tests live next to modules as `*.test.ts`. Required coverage:
 packets (golden vectors from docs/research/test_vectors.json), renderer (every effect renders
-15 valid colors, determinism), normalizer (clamping, bad input), actions/panels/AI schemas (examples
+`profile.segments` (7) valid colors, determinism), normalizer (clamping, bad input), actions/panels/AI schemas (examples
 parse), AI executor (with fake lamp/store), assistant (mocked SDK: success, refusal, schema-400 fallback),
 lamp service (optimistic state, frame diffing). `npm run typecheck` must pass.
 

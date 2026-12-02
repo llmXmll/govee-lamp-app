@@ -59,12 +59,15 @@ describe('buildSystemPrompt', () => {
     expect(first).not.toContain('2027');
   });
 
-  test('mentions 15 segments with index 0 at the bottom, 2000 and 9000 K, every music mode name', () => {
+  test('mentions the profile segment count (7) with index 0 at the bottom, its kelvin range (2200 and 6500 K), every music mode name', () => {
     const prompt = buildSystemPrompt();
-    expect(prompt).toContain('15 segments');
+    expect(prompt).toContain(`${H8076_PROFILE.segments} segments`);
+    expect(prompt).toContain('7 segments');
     expect(prompt).toMatch(/segment 0 is (at )?the bottom/i);
-    expect(prompt).toContain('2000 K');
-    expect(prompt).toContain('9000 K');
+    expect(prompt).toContain(`${H8076_PROFILE.kelvin.min} K`);
+    expect(prompt).toContain(`${H8076_PROFILE.kelvin.max} K`);
+    expect(prompt).not.toContain('2000 K');
+    expect(prompt).not.toContain('9000 K');
     for (const mode of H8076_PROFILE.musicModes) {
       expect(prompt).toContain(`${mode.id} ${mode.name}`);
     }
@@ -173,7 +176,7 @@ describe('buildStateNote', () => {
       snapshot({
         lamp: {
           ...INITIAL_LAMP_STATE,
-          segments: [...Array(5).fill(red), ...Array(10).fill(blue)],
+          segments: [...Array(5).fill(red), ...Array(H8076_PROFILE.segments - 5).fill(blue)],
           scene: { code: 22, name: 'Rainbow' },
         },
         capabilities: {
@@ -190,12 +193,13 @@ describe('buildStateNote', () => {
           rawPackets: false,
           readState: true,
           maxFps: 4,
+          maxFrameHz: 20,
         },
         player: { programId: 'prog-sunset', playing: true, params: { speed: 70 } },
       }),
     );
 
-    expect(note).toContain('segments 0-4 #ff0000, 5-14 #0000ff');
+    expect(note).toContain(`segments 0-4 #ff0000, 5-${H8076_PROFILE.segments - 1} #0000ff`);
     expect(note).toContain('scene Rainbow (22)');
     expect(note).toMatch(/up to 4 fps/);
     expect(note).toMatch(/not supported: segmentBrightness, music/);

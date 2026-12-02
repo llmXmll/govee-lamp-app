@@ -8,6 +8,11 @@
  */
 import { z } from 'zod';
 
+import { H8076_PROFILE } from '../govee/profile';
+
+/** The schema descriptions read the lamp's numbers from the profile, never literals. */
+const { segments: SEGMENTS, kelvin: KELVIN } = H8076_PROFILE;
+
 const hex = z.string().describe('"#RRGGBB" color (or a simple name like "red").');
 
 export const ParamValueSchema = z.object({
@@ -19,16 +24,16 @@ export const PrimitiveActionSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('power'), on: z.boolean() }),
   z.object({ kind: z.literal('brightness'), value: z.number().describe('1-100') }),
   z.object({ kind: z.literal('color'), color: hex }),
-  z.object({ kind: z.literal('white'), kelvin: z.number().describe('2000 (warm) - 9000 (cool)') }),
+  z.object({ kind: z.literal('white'), kelvin: z.number().describe(`${KELVIN.min} (warm) - ${KELVIN.max} (cool)`) }),
   z.object({
     kind: z.literal('segments'),
     colors: z
       .array(z.string())
-      .describe('Up to 15 entries, index 0 = bottom segment. "#RRGGBB" to set, "" to leave unchanged, "off" for black.'),
+      .describe(`Up to ${SEGMENTS} entries, index 0 = bottom segment. "#RRGGBB" to set, "" to leave unchanged, "off" for black.`),
   }),
   z.object({
     kind: z.literal('segmentBrightness'),
-    segments: z.array(z.number()).describe('Segment indexes 0-14 (0 = bottom).'),
+    segments: z.array(z.number()).describe(`Segment indexes 0-${SEGMENTS - 1} (0 = bottom).`),
     value: z.number().describe('0-100'),
   }),
   z.object({ kind: z.literal('scene'), code: z.number(), name: z.string().optional() }),

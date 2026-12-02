@@ -2,6 +2,7 @@
  * Normalizer tests: anything goes in, a program the renderer can draw comes out, with one warning
  * per change. Valid programs pass through untouched.
  */
+import { H8076_PROFILE } from '../govee/profile';
 import type { Frame } from '../govee/types';
 import { defaultParamValues, normalizeProgram } from './normalize';
 import type { LightProgram, ProgramSpec } from './program';
@@ -91,7 +92,7 @@ test('oversized input is cut to the limits, with one warning per cut', () => {
   );
   expect(program.layers).toHaveLength(8);
   expect(program.layers[0].keyframes).toHaveLength(32);
-  expect(program.layers[0].colors).toHaveLength(15);
+  expect(program.layers[0].colors).toHaveLength(16); // MAX_COLORS: a palette cap, not the segment count
   expect(program.params).toHaveLength(12);
   expect(program.name).toBe('x'.repeat(60));
   expect(program.description).toBe('y'.repeat(300));
@@ -130,27 +131,28 @@ test('numeric strings become numbers; other non-numbers fall back to the default
   expect(warnings).toHaveLength(2);
 });
 
-test('layer segment indexes outside 0..14 removed', () => {
+test('layer segment indexes outside 0..profile.segments-1 (0..6) removed', () => {
+  const top = H8076_PROFILE.segments - 1; // 6
   const { program, warnings } = normalizeProgram(
-    spec([{ effect: 'solid', colors: ['#ff0000'], segments: [-1, 0, 7, 14, 15, 40, 2.5, 7] }]),
+    spec([{ effect: 'solid', colors: ['#ff0000'], segments: [-1, 0, 3, top, top + 1, 40, 2.5, 3] }]),
   );
-  expect(program.layers[0].segments).toEqual([0, 7, 14]);
+  expect(program.layers[0].segments).toEqual([0, 3, top]);
   expect(warnings.length).toBeGreaterThan(0);
   // a layer left with no segments is removed
   const none = normalizeProgram(
     spec([
       { effect: 'solid', colors: ['#0000ff'] },
-      { effect: 'solid', colors: ['#ff0000'], segments: [15, 16] },
+      { effect: 'solid', colors: ['#ff0000'], segments: [top + 1, top + 2] },
     ]),
   );
   expect(none.program.layers).toEqual([{ effect: 'solid', colors: ['#0000ff'] }]);
   expect(none.warnings).toHaveLength(1);
 });
 
-test('40 segment colors are cut to the 15 segments', () => {
+test('40 segment colors are cut to the 16-entry palette cap', () => {
   const colors = Array.from({ length: 40 }, (_, i) => (i % 2 ? '#ff0000' : '#0000ff'));
   const { program, warnings } = normalizeProgram(spec([{ effect: 'segments', colors }], { kind: 'static' }));
-  expect(program.layers[0].colors).toEqual(colors.slice(0, 15));
+  expect(program.layers[0].colors).toEqual(colors.slice(0, 16));
   expect(warnings).toHaveLength(1);
 });
 
@@ -220,7 +222,7 @@ test('native music settings are clamped; a scene needs a numeric code', () => {
     layers: [],
     native: { kind: 'music', mode: 99, sensitivity: -5, color: 'kelvin:50000' },
   });
-  expect(music.program.native).toEqual({ kind: 'music', mode: 6, sensitivity: 0, color: 'kelvin:9000' });
+  expect(music.program.native).toEqual({ kind: 'music', mode: 6, sensitivity: 0, color: `kelvin:${H8076_PROFILE.kelvin.max}` });
   expect(music.warnings).toHaveLength(3);
 
   const scene = normalizeProgram({ name: 'S', kind: 'native', layers: [], native: { kind: 'scene', code: 'two' } });
@@ -260,7 +262,7 @@ test('keyframe values are clamped and cleaned', () => {
   );
   expect(program.layers[0].keyframes).toEqual([
     { at: 0, colors: ['#ff0000'], brightness: 100 },
-    { at: 1, colors: ['kelvin:9000'] },
+    { at: 1, colors: [`kelvin:${H8076_PROFILE.kelvin.max}`] },
   ]);
   expect(warnings).toHaveLength(5);
 });
@@ -315,14 +317,15 @@ test('params: "$" prefix stripped from keys, duplicates and unusable entries dro
   expect(warnings).toHaveLength(5); // one per param that changed or went
 });
 
-test('kelvin 50000 in a color "kelvin:50000" clamped to 9000', () => {
+test('kelvin 50000 in a color "kelvin:50000" clamped to the profile max (6500)', () => {
+  const { min, max } = H8076_PROFILE.kelvin;
   const { program, warnings } = normalizeProgram(spec([{ effect: 'solid', colors: ['kelvin:50000'] }]));
-  expect(program.layers[0].colors).toEqual(['kelvin:9000']);
+  expect(program.layers[0].colors).toEqual([`kelvin:${max}`]);
   expect(warnings).toHaveLength(1);
-  expect(warnings[0]).toMatch(/9000/);
-  expect(renderFrame(program, 0, {}, 15).kelvin).toBe(9000);
+  expect(warnings[0]).toMatch(new RegExp(String(max)));
+  expect(renderFrame(program, 0, {}, 15).kelvin).toBe(max);
   const low = normalizeProgram(spec([{ effect: 'gradient', colors: ['kelvin:1200', 'k9500'] }]));
-  expect(low.program.layers[0].colors).toEqual(['kelvin:2000', 'kelvin:9000']);
+  expect(low.program.layers[0].colors).toEqual([`kelvin:${min}`, `kelvin:${max}`]);
 });
 
 test('unknown fields are dropped with a warning', () => {
@@ -356,7 +359,7 @@ test('a valid program passes through unchanged with no warnings', () => {
         speed: '$pace',
         intensity: 40,
         direction: 'down',
-        segments: [7, 6, 5, 4, 3, 2, 1, 0],
+        segments: [6, 5, 4, 3, 2, 1, 0],
         opacity: 80,
         blend: 'add',
         seed: 3,

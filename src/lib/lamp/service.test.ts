@@ -2,6 +2,7 @@ import { kelvinToRgb, type RGB } from '../color';
 import { FLASH_RULE, lampLevels, lampLevelsOfState, maxSwingsInWindow, monotonicNow } from '../engine/flash';
 import { applyChange, lookLevels, nativeChanges, resolveStep, type NativeStart } from './stepModel';
 import { createDemoTransport, DEMO_CAPABILITIES, type DemoTransport } from '../govee/demo';
+import { H8076_PROFILE } from '../govee/profile';
 import { LampError, type LampState, type LampTransport } from '../govee/types';
 import type { Action, PrimitiveAction } from './actions';
 import {
@@ -20,7 +21,9 @@ const green: RGB = { r: 0, g: 255, b: 0 };
 const blue: RGB = { r: 0, g: 0, b: 255 };
 const black: RGB = { r: 0, g: 0, b: 0 };
 const warm: RGB = { r: 255, g: 167, b: 87 };
-const fill = <T>(value: T, n = 15): T[] => Array.from({ length: n }, () => value);
+const SEGMENTS = H8076_PROFILE.segments; // 7
+const { min: KELVIN_MIN, max: KELVIN_MAX } = H8076_PROFILE.kelvin; // 2200-6500
+const fill = <T>(value: T, n = SEGMENTS): T[] => Array.from({ length: n }, () => value);
 
 /** A connected service on a connected demo lamp (latency 0 unless given), with some transport methods replaced. */
 async function lampWith(overrides: Partial<LampTransport> = {}, latencyMs = 0) {
@@ -119,6 +122,52 @@ describe('optimistic state and errors', () => {
   });
 });
 
+describe('setProfile', () => {
+  test('setProfile({...H8076_PROFILE, segments: 14}) notifies subscribers with state.segments of length 14 (old 7 kept, rest null)', async () => {
+    const { svc } = await lampWith();
+    await svc.setSegments([red, green, blue]);
+    const seen: LampState[] = [];
+    svc.subscribe((st) => seen.push(st));
+
+    svc.setProfile({ ...H8076_PROFILE, segments: 14 });
+    expect(svc.profile.segments).toBe(14);
+    expect(seen).toHaveLength(1);
+    expect(seen[0].segments).toHaveLength(14);
+    expect(seen[0].segments?.slice(0, 3)).toEqual([red, green, blue]);
+    expect(seen[0].segments?.slice(7)).toEqual(fill(null, 7));
+    expect(svc.getState()).toBe(seen[0]);
+  });
+
+  test('setProfile cuts state.segments to a smaller count; a null segments state stays null', async () => {
+    const { svc } = await lampWith();
+    await svc.setSegments([red, green, blue]);
+    svc.setProfile({ ...H8076_PROFILE, segments: 4 });
+    expect(svc.getState().segments).toEqual([red, green, blue, INITIAL_LAMP_STATE.color]);
+
+    const fresh = createLampService();
+    const seen: LampState[] = [];
+    fresh.subscribe((st) => seen.push(st));
+    fresh.setProfile({ ...H8076_PROFILE, segments: 14 });
+    expect(seen).toHaveLength(1);
+    expect(seen[0].segments).toBeNull();
+  });
+
+  test('after setProfile the new count is what setSegments and sendFrame cut to', async () => {
+    const { svc, log } = await lampWith(noStreaming);
+    svc.setProfile({ ...H8076_PROFILE, segments: 14 });
+    log.length = 0;
+    await svc.setSegments(fill(blue, 20));
+    expect(svc.getState().segments).toEqual(fill(blue, 14));
+    expect(cmds(log)).toEqual([['segmentColors', [{ segments: Array.from({ length: 14 }, (_, i) => i), rgb: blue }]]]);
+
+    svc.setProfile({ ...H8076_PROFILE, segments: 4 });
+    log.length = 0;
+    await svc.sendFrame({ colors: [red, red, green, green, blue, blue], brightness: 80, kelvin: null });
+    expect(svc.getState().segments).toEqual([red, red, green, green]);
+    expect(cmds(log)).toEqual([['segmentColors', [{ segments: [0, 1], rgb: red }, { segments: [2, 3], rgb: green }]]]);
+  });
+});
+
 describe('controls', () => {
   test('setBrightness clamps to 1..100', async () => {
     const { svc, log } = await lampWith();
@@ -136,16 +185,16 @@ describe('controls', () => {
     ]);
   });
 
-  test('setWhite clamps to 2000..9000', async () => {
+  test('setWhite clamps to the profile kelvin range (2200..6500)', async () => {
     const { svc, log } = await lampWith();
     log.length = 0;
     await svc.setWhite(50000);
-    expect(svc.getState()).toMatchObject({ kelvin: 9000, color: null });
+    expect(svc.getState()).toMatchObject({ kelvin: KELVIN_MAX, color: null });
     await svc.setWhite(1200);
-    expect(svc.getState().kelvin).toBe(2000);
+    expect(svc.getState().kelvin).toBe(KELVIN_MIN);
     expect(cmds(log)).toEqual([
-      ['white', 9000],
-      ['white', 2000],
+      ['white', KELVIN_MAX],
+      ['white', KELVIN_MIN],
     ]);
   });
 
@@ -213,7 +262,7 @@ describe('controls', () => {
     log.length = 0;
 
     await svc.setSegments([blue, blue, null, green]);
-    expect(svc.getState().segments).toEqual([blue, blue, red, green, ...fill(red, 11)]);
+    expect(svc.getState().segments).toEqual([blue, blue, red, green, ...fill(red, SEGMENTS - 4)]);
     expect(cmds(log)).toEqual([
       [
         'segmentColors',
@@ -239,7 +288,7 @@ describe('controls', () => {
 });
 
 describe('sendFrame', () => {
-  const painted = [red, red, red, blue, blue, ...fill(red, 4), green, ...fill(red, 5)];
+  const painted = [red, red, red, blue, blue, green, red]; // SEGMENTS entries
 
   test('sendFrame uses transport.frame when frameStreaming', async () => {
     const { svc, log } = await lampWith();
@@ -269,7 +318,7 @@ describe('sendFrame', () => {
         'segmentColors',
         [
           { segments: [3, 4], rgb: blue },
-          { segments: [9], rgb: green },
+          { segments: [5], rgb: green },
         ],
       ],
     ]);
@@ -300,9 +349,9 @@ describe('sendFrame', () => {
     expect(segmentColors).toHaveBeenCalledTimes(2);
     // The failed frame may not have arrived, so the next one is sent in full.
     expect(segmentColors).toHaveBeenLastCalledWith([
-      { segments: [0, 1, 2, 5, 6, 7, 8, 10, 11, 12, 13, 14], rgb: red },
+      { segments: [0, 1, 2, 6], rgb: red },
       { segments: [3, 4], rgb: blue },
-      { segments: [9], rgb: green },
+      { segments: [5], rgb: green },
     ]);
     expect(svc.getStatus().error).toBeNull();
   });
@@ -418,7 +467,7 @@ describe('run', () => {
     expect(svc.getState()).toBe(before);
   });
 
-  test('run({kind:"segments", colors:[...40 entries]}) uses only the first 15', async () => {
+  test('run({kind:"segments", colors:[...40 entries]}) uses only the first profile.segments (7)', async () => {
     const { svc, log } = await lampWith();
     log.length = 0;
     const colors = Array.from({ length: 40 }, (_, i) => (i % 2 === 0 ? '#ff0000' : '#0000ff'));
@@ -428,12 +477,12 @@ describe('run', () => {
       [
         'segmentColors',
         [
-          { segments: [0, 2, 4, 6, 8, 10, 12, 14], rgb: red },
-          { segments: [1, 3, 5, 7, 9, 11, 13], rgb: blue },
+          { segments: [0, 2, 4, 6], rgb: red },
+          { segments: [1, 3, 5], rgb: blue },
         ],
       ],
     ]);
-    expect(svc.getState().segments).toHaveLength(15);
+    expect(svc.getState().segments).toHaveLength(SEGMENTS);
   });
 
   test('run(runProgram) calls the registered runner with params as an object', async () => {
@@ -503,7 +552,7 @@ describe('run', () => {
     ['color hex', { kind: 'color', color: '#0000ff' }, [['color', blue]]],
     ['color name', { kind: 'color', color: 'red' }, [['color', red]]],
     ['color kelvin', { kind: 'color', color: 'kelvin:2700' }, [['white', 2700]]],
-    ['white', { kind: 'white', kelvin: 50000 }, [['white', 9000]]],
+    ['white', { kind: 'white', kelvin: 50000 }, [['white', KELVIN_MAX]]],
     [
       'segments',
       { kind: 'segments', colors: ['#0000ff', '', 'off'] },
@@ -651,7 +700,7 @@ describe('robustness', () => {
     await Promise.all([
       svc.setSegmentBrightness([0], 10),
       svc.setSegmentBrightness([5], 20),
-      svc.setSegmentBrightness([7], 20),
+      svc.setSegmentBrightness([6], 20),
       svc.setSegmentBrightness([0], 30),
     ]);
 
@@ -659,7 +708,7 @@ describe('robustness', () => {
     expect(calls.length).toBeLessThanOrEqual(3);
     const lampShows = new Map<number, number>();
     for (const { segments, percent } of calls) for (const i of segments) lampShows.set(i, percent);
-    expect(Object.fromEntries(lampShows)).toEqual({ 0: 30, 5: 20, 7: 20 });
+    expect(Object.fromEntries(lampShows)).toEqual({ 0: 30, 5: 20, 6: 20 });
   });
 
   test('a whole-lamp change drops segment changes that were not sent yet', async () => {
@@ -704,9 +753,9 @@ describe('robustness', () => {
   test('setSegmentBrightness ignores segments that do not exist and clamps the percent', async () => {
     const { svc, log } = await lampWith();
     log.length = 0;
-    await svc.setSegmentBrightness([0, 14, 15, -1, 2.5], 150);
+    await svc.setSegmentBrightness([0, SEGMENTS - 1, SEGMENTS, -1, 2.5], 150);
     await svc.setSegmentBrightness([40], 50); // nothing valid: nothing to send
-    expect(cmds(log)).toEqual([['segmentBrightness', { segments: [0, 14], percent: 100 }]]);
+    expect(cmds(log)).toEqual([['segmentBrightness', { segments: [0, SEGMENTS - 1], percent: 100 }]]);
   });
 
   test('refresh does not undo a change made while the lamp was being read', async () => {
@@ -1259,14 +1308,14 @@ describe('look order across lanes', () => {
       ['segmentColors', [{ segments: [0], rgb: green }]],
     ]);
     const lamp = await demo.queryState();
-    expect(lamp?.segments).toEqual([green, ...fill(blue, 14)]);
+    expect(lamp?.segments).toEqual([green, ...fill(blue, SEGMENTS - 1)]);
     expect(svc.getState().segments).toEqual(lamp?.segments);
   });
 
   test('a frame drops looks still waiting to be sent', async () => {
     const { svc, demo, log } = await lampWith(noStreaming, 30);
     log.length = 0;
-    const frame = [blue, blue, red, ...fill(green, 12)];
+    const frame = [blue, blue, red, ...fill(green, SEGMENTS - 3)];
 
     await Promise.all([svc.setColor(red), svc.setColor(blue), svc.sendFrame({ colors: frame, brightness: 80 })]);
     expect(log.map((e) => e.cmd)).toEqual(['color', 'segmentColors']);
@@ -1390,7 +1439,7 @@ describe('look order across lanes', () => {
         () => svc.setWhite(pick([2700, 4000, 6500])),
         () => svc.playScene({ code: pick([1, 22, 300]) }),
         () => svc.setMusic({ mode: pick([1, 2, 3]), sensitivity: 50 }),
-        () => svc.setSegments(Array.from({ length: 15 }, () => (random() < 0.3 ? pick(palette) : null))),
+        () => svc.setSegments(Array.from({ length: SEGMENTS }, () => (random() < 0.3 ? pick(palette) : null))),
         () => svc.sendFrame({ colors: Array.from({ length: 15 }, () => pick(palette)), brightness: pick([40, 80]) }),
         () => svc.sendFrame({ colors: fill(pick(palette)), brightness: pick([40, 80]) }),
         () => {

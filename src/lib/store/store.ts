@@ -14,16 +14,20 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { ZodType } from 'zod';
 
 import { LightProgramSchema, type LightProgram } from '../engine/program';
+import { DEFAULT_CAPABILITIES, sanitizeCapabilities, type LampCapabilities } from '../govee/capabilities';
 import { FavoriteSchema, type Favorite } from '../lamp/actions';
 import { PanelSchema, type Panel } from '../panels/panel';
 import {
   DEFAULT_CONNECTION,
   DEFAULT_SETTINGS,
+  MAX_FPS_RANGE,
   type AppData,
   type ChatActionResult,
   type ChatMessage,
   type Idea,
   type LampConnection,
+  type LampLabProbeResult,
+  type LampLabResult,
   type Settings,
 } from './types';
 
@@ -46,7 +50,11 @@ export interface AppActions {
   updateChat(id: string, patch: Partial<ChatMessage>): void;
   clearChat(): void;
   setConnection(patch: Partial<LampConnection>): void;
+  /** maxFps is clamped into MAX_FPS_RANGE. */
   setSettings(patch: Partial<Settings>): void;
+  setCapabilities(patch: Partial<LampCapabilities>): void;
+  /** Stores the run; when non-null its capabilities become the store's. null clears the run only. */
+  setLampLab(result: LampLabResult | null): void;
   /** Most recent first, lowercase hex, unique, at most MAX_RECENT_COLORS. */
   addRecentColor(hex: string): void;
   setOnboardingDone(v: boolean): void;
@@ -59,14 +67,16 @@ export interface AppActions {
 export type AppStore = AppData & AppActions;
 
 export const MAX_CHAT_MESSAGES = 200;
-/** Bounds of settings.maxFps: the Settings slider and the import clamp share them. */
-export const MIN_FPS = 1;
-export const MAX_FPS = 60;
+/** MAX_FPS_RANGE (types.ts) as the two numbers the Settings slider takes. */
+export const MIN_FPS: number = MAX_FPS_RANGE.min;
+export const MAX_FPS: number = MAX_FPS_RANGE.max;
 export const MAX_RECENT_COLORS = 12;
 
 export const INITIAL_DATA: AppData = {
   connection: DEFAULT_CONNECTION,
   settings: DEFAULT_SETTINGS,
+  capabilities: DEFAULT_CAPABILITIES,
+  lampLab: null,
   favorites: [],
   programs: [],
   panels: [],
@@ -122,6 +132,8 @@ const orBase = <T>(v: T | undefined, base: T): T => (v === undefined ? base : v)
 const TRANSPORTS = ['auto', 'lan', 'cloud', 'ble', 'demo'] as const;
 const EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const;
 
+const clampFps = (fps: number): number => Math.min(MAX_FPS_RANGE.max, Math.max(MAX_FPS_RANGE.min, fps));
+
 /** Known settings fields only; invalid values fall back to `base`. */
 function cleanSettings(v: Record<string, unknown>, base: Settings): Settings {
   const fps = num(v.maxFps);
@@ -129,7 +141,7 @@ function cleanSettings(v: Record<string, unknown>, base: Settings): Settings {
     aiModel: str(v.aiModel)?.trim() ? (v.aiModel as string) : base.aiModel,
     aiEffort: oneOf(v.aiEffort, EFFORTS) ?? base.aiEffort,
     transportPreference: oneOf(v.transportPreference, TRANSPORTS) ?? base.transportPreference,
-    maxFps: fps === undefined ? base.maxFps : Math.min(MAX_FPS, Math.max(MIN_FPS, fps)),
+    maxFps: fps === undefined ? base.maxFps : clampFps(fps),
     haptics: bool(v.haptics) ?? base.haptics,
     githubRepo: orBase(strOrNull(v.githubRepo), base.githubRepo),
     developerMode: bool(v.developerMode) ?? base.developerMode,
@@ -198,6 +210,49 @@ function cleanIdea(x: unknown): Idea | undefined {
   return defined({ id, title, details, createdAt, status, source, githubIssueUrl: str(x.githubIssueUrl) });
 }
 
+const PROBE_IDS = ['latency', 'color', 'white', 'frameRate', 'segments', 'scenes', 'streaming'] as const;
+const PROBE_STATUSES = ['ok', 'warn', 'fail', 'skipped'] as const;
+const FIRMWARE_KEYS = ['bleVersionHard', 'bleVersionSoft', 'wifiVersionHard', 'wifiVersionSoft'] as const;
+
+function cleanProbe(x: unknown): LampLabProbeResult | undefined {
+  if (!isObject(x)) return undefined;
+  const id = oneOf(x.id, PROBE_IDS);
+  const status = oneOf(x.status, PROBE_STATUSES);
+  const summary = str(x.summary);
+  const detail = str(x.detail);
+  if (!id || !status || summary === undefined || detail === undefined) return undefined;
+  const data: LampLabProbeResult['data'] = {};
+  if (isObject(x.data)) {
+    for (const [k, v] of Object.entries(x.data)) {
+      if (v === null || typeof v === 'string' || typeof v === 'boolean' || num(v) !== undefined) data[k] = v as number | string | boolean | null;
+    }
+  }
+  return { id, status, summary, detail, data };
+}
+
+/** A stored Lamp Lab run, or undefined when it is not one; its capabilities are sanitized too. */
+function cleanLampLab(x: unknown): LampLabResult | undefined {
+  if (!isObject(x)) return undefined;
+  const startedAt = num(x.startedAt);
+  const finishedAt = num(x.finishedAt);
+  const ip = str(x.ip);
+  const sku = strOrNull(x.sku);
+  if (startedAt === undefined || finishedAt === undefined || ip === undefined || sku === undefined) return undefined;
+  const fw = x.firmware;
+  const firmware: LampLabResult['firmware'] = isObject(fw)
+    ? defined(Object.fromEntries(FIRMWARE_KEYS.map((k) => [k, str(fw[k])])))
+    : null;
+  return {
+    startedAt,
+    finishedAt,
+    ip,
+    sku,
+    firmware,
+    probes: Array.isArray(x.probes) ? x.probes.flatMap((p) => cleanProbe(p) ?? []) : [],
+    capabilities: sanitizeCapabilities(x.capabilities),
+  };
+}
+
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /**
@@ -223,6 +278,8 @@ function sanitize(
   };
   if (isObject(raw.connection)) out.connection = cleanConnection(raw.connection, base.connection);
   if (isObject(raw.settings)) out.settings = cleanSettings(raw.settings, base.settings);
+  if ('capabilities' in raw) out.capabilities = sanitizeCapabilities(raw.capabilities);
+  if ('lampLab' in raw) out.lampLab = cleanLampLab(raw.lampLab) ?? null;
   const favorites = list('favorites', (v) => validItems(v, FavoriteSchema));
   if (favorites) out.favorites = favorites;
   const programs = list('programs', (v) => validItems(v, LightProgramSchema));
@@ -246,6 +303,8 @@ function sanitize(
 const pickData = (s: AppData): AppData => ({
   connection: s.connection,
   settings: s.settings,
+  capabilities: s.capabilities,
+  lampLab: s.lampLab,
   favorites: s.favorites,
   programs: s.programs,
   panels: s.panels,
@@ -255,7 +314,7 @@ const pickData = (s: AppData): AppData => ({
   onboardingDone: s.onboardingDone,
 });
 
-/** Fields an import may replace (never the lamp connection, chat or onboarding state). */
+/** Fields an import may replace (never the lamp connection, what Lamp Lab measured, chat or onboarding state). */
 const IMPORT_KEYS = ['settings', 'favorites', 'programs', 'panels', 'ideas', 'recentColors'] as const;
 
 export const useAppStore = create<AppStore>()(
@@ -279,7 +338,14 @@ export const useAppStore = create<AppStore>()(
       updateChat: (id, patch) => set((s) => ({ chat: patchItem(s.chat, id, patch) })),
       clearChat: () => set({ chat: [] }),
       setConnection: (patch) => set((s) => ({ connection: { ...s.connection, ...patch } })),
-      setSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
+      setSettings: (patch) =>
+        set((s) => {
+          const settings = { ...s.settings, ...patch };
+          return { settings: { ...settings, maxFps: clampFps(settings.maxFps) } };
+        }),
+      setCapabilities: (patch) => set((s) => ({ capabilities: { ...s.capabilities, ...patch } })),
+      setLampLab: (result) =>
+        set((s) => ({ lampLab: result, capabilities: result ? result.capabilities : s.capabilities })),
       addRecentColor: (hex) =>
         set((s) => {
           const c = hex.toLowerCase();
