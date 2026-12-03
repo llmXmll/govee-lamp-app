@@ -28,6 +28,7 @@ import { createStop, LIFECYCLE_COPY, nodeTooOld, onStopSignals } from './lifecyc
 import { interfaceAddresses } from './owner';
 import { createSecretsFile, filePairTokens } from './secrets';
 import { startHubServer } from './server';
+import { parseTestPorts, TEST_PORTS_ENV } from './testPorts';
 import { createNodeUdpSocket } from './udpNode';
 
 const DEFAULT_LAMP_IP = '192.168.1.66';
@@ -89,9 +90,18 @@ async function main() {
   if (!isUnicastTarget(lampIp)) fail(`--lamp-ip must be the lamp's address, like ${DEFAULT_LAMP_IP}, not "${lampIp}".`);
   const dataDir = path.resolve(expandHome(values['data-dir']));
   const webDir = findWebDir(values.web);
+  // TEST ONLY (e2e/hub.e2e.mjs): a fake lamp's ports. Unset on the Mac: the lamp's real ports.
+  const testPorts = parseTestPorts(process.env[TEST_PORTS_ENV]);
+  if (testPorts instanceof Error) fail(testPorts.message);
 
   const storage = createFileStorage(dataDir);
-  const hub = createHubLamp({ lampIp, socket: createNodeUdpSocket(), storage, dataDir });
+  const hub = createHubLamp({
+    lampIp,
+    socket: createNodeUdpSocket(testPorts ? { port: testPorts.listen } : {}),
+    storage,
+    dataDir,
+    ...(testPorts ? { ports: testPorts } : {}),
+  });
   const secrets = createSecretsFile(dataDir);
   const ai = createAiHandler({
     getKey: async () => secrets.get('anthropicApiKey'),
