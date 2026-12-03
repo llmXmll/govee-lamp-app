@@ -264,7 +264,7 @@ const HEX = /^#[0-9a-f]{6}$/i;
  * valid items is left out so it can never wipe existing data. `base` supplies fallbacks for
  * invalid settings/connection fields.
  */
-function sanitize(
+export function sanitize(
   raw: unknown,
   base: Pick<AppData, 'settings' | 'connection'> = {
     settings: DEFAULT_SETTINGS,
