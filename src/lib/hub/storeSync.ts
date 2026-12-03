@@ -7,7 +7,7 @@
  * - Shared write actions are wrapped: they apply locally first (instant UI), then call
  *   `store.<action>` with the same arguments; the hub's patch that follows replaces the local copy.
  *   setSettings sends the patch without haptics (nothing at all when only haptics changed).
- * - Per-device keys (chat, onboardingDone, connection, settings.haptics) are never sent and never
+ * - Per-device keys (onboardingDone, connection, settings.haptics) are never sent and never
  *   overwritten; they stay in the device's own persisted store.
  * - A failed write goes to options.onError; the next welcome or patch puts the hub's data back.
  *

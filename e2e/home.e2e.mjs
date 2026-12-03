@@ -1,5 +1,5 @@
 /**
- * Home: the lamp hero, power, brightness, the Red collection row, colours, white, scenes, Ask AI.
+ * Home: the lamp hero, power, brightness, the Red collection row, colours, white, scenes.
  * Runs in hub mode against the e2e hub and its fake lamp: with the hub's lamp connected, the
  * people chip stands where the status pill is in direct mode.
  */
@@ -148,8 +148,7 @@ export default async (t) => {
     await t.expectVisible('home-screen');
   });
 
-  await t.step('Ask AI goes to the AI tab', async () => {
-    await t.page.getByTestId('home-ask-ai').click();
-    await t.page.waitForURL(/\/ai$/);
+  await t.step('no Ask AI row (the AI is gone)', async () => {
+    if ((await t.page.getByTestId('home-ask-ai').count()) !== 0) throw new Error('Ask AI still on Home');
   });
 };

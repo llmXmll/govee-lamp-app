@@ -7,14 +7,13 @@ import {
   MAX_FPS,
   MIN_FPS,
   INITIAL_DATA,
-  MAX_CHAT_MESSAGES,
   MAX_RECENT_COLORS,
   isStoreHydrated,
   onStoreHydrated,
   useAppStore,
 } from './store';
 import { DEFAULT_CAPABILITIES, type LampCapabilities } from '../govee/capabilities';
-import { MAX_FPS_RANGE, type ChatMessage, type Idea, type LampLabResult } from './types';
+import { MAX_FPS_RANGE, type Idea, type LampLabResult } from './types';
 
 const s = () => useAppStore.getState();
 
@@ -34,7 +33,6 @@ const idea = (id: string, title = 'I'): Idea => ({
   status: 'new',
   source: 'user',
 });
-const msg = (n: number): ChatMessage => ({ id: `m${n}`, role: 'user', text: `#${n}`, createdAt: n });
 
 beforeEach(async () => {
   await AsyncStorage.clear();
@@ -125,19 +123,7 @@ describe('ideas', () => {
   });
 });
 
-describe('chat, colors, settings', () => {
-  it('appendChat keeps the last 200', () => {
-    for (let i = 1; i <= 205; i++) s().appendChat(msg(i));
-    expect(s().chat).toHaveLength(MAX_CHAT_MESSAGES);
-    expect(s().chat[0].text).toBe('#6');
-  });
-  it('updateChat patches and clearChat empties', () => {
-    s().appendChat(msg(1));
-    s().updateChat('m1', { text: 'edited' });
-    expect(s().chat[0].text).toBe('edited');
-    s().clearChat();
-    expect(s().chat).toEqual([]);
-  });
+describe('colors, settings', () => {
   it('addRecentColor is most-recent-first, lowercase, unique, max 12', () => {
     s().addRecentColor('#FF0000');
     s().addRecentColor('#00ff00');
@@ -412,7 +398,6 @@ describe('persistence', () => {
     );
     await useAppStore.persist.rehydrate();
     expect(s().programs).toEqual([]);
-    expect(s().chat).toEqual([]);
     expect(s().settings).toEqual(INITIAL_DATA.settings);
     expect(s().recentColors).toEqual([]);
   });
@@ -466,25 +451,37 @@ describe('persistence', () => {
     await useAppStore.persist.rehydrate();
     expect(s().settings.maxFps).toBe(INITIAL_DATA.settings.maxFps);
   });
-  it('rehydrate cleans chat and idea optional fields and drops unknown keys', async () => {
+  it('rehydrate cleans idea optional fields and drops unknown keys', async () => {
+    await AsyncStorage.setItem(
+      'lamp-studio',
+      JSON.stringify({ state: { ideas: [{ ...idea('i'), githubIssueUrl: 5, extra: 1 }] }, version: 1 }),
+    );
+    await useAppStore.persist.rehydrate();
+    expect(s().ideas[0]).toEqual(idea('i'));
+  });
+  it('data saved with the removed AI loads: chat and the AI settings are dropped and not saved again', async () => {
     await AsyncStorage.setItem(
       'lamp-studio',
       JSON.stringify({
         state: {
-          chat: [
-            { ...msg(1), actions: 'x', suggestions: 3, secret: 's' },
-            { ...msg(2), actions: [{ type: 'setColor', label: 'L', ok: true }, 'junk'], suggestions: ['a', 1] },
-          ],
-          ideas: [{ ...idea('i'), githubIssueUrl: 5, extra: 1 }],
+          programs: [prog('kept')],
+          chat: [{ id: 'm1', role: 'user', text: 'hi', createdAt: 1, actions: [{ type: 'setColor', label: 'L', ok: true }] }],
+          settings: { aiModel: 'claude-opus-5-5', aiEffort: 'high', haptics: false },
+          ideas: [{ ...idea('from-ai'), source: 'ai' }],
         },
         version: 1,
       }),
     );
     await useAppStore.persist.rehydrate();
-    expect(s().chat[0]).toEqual(msg(1));
-    expect(s().chat[1].actions).toEqual([{ type: 'setColor', label: 'L', ok: true }]);
-    expect(s().chat[1].suggestions).toEqual(['a']);
-    expect(s().ideas[0]).toEqual(idea('i'));
+    expect(s().programs.map((p) => p.id)).toEqual(['kept']);
+    expect(s().settings).toEqual({ ...INITIAL_DATA.settings, haptics: false });
+    expect(s().ideas[0]?.source).toBe('ai');
+    expect('chat' in s()).toBe(false);
+    s().addRecentColor('#123456'); // any write saves the store again
+    const saved = JSON.parse((await AsyncStorage.getItem('lamp-studio')) ?? '{}');
+    expect(saved.state.chat).toBeUndefined();
+    expect(saved.state.settings.aiModel).toBeUndefined();
+    expect(saved.state.settings.aiEffort).toBeUndefined();
   });
   it('rehydrate keeps only unique lowercase #rrggbb recent colors', async () => {
     await AsyncStorage.setItem(

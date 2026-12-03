@@ -1,8 +1,9 @@
 # Lamp Studio: architecture
 
 Lamp Studio is an iPhone app (Expo SDK 58, React Native 0.88, expo-router, TypeScript strict) that
-controls a **Govee H8076 / H8076A floor lamp** (RGBICW: 7 segments (14 ICs) + warm-white LEDs) and has a built-in
-Claude assistant that turns ideas into light programs, control panels and lamp actions.
+controls a **Govee H8076 / H8076A floor lamp** (RGBICW: 7 segments (14 ICs) + warm-white LEDs): simple
+controls on Home, the details in Studio, and the owner's own programs, panels and favorites in the Library.
+(The built-in Claude assistant was removed on 2026-12-03 to keep the app light.)
 
 Owner: Apurv (GitHub `llmXmll`). Repo: private `llmXmll/govee-lamp-app`.
 
@@ -21,7 +22,7 @@ Owner: Apurv (GitHub `llmXmll`). Repo: private `llmXmll/govee-lamp-app`.
 - Do not add npm dependencies without need. Already installed and allowed: expo-router, expo-haptics,
   expo-clipboard, expo-network, expo-keep-awake, expo-secure-store, expo-linear-gradient, expo-symbols,
   expo-glass-effect, @expo/ui, react-native-svg, react-native-reanimated, react-native-gesture-handler,
-  @react-native-async-storage/async-storage, zustand, zod (v4), @anthropic-ai/sdk, jest-expo.
+  @react-native-async-storage/async-storage, zustand, zod (v4), jest-expo.
   Network access to docs.expo.dev is blocked in the build sandbox: read types in `node_modules` instead.
 - `npx expo install` needs `EXPO_OFFLINE=1` in the sandbox.
 
@@ -29,19 +30,18 @@ Owner: Apurv (GitHub `llmXmll`). Repo: private `llmXmll/govee-lamp-app`.
 
 ```
 src/app/            expo-router screens (UI only, no protocol logic)
-src/components/     UI building blocks (ui/, lamp/, color/, panels/, chat/)
+src/components/     UI building blocks (ui/, lamp/, color/, panels/, ...)
 src/hooks/          React hooks over the services and the store
 src/lib/color.ts    pure color math (RGB/HSV/kelvin/hex)
 src/lib/govee/      protocol layer: transports that implement LampTransport (types.ts)
 src/lib/lamp/       lamp service (single entry point for controlling the lamp) + actions
 src/lib/engine/     light-program DSL, renderer, player, built-in programs
 src/lib/panels/     custom panel DSL (rendered by components/panels/PanelRenderer)
-src/lib/ai/         Claude assistant: prompt, API call, structured output, executor
 src/lib/store/      zustand store (persisted) + secrets (expo-secure-store)
 src/lib/ideas/      idea inbox -> optional GitHub issue
 ```
 
-Pure modules (`color`, `engine/*` except player timing, `ai/schema`, `panels/panel`, `lamp/actions`,
+Pure modules (`color`, `engine/*` except player timing, `panels/panel`, `lamp/actions`,
 `govee/packets`, `govee/capabilities`) must not import React Native so they are unit-testable in Node.
 
 ## Core contracts (already written, do not change shapes without updating every user)
@@ -58,9 +58,8 @@ Pure modules (`color`, `engine/*` except player timing, `ai/schema`, `panels/pan
 - `src/lib/engine/program.ts`: Light Program DSL (zod): `ProgramSpecSchema`, `LightProgramSchema`, `LayerSchema`...
 - `src/lib/lamp/actions.ts`: `ActionSchema` (primitive actions + `sequence`), `FavoriteSchema`, `describeAction`.
 - `src/lib/panels/panel.ts`: `PanelSpecSchema`, `PanelSchema`, `WidgetSchema`.
-- `src/lib/ai/schema.ts`: `AssistantTurnSchema` (reply + actions + suggestions).
 - `src/lib/store/types.ts`: `AppData` (with `capabilities: LampCapabilities` and `lampLab: LampLabResult | null`),
-  `Settings` (`engine` and `engineProfiles`, see the player; `maxFps` is superseded by `engine.rateHz`), `ChatMessage`, `Idea`, `LampConnection`,
+  `Settings` (`engine` and `engineProfiles`, see the player; `maxFps` is superseded by `engine.rateHz`), `Idea`, `LampConnection`,
   `LampLabResult` / `LampLabProbeResult` (what one Lamp Lab run found), defaults.
 
 ## Module APIs (implement exactly these exports)
@@ -97,7 +96,7 @@ export interface LampService {
                                               // else uniform -> color/white, else diff + segmentColors
   run(action: Action): Promise<RunOutcome>;   // executes any Action incl. sequence/runProgram/stopProgram;
                                               // never rejects; resolves { ok, error? } (bad input: an unknown
-                                              // colour, scene or program id) so the AI chips report per action
+                                              // colour, scene or program id) so a panel or favorite can report it
   readonly flashLimiter: FlashLimiter;        // the lamp's one flash limiter (engine/flash.ts); judges a
                                               // sequence's output steps too (Task 18)
   getLook(): LampLook;                        // state + per-segment brightness (lamp/stepModel.ts)
@@ -216,7 +215,7 @@ play or stop: restarting or alternating programs (even every 250 ms, from a sequ
 frame after a sequence's color/scene step, is judged like any other change, against what the lamp last got;
 old swings leave the 1 s window by time alone. `play()`
 calls `lamp.cancelSequence()` synchronously before its first lamp call (a program started by the user ends
-an AI sequence and counts as a takeover; from inside a sequence's own runProgram step the service ignores
+a sequence and counts as a takeover; from inside a sequence's own runProgram step the service ignores
 it).
 
 ### `src/lib/store/*`
@@ -225,55 +224,30 @@ it).
 // store.ts
 export const useAppStore: UseBoundStore<StoreApi<AppData & AppActions>>;  // createAppStore(AsyncStorage)
 // AppActions: addProgram(p) / updateProgram(id, patch) / deleteProgram(id), same for panels and favorites,
-// addIdea / updateIdea / deleteIdea, appendChat(msg) / updateChat(id, patch) / clearChat(),
+// addIdea / updateIdea / deleteIdea,
 // setConnection(patch), setSettings(patch), addRecentColor(hex), setOnboardingDone(v),
 // exportData(): string (JSON), importData(json: string): { ok: boolean; error?: string }
 // secrets.ts
-export type SecretName = 'anthropicApiKey' | 'goveeApiKey' | 'githubToken';
+export type SecretName = 'goveeApiKey' | 'githubToken';
 export async function getSecret(name: SecretName): Promise<string | null>;
 export async function setSecret(name: SecretName, value: string | null): Promise<void>;
 // ids.ts
 export function newId(prefix: string): string;
 ```
 
-### `src/lib/ai/*`
-```ts
-// client.ts: new Anthropic({ apiKey, dangerouslyAllowBrowser: true }) (user's own key, on their own phone)
-// prompt.ts
-export function buildSystemPrompt(): string;                     // frozen -> prompt-cached
-export function buildStateNote(snapshot: AppSnapshot): string;   // current lamp/programs/panels, sent with the user turn
-// assistant.ts
-export async function askAssistant(input: { history: ChatMessage[]; userText: string; snapshot: AppSnapshot;
-  settings: Settings; apiKey: string; signal?: AbortSignal }): Promise<AssistantTurn>;
-// executor.ts (deps injected, no React Native); executorApp.ts wires the app singletons as the default deps
-export async function executeAssistantTurn(turn: AssistantTurn, deps: ExecutorDeps): Promise<ChatActionResult[]>;
-```
-Executor rules (Task 18): a turn's lamp and player calls (`applyNow`, `saveProgram` with `runNow`) run one
-after another, each waited for at most 2 s for the report, starting at least 250 ms apart (flash safety).
-User takeover: the executor listens with `lamp.subscribeTakeover` while the turn's calls run; a takeover
-that does not come from the synchronous part of the turn's own `lamp.run` / `player.play` call marks the
-turn taken over, and its remaining lamp/player calls are skipped and reported `{ ok: false, error:
-"Skipped: you changed the lamp." }` (a saved program keeps its `refId`). Store-only actions still run.
-API usage (from the claude-api skill): model `settings.aiModel` (default `claude-opus-5-5`),
-`client.beta.messages.parse` with `betaZodOutputFormat(AssistantTurnSchema)` in `output_config.format`,
-`output_config.effort = settings.aiEffort`, server-side refusal fallback on
-(`betas: ['server-side-fallback-2026-07-01']`, `fallbacks: 'default'`), `max_tokens: 16000`,
-`cache_control` on the system prompt, no `thinking` param (Opus 5.5 thinks adaptively by default),
-never `temperature`. Check `stop_reason` (`refusal`, `max_tokens`) before using output. If the API
-rejects the schema (400), retry once without `output_config.format`, asking for the same JSON in
-plain text, and validate with zod. Use typed SDK errors (`Anthropic.AuthenticationError`, ...) for
-friendly messages.
+Old saved data and imports keep loading: `sanitize` keeps only the fields this version knows, so the
+`chat` list and `settings.aiModel` / `aiEffort` an older version saved are dropped (no persist
+version bump needed: `merge` sanitizes whatever shape it finds) and are gone after the next save.
 
 ## Screens (expo-router)
 
 ```
 src/app/_layout.tsx            root Stack, dark theme, store hydration gate, startHubMode() on start (hub/mode.ts)
-src/app/(tabs)/_layout.tsx     NativeTabs (iOS liquid glass): Home, Studio, AI, Library, Settings
+src/app/(tabs)/_layout.tsx     NativeTabs (iOS liquid glass): Home, Studio, Library, Settings (web: the same four in FloatingTabBar)
 src/app/(tabs)/index.tsx       HOME = simple mode
 src/app/(tabs)/studio.tsx      STUDIO = detailed mode
-src/app/(tabs)/ai.tsx          AI chat ("Ideas")
 src/app/(tabs)/library.tsx     programs, panels, favorites, idea inbox
-src/app/(tabs)/settings.tsx    lamp connection, keys, AI model/effort, data export/import, about
+src/app/(tabs)/settings.tsx    lamp connection, Govee/GitHub keys, engine, data export/import, about
 src/app/connect.tsx            lamp setup wizard (modal)
 src/app/lab.tsx                LAMP LAB: probes the lamp and tunes capabilities
 src/app/engine.tsx             ENGINE LAB: tunes settings.engine (rate, softness, speed), saves profiles
@@ -287,23 +261,18 @@ progressive disclosure (simple Home; everything else in Studio).
 
 - **Home**: big glowing lamp preview (7 segments), power button, brightness slider, color swatches +
   "more colors" sheet, white-temperature slider, favorites grid, a few quick scenes and built-in
-  programs, "Ask AI" pill. Connection banner when not connected (tap -> /connect).
+  programs. Connection banner when not connected (tap -> /connect).
 - **Studio** (segmented control): Segments (tap/drag to paint 7 segments, gradient fill, mirror,
   per-segment brightness), Effects (pick effect + palette + speed/intensity with live preview -> save
   as program), Scenes (searchable lamp scene catalog), Music (6 modes, sensitivity, auto color),
   Advanced (gradient toggle, raw packet console in developer mode, state JSON). No DreamView switch
   (PROTOCOL.md §5.1); "Streaming" is shown only once `razerStreaming` is confirmed by Lamp Lab (§5.3).
-- **AI**: chat; each assistant message shows result chips ("Saved program Sunset Drift - Play",
-  "Panel Movie Night - Open"); suggestion chips; empty state with 6 example prompts; settings shortcut
-  when no API key.
 - **Library**: segmented Programs / Panels / Favorites / Ideas, tap to run/open, long-press to delete.
-- **Settings**: Lamp (status, IP, rescan, transport preference), Claude API key (secure), model +
-  effort, Govee cloud API key (optional), GitHub repo + token for ideas (optional), max FPS, haptics,
+- **Settings**: Lamp (status, IP, rescan, transport preference), Govee cloud API key (optional), GitHub repo + token for ideas (optional), max FPS, haptics,
   developer mode, export/import JSON, version.
 
-Visual language: dark (#07070B), cards #111118, warm amber accent (#FFB547) for lamp actions, purple
-(#8B6CFF) for AI, generous spacing, rounded 20 px cards, glows in the lamp's current color.
-The lamp's visual everywhere (Home hero, program cards, Studio preview, AI cards, the Red collection
+Visual language: dark (#07070B), cards #111118, warm amber accent (#FFB547) for lamp actions, generous spacing, rounded 20 px cards, glows in the lamp's current color.
+The lamp's visual everywhere (Home hero, program cards, Studio preview, the Red collection
 gallery) is `src/components/lamp/RoomLamp`: the Red collection preview page's corner-room render (the
 H8076 in a room corner, per-segment light on two walls and a varnished floor, filmic tone map), one Skia
 runtime shader on iOS (`RoomLamp.tsx`, uniforms driven on the UI thread from a Reanimated frame) and a
@@ -318,9 +287,8 @@ Shared UI kit in `src/components/ui` (AppText, Button, Card, Chip, Screen, Secti
 
 `npm test` (jest-expo). Unit tests live next to modules as `*.test.ts`. Required coverage:
 packets (golden vectors from docs/research/test_vectors.json), renderer (every effect renders
-`profile.segments` (7) valid colors, determinism), normalizer (clamping, bad input), actions/panels/AI schemas (examples
-parse), AI executor (with fake lamp/store), assistant (mocked SDK: success, refusal, schema-400 fallback),
-lamp service (optimistic state, frame diffing). `npm run typecheck` must pass.
+`profile.segments` (7) valid colors, determinism), normalizer (clamping, bad input), actions/panels schemas (examples
+parse), lamp service (optimistic state, frame diffing). `npm run typecheck` must pass.
 
 ## Build and install
 
@@ -342,15 +310,13 @@ frames skipped; a second arm blanks the real lamp).
 ### `hub/` (plain Node, bundled to one file)
 
 ```
-hub/src/main.ts        entry: flags, data dir, lamp core, web server, AI, prints link + QR + pairing code
+hub/src/main.ts        entry: flags, data dir, lamp core, web server, prints link + QR + pairing code
 hub/src/lampCore.ts    the one streamer: LAN client on a Node UDP socket, store, lamp service, player,
                        arm marker <dataDir>/hub-armed, status check before the first arm, 30 s watchdog,
                        release() (hub.release) and stop() (one disarm)
 hub/src/server.ts      HTTP (the built web app, /hub.json for discovery) + WebSocket /ws: hello/welcome,
                        call/result, live broadcasts (player, status, lamp and frame at PREVIEW_FPS, data, people, activity)
 hub/src/dispatch.ts    each HubMethod: args checked with zod, OWNER_ONLY refused for non-owners
-hub/src/ai.ts          ai.ask with the owner's key; 20 per rolling hour per non-owner, counted by client id
-                       and by remote address; owner unlimited
 hub/src/owner.ts       owner by address (loopback / the Mac's own addresses, same-origin, Host names the Mac)
 hub/src/secrets.ts     secrets.json and pair-tokens.json, mode 0600, values never leave the hub
 hub/src/fileStorage.ts the store on disk: <dataDir>/data.json, atomic writes
@@ -376,7 +342,7 @@ hub/test/              jest: fake lamp (fakeLamp.ts) and fake clock; bundle.test
 
 ```
 protocol.ts     the wire: HubMessage / ClientMessage (zod), HubMethod, OWNER_ONLY, SharedData,
-                HUB_PORT 8080, HUB_WS_PATH /ws, PREVIEW_FPS 10, AI_PER_HOUR 20. Pure.
+                HUB_PORT 8080, HUB_WS_PATH /ws, PREVIEW_FPS 10. Pure.
 client.ts       WebSocket client: hello on open, call() with ids and timeouts, backoff reconnect
                 (0.5, 1, 2, 4 s), reconnectNow(), getInfo()/subscribeInfo(), on(type); a throwing
                 listener is logged and the others still run
@@ -387,7 +353,7 @@ hold.ts         HOLD_MS 300: while this client's call is in flight and 300 ms af
                 leaves that value as shown; createHoldTimer applies the held-back broadcast when the
                 hold ends (retrying if the timer fires early)
 storeSync.ts    the store follows the hub's shared data; shared writes go to the hub; per-device keys
-                (chat, connection, onboarding, haptics) stay local
+                (connection, onboarding, haptics) stay local
 switchable.ts   the app's `lamp` and `player` singletons as switches between the local and remote
                 backends; listeners (state, status, takeover, profile) follow the switch
 session.ts      identity (client id, name, pair token), enterHub / leaveHub / releaseHub, callHub
@@ -424,17 +390,16 @@ mode.web.ts     browser: always a remote of the hub that served the page; never 
 - Owner only (`OWNER_ONLY`): `secrets.set`, `secrets.has`, `store.importData`; the app hides those rows
   for non-owners. Lamp Lab is hidden in hub mode (it talks to the lamp directly: run it from the iPhone
   app with the hub off). Everything else is free for all: no locks, the latest call wins.
-- AI: the hub runs the call with the owner's key; non-owners get 20 messages per rolling hour, counted
-  by client id and by network address; a connection cannot change its client id after its first hello.
+- A connection cannot change its client id after its first hello. `ai.ask` is gone: an older app that
+  still sends it gets "The hub does not know that request." (no hang).
 
 ## Addendum: contract details fixed by the v1 plan (2026-12-01)
 
 These were open in the sections above and are now decided. The stub files in `src/lib` carry the exact
 signatures; `docs/superpowers/plans/2026-12-01-lamp-studio-v1.md` says which task implements each.
 
-- **Testability by injection.** `createLampService(profile)`, `createPlayer(deps)`, `createChat(deps)`,
-  `executeAssistantTurn(turn, deps?)` and `askAssistant({..., client?})` are the testable cores; the
-  exported singletons (`lamp`, `player`, `chat`) are wired to the real modules.
+- **Testability by injection.** `createLampService(profile)` and `createPlayer(deps)` are the testable
+  cores; the exported singletons (`lamp`, `player`) are wired to the real modules.
 - **Lamp service extras.** `LampService.setStatus(patch)` (used by connection.ts and the player),
   `registerProgramRunner(runner)` with `ProgramRunner.isPlaying()` = "a program is active" (animated,
   or a static/native program not yet replaced) and `ProgramRunner.nativeStart(programId, params)` (what a
@@ -448,11 +413,8 @@ signatures; `docs/superpowers/plans/2026-12-01-lamp-studio-v1.md` says which tas
   when unset; layer/keyframe brightness scales colors. The player sends frames with the lamp's current
   brightness when `program.brightness` is unset ("leave as is").
 - **Hooks** (`src/hooks`): `useLampState(svc?)`, `useConnectionStatus(svc?)`, `useLampProfile(svc?)`, `usePlayerState(p?)`,
-  `usePreviewFrame(opts?)` -> `{ colors, brightness, on }`, `useChatStatus(c?)`, `useSecret(name)` ->
+  `usePreviewFrame(opts?)` -> `{ colors, brightness, on }`, `useSecret(name)` ->
   `{ value, loading, save }`, `useStoreHydrated()`.
-- **Chat.** The AI screen only calls `chat.send(text)` / `chat.cancel()` and reads `useChatStatus()`.
-  Missing key -> status error `no_key` (screen shows the Settings shortcut). `ChatActionResult.autoOpen`
-  tells the screen to open a panel right away.
 - **Tests for UI** use `@testing-library/react-native` 14 (async `render`/`fireEvent`/`renderHook`) and
   web end-to-end checks (`npm run e2e`: Playwright against `expo export -p web` output, served by
   the built hub on a fake lamp, one fresh hub per spec: scripts/hub-harness.mjs).

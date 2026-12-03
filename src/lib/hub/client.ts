@@ -39,8 +39,6 @@ export type HubClientOptions = {
 export const NOT_CONNECTED = 'Not connected to the lamp hub.';
 export const NO_ANSWER = 'The lamp hub did not answer.';
 export const CALL_TIMEOUT_MS = 5000;
-/** `ai.ask` waits for Claude on the hub: it gets this long instead. */
-export const AI_CALL_TIMEOUT_MS = 120_000;
 const BACKOFF_MS = [500, 1000, 2000, 4000];
 const OPEN = 1;
 
@@ -181,7 +179,7 @@ export function createHubClient(o: HubClientOptions): HubClient {
       return new Promise<T>((resolve, reject) => {
         const timer = setT(() => {
           if (pending.delete(id)) reject(new Error(NO_ANSWER));
-        }, method === 'ai.ask' ? AI_CALL_TIMEOUT_MS : CALL_TIMEOUT_MS);
+        }, CALL_TIMEOUT_MS);
         pending.set(id, { resolve: resolve as (v: never) => void, reject, timer });
         try {
           send({ t: 'call', id, method, args });

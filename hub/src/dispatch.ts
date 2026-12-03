@@ -4,15 +4,14 @@
  * lamp to the iPhone app (lampCore release()). Every call's arguments
  * are checked first (zod tuples here; the repo's own schemas and store sanitizers where they exist),
  * so a bad call gets an error result and never reaches the lamp. Owner-only methods (OWNER_ONLY)
- * are refused for anyone else. `secrets.*` (the app's SecretName list only) and `ai.ask` go to the
- * handlers main.ts passes in (secrets.ts, ai.ts); without them they answer "Not available yet.".
+ * are refused for anyone else. `secrets.*` (the app's SecretName list only) go to the secrets file
+ * main.ts passes in (secrets.ts); without it they answer "Not available yet.".
  *
  * Free for all: no locks, the latest call wins. The table is a Record over HubMethod, so a new
  * method in protocol.ts without a handler here fails the typecheck.
  */
 import { z, type ZodType } from 'zod';
 
-import type { AssistantTurn } from '../../src/lib/ai/schema';
 import { BUILTIN_PROGRAMS } from '../../src/lib/engine/builtins';
 import { findProgram } from '../../src/lib/engine/playerCore';
 import { LightProgramSchema } from '../../src/lib/engine/program';
@@ -21,7 +20,6 @@ import { ActionSchema, FavoriteSchema } from '../../src/lib/lamp/actions';
 import { PanelSchema } from '../../src/lib/panels/panel';
 import { sanitize } from '../../src/lib/store/storeCore';
 import type { SecretName } from '../../src/lib/store/secrets';
-import type { ChatMessage } from '../../src/lib/store/types';
 import type { HubLamp } from './lampCore';
 import { SECRET_NAMES } from './secrets';
 
@@ -36,17 +34,10 @@ export const DISPATCH_COPY = {
   tooManyCodes: 'Too many wrong codes. Restart the hub for a new one.',
   failed: 'Something went wrong on the hub.',
   idChanged: 'This connection already has an id. Reload the page.',
-  tooLong: 'That message is too long.',
 };
-
-/** ai.ask limits for everyone (each call spends Apurv's key): the message, and each of at most AI_MAX_HISTORY earlier ones. */
-export const AI_MAX_CHARS = 4000;
-export const AI_MAX_HISTORY = 20;
 
 /** Wrong pairing codes allowed per address until the hub restarts (the code is 6 digits). */
 export const MAX_PAIR_TRIES = 10;
-
-export type AiHandler = (input: { history: ChatMessage[]; userText: string; owner: boolean; clientId: string; address: string }) => Promise<AssistantTurn>;
 
 /** The hub's secrets file (secrets.ts); owner only. A value never goes back to a client. */
 export interface HubSecrets {
@@ -85,7 +76,6 @@ export interface DispatcherOptions {
   pairTokens: PairTokens;
   /** A fresh unguessable token for a paired device. */
   newToken(): string;
-  ai?: AiHandler;
   secrets?: HubSecrets;
   /**
    * Called with the caller's name right before a call that may start a program and with null right
@@ -274,18 +264,6 @@ export function createDispatcher(o: DispatcherOptions): Dispatcher {
       if (!o.secrets) return fail(DISPATCH_COPY.notYet);
       return { ok: true, value: await o.secrets.has(name) };
     }),
-    'ai.ask': withArgs(z.tuple([z.array(z.unknown()), z.string()]), async ([history, userText], caller) => {
-      if (!o.ai) return fail(DISPATCH_COPY.notYet);
-      if (userText.length > AI_MAX_CHARS || history.length > AI_MAX_HISTORY) return fail(DISPATCH_COPY.tooLong);
-      const chat = sanitize({ chat: history }).chat ?? [];
-      // the text, and what goes along with it (action labels and errors reach Claude too)
-      const tooLong = chat.some(
-        ({ text, actions, suggestions, error }) => text.length > AI_MAX_CHARS || JSON.stringify({ actions, suggestions, error }).length > AI_MAX_CHARS,
-      );
-      if (tooLong) return fail(DISPATCH_COPY.tooLong);
-      return { ok: true, value: await o.ai({ history: chat, userText, owner: caller.owner, clientId: caller.clientId, address: caller.address }) };
-    }),
-
     'hub.release': withArgs(None, async () => {
       await hub.release();
       return OK;

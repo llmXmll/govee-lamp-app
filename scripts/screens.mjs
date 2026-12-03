@@ -30,7 +30,6 @@ const SCREENS = [
   ['studio-effects', '/studio', async (page) => page.getByTestId('studio-tab-effects').click()],
   ['studio-segments', '/studio', null],
   ['studio-scenes', '/studio', async (page) => page.getByTestId('studio-tab-scenes').click()],
-  ['ideas', '/ai', null],
   ['library', '/library', null],
   ['panel', '/panel/panel-screens-movie', null],
   ['settings', '/settings', null],

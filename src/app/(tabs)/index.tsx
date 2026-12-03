@@ -1,7 +1,7 @@
 /**
  * HOME (simple mode, docs/design/mockup.html): "Lamp Studio" with the status pill, the lamp hero,
  * power + brightness, the Red collection, the Fire collection, more looks (Fire first), the Studio entry; below the fold: white,
- * colours, favourites, lamp scenes and Ask AI. One obvious action per area.
+ * colours, favourites and lamp scenes. One obvious action per area.
  * In hub mode the title's right side shows who is here (the people chip) while the lamp is fine,
  * the status pill when the hub cannot reach the lamp, and nothing while the hub itself is lost
  * (Screen's banner says that).
@@ -87,8 +87,6 @@ export default function HomeScreen() {
       <ColorsSection />
       <FavoritesGrid />
       <QuickScenes />
-
-      <EntryRow testID="home-ask-ai" icon="lightbulb.fill" title="Ask AI" subtitle="Describe a look and Claude builds it" onPress={() => router.push('/ai')} />
     </Screen>
   );
 }
