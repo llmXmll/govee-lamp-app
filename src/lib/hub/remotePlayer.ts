@@ -11,7 +11,8 @@
  *   `player` broadcasts leave the program, params and playing as shown; a welcome applies whole.
  *   When the hold ends, the newest broadcast it held back applies: a program the hub started in
  *   that window (a Play all right after a Stop runs on the hub, not through this player) shows
- *   without waiting for the next broadcast.
+ *   without waiting for the next broadcast. A hold timer that fires a moment early (still held)
+ *   retries for the time left (createHoldTimer); dispose clears it.
  * - onFrame fires for each `frame` preview message (PREVIEW_FPS a second, not the lamp's rate).
  * - A failed call goes to options.onError (the app shows it in the lamp status); nothing throws.
  * - nativeStart is null: sequences run on the hub, which judges native starts itself.
@@ -23,7 +24,7 @@ import { IDLE_PLAYER_STATE, type Player, type PlayerState } from '../engine/play
 import type { LightProgram } from '../engine/program';
 import type { Frame } from '../govee/types';
 import type { HubClient } from './client';
-import { createHolds, HOLD_MS } from './hold';
+import { createHolds, createHoldTimer, DEFAULT_TIMERS } from './hold';
 import type { HubMethod, WirePlayerState } from './protocol';
 
 export type RemotePlayer = Player & { dispose(): void };
@@ -36,6 +37,8 @@ export interface RemotePlayerOptions {
   now?(): number;
   /** Timer for the end of a hold (tests). Default setTimeout. */
   setTimer?(fn: () => void, ms: number): unknown;
+  /** Clears a timer from setTimer (tests). Default clearTimeout. */
+  clearTimer?(handle: unknown): void;
 }
 
 const FAILED = 'The lamp hub could not do that.';
@@ -48,7 +51,6 @@ export function createRemotePlayer(c: HubClient, o: RemotePlayerOptions = {}): R
   let hubState: PlayerState | null = null;
   /** A broadcast arrived during a hold and has not been applied whole yet. */
   let heldBack = false;
-  const setTimer = o.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
   const stateSubs = new Set<(s: PlayerState) => void>();
   const frameSubs = new Set<(f: Frame) => void>();
 
@@ -74,6 +76,11 @@ export function createRemotePlayer(c: HubClient, o: RemotePlayerOptions = {}): R
     setState(hubState);
   };
 
+  const holdTimer = createHoldTimer(() => holds.remaining('program'), afterHold, {
+    setTimer: o.setTimer ?? DEFAULT_TIMERS.setTimer,
+    clearTimer: o.clearTimer ?? (o.setTimer ? () => {} : DEFAULT_TIMERS.clearTimer),
+  });
+
   const call = (method: HubMethod, ...args: unknown[]) =>
     holds
       .track('program', c.call<void>(method, ...args))
@@ -82,7 +89,7 @@ export function createRemotePlayer(c: HubClient, o: RemotePlayerOptions = {}): R
         (e: unknown) => o.onError?.(e instanceof Error && e.message ? e.message : FAILED),
       )
       .finally(() => {
-        setTimer(afterHold, HOLD_MS);
+        holdTimer.schedule();
       });
 
   const offs = [
@@ -130,6 +137,7 @@ export function createRemotePlayer(c: HubClient, o: RemotePlayerOptions = {}): R
     },
     nativeStart: () => null,
     dispose() {
+      holdTimer.dispose();
       offs.forEach((off) => off());
     },
   };

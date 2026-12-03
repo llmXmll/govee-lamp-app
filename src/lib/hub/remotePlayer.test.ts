@@ -162,3 +162,37 @@ describe('createRemotePlayer', () => {
     expect(player.getState().programId).toBe(builtin.id);
   });
 });
+
+describe('createRemotePlayer hold timer', () => {
+  test('a hold timer that fires a moment early retries, and the held-back broadcast still shows', async () => {
+    let t = 0;
+    const timers: { fn: () => void; ms: number }[] = [];
+    const hub = createFakeHubClient();
+    const player = createRemotePlayer(hub, { now: () => t, setTimer: (fn, ms) => timers.push({ fn, ms }), clearTimer: () => {} });
+    player.stop();
+    hub.calls[0].resolve(undefined);
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+    const other = BUILTIN_PROGRAMS.find((p) => p.id !== builtin.id)!;
+    hub.emit({ t: 'player', state: { ...IDLE_WIRE_PLAYER, programId: other.id, programName: other.name, playing: true } });
+    expect(player.getState().programId).toBeNull();
+    t += 299;
+    timers[0].fn();
+    expect(player.getState().programId).toBeNull();
+    expect(timers).toHaveLength(2);
+    expect(timers[1].ms).toBe(1);
+    t += 1;
+    timers[1].fn();
+    expect(player.getState().programId).toBe(other.id);
+  });
+
+  test('dispose clears the hold timer', async () => {
+    const cleared: unknown[] = [];
+    const hub = createFakeHubClient();
+    const player = createRemotePlayer(hub, { setTimer: () => 'h1', clearTimer: (h) => cleared.push(h) });
+    player.stop();
+    hub.calls[0].resolve(undefined);
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+    player.dispose();
+    expect(cleared).toContain('h1');
+  });
+});
