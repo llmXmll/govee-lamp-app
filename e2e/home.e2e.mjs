@@ -4,12 +4,11 @@
  * people chip stands where the status pill is in direct mode.
  */
 /**
- * The hub's lamp here is an unmeasured one (default capabilities: 7 segments, as the static demo
- * run had). With the real lamp's capabilities (14 razer zones) the hero lights 14 cells while its
- * "N segments" pill stays at 7: an app bug in hub mode, reported in the Task 11 fix-round report
- * and left for its own fix rather than hidden in this spec's assertion.
+ * The hub starts from the real lamp's capabilities (the runner's BASE_STATE: razer confirmed, 14
+ * ICs), so the hero and its "N segments" pill both say 14: the profile reaches the screen from the
+ * hub's capabilities (useLampProfile), not frozen at the 7 of the first render.
  */
-export const options = { state: { capabilities: { razer: 'unknown', icCount: null } } };
+export const options = { state: { capabilities: { razer: 'confirmed', icCount: 14 } } };
 
 export default async (t) => {
   await t.page.emulateMedia({ reducedMotion: 'reduce' });
@@ -26,11 +25,12 @@ export default async (t) => {
     if ((await t.page.getByTestId('connection-banner').count()) !== 0) throw new Error('status pill shown beside the people chip');
   });
 
-  await t.step('the hero shows the lamp with the profile segment count', async () => {
+  await t.step('the hero shows the lamp with the hub profile\'s 14 segments', async () => {
+    await t.page.getByTestId('home-segments').filter({ hasText: '14 segments' }).waitFor({ state: 'visible', timeout: 10000 });
     const segs = await t.page.locator('[data-testid^="lamp-preview-seg-"]').count();
-    if (segs < 7) throw new Error(`hero has ${segs} segments`);
+    if (segs !== 14) throw new Error(`hero has ${segs} segments`);
     const count = await t.page.getByTestId('home-segments').textContent();
-    if (!count?.includes(`${segs} segments`)) throw new Error(`segment pill says: ${count}`);
+    if (!count?.includes('14 segments')) throw new Error(`segment pill says: ${count}`);
   });
 
   await t.step('power off darkens every segment, power on lights them', async () => {

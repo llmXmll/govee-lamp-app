@@ -21,7 +21,7 @@ export function usePlayerState(p: Player = player): PlayerState {
  * Brightness follows the lamp unless the active program sets its own.
  */
 export function usePreviewFrame(opts?: {
-  lamp?: Pick<LampService, 'getState' | 'subscribe' | 'profile'>;
+  lamp?: Pick<LampService, 'getState' | 'subscribe' | 'profile'> & Partial<Pick<LampService, 'subscribeProfile'>>;
   player?: Player;
 }): { colors: RGB[]; brightness: number; on: boolean } {
   const svc = opts?.lamp ?? lamp;
@@ -31,7 +31,9 @@ export function usePreviewFrame(opts?: {
   const lampState = useSyncExternalStore(subscribeLamp, getLampState, getLampState);
   const playerState = usePlayerState(p);
   const latest = useLatestFrame(p);
-  const segmentCount = svc.profile.segments;
+  const subscribeProfile = useCallback((onChange: () => void) => svc.subscribeProfile?.(onChange) ?? (() => {}), [svc]);
+  const getProfile = useCallback(() => svc.profile, [svc]);
+  const segmentCount = useSyncExternalStore(subscribeProfile, getProfile, getProfile).segments;
   const lampColors = useMemo(() => previewColorsFromState(lampState, segmentCount), [lampState, segmentCount]);
 
   // Only a frame from the current program run counts: none after stop(), none from an earlier

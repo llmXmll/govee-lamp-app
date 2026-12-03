@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/Button';
 import { Colors, Fonts, gutter, Radius, ReducedMotionFadeMs, RoomLampArt, Spacing } from '@/constants/theme';
 import { useHubInfo, useHubName } from '@/hooks/useHubInfo';
 import { keyboardOverlap } from '@/hooks/useKeyboardLift';
+import { useLampProfile } from '@/hooks/useLamp';
 import { findBuiltin } from '@/lib/engine/builtins';
 import { renderFrame } from '@/lib/engine/render';
 import { setHubName } from '@/lib/hub/mode';
@@ -45,6 +46,7 @@ export function NamePrompt() {
 }
 
 function Prompt() {
+  const lampProfile = useLampProfile();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState('');
@@ -55,8 +57,8 @@ function Prompt() {
   const room = Math.min(ROOM, column / RoomLampArt.lg.aspect, Math.max(0, height - insets.top) * 0.56);
   const colors = useMemo(() => {
     const program = findBuiltin(BACKDROP);
-    return program ? renderFrame(program, BACKDROP_AT_MS, {}, lamp.profile.segments).colors : [];
-  }, []);
+    return program ? renderFrame(program, BACKDROP_AT_MS, {}, lampProfile.segments).colors : [];
+  }, [lampProfile.segments]);
 
   // The words, field and button stay above the iOS keyboard: the whole column slides up by what it covers.
   const body = useRef<ComponentRef<typeof View>>(null);

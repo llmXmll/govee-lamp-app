@@ -10,20 +10,20 @@ import { RoomLamp } from '@/components/lamp/RoomLamp';
 import { AppText } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { useHubInfo } from '@/hooks/useHubInfo';
-import { useLampState } from '@/hooks/useLamp';
+import { useLampProfile, useLampState } from '@/hooks/useLamp';
 import { usePlayerState, usePreviewFrame } from '@/hooks/usePlayer';
-import { lamp } from '@/lib/lamp/service';
 
 import { describeLampState } from './describeLamp';
 
 const PILL = 32;
 
 export function LampHero({ testID = 'home-hero' }: { testID?: string }) {
+  const lampProfile = useLampProfile();
   const { colors, brightness, on } = usePreviewFrame();
   const { program } = usePlayerState();
   const state = useLampState();
   const name = program?.name ?? describeLampState(state);
-  const segments = lamp.profile.segments;
+  const segments = lampProfile.segments;
   const edge = useHubInfo().mode === 'hub' ? styles.low : styles.high;
 
   return (

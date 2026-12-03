@@ -10,7 +10,7 @@ import { Card } from '@/components/ui/Card';
 import { Chip } from '@/components/ui/Chip';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { Spacing } from '@/constants/theme';
-import { useLampState } from '@/hooks/useLamp';
+import { useLampProfile, useLampState } from '@/hooks/useLamp';
 import { usePlayerState, usePreviewFrame } from '@/hooks/usePlayer';
 import { parseHex, toHex, type RGB } from '@/lib/color';
 import { haptic } from '@/lib/haptics';
@@ -29,10 +29,11 @@ import { gradientFill, mirrorBottomToTop } from './studioLogic';
  * colours, brush and selection live in the studio store, so leaving the tab keeps them.
  */
 export function SegmentsTab() {
+  const lampProfile = useLampProfile();
   const state = useLampState();
   const preview = usePreviewFrame();
   const playerState = usePlayerState();
-  const count = lamp.profile.segments;
+  const count = lampProfile.segments;
 
   const { colors: painted, brush, selected } = useStudioStore((s) => s.segments);
   const setSegments = useStudioStore((s) => s.setSegments);
@@ -122,8 +123,8 @@ export function SegmentsTab() {
           <Slider
             label={`Segment ${selected + 1} brightness`}
             value={segmentBrightness}
-            min={lamp.profile.brightness.min}
-            max={lamp.profile.brightness.max}
+            min={lampProfile.brightness.min}
+            max={lampProfile.brightness.max}
             formatValue={(v) => `${Math.round(v)}%`}
             onChange={(v) => {
               setSegmentBrightness(v);

@@ -11,7 +11,7 @@ import { Chip } from '@/components/ui/Chip';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { SwitchRow } from '@/components/ui/SwitchRow';
 import { LampSwatchColors, Spacing } from '@/constants/theme';
-import { useLampState } from '@/hooks/useLamp';
+import { useLampProfile, useLampState } from '@/hooks/useLamp';
 import { usePreviewFrame } from '@/hooks/usePlayer';
 import { parseHex, toHex, type RGB } from '@/lib/color';
 import type { MusicOptions } from '@/lib/govee/types';
@@ -27,9 +27,10 @@ const DEFAULT_COLOR: RGB = parseHex(LampSwatchColors.red)!;
  * Start sends the mode; while it runs, every change is sent as it happens.
  */
 export function MusicTab() {
+  const lampProfile = useLampProfile();
   const state = useLampState();
   const preview = usePreviewFrame();
-  const modes = lamp.profile.musicModes;
+  const modes = lampProfile.musicModes;
   const active = state.music;
 
   const [mode, setMode] = useState(active?.mode ?? modes[0]?.id ?? 1);

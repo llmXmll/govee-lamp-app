@@ -4,6 +4,7 @@ import { createLampService, type LampService } from '../lamp/service';
 import { createSwitchableLamp, createSwitchablePlayer } from './switchable';
 import { createFakeHubClient } from './testing/fakeHubClient';
 import { createRemoteLamp } from './remoteLamp';
+import { DEFAULT_CAPABILITIES } from '../govee/capabilities';
 import { H8076_PROFILE } from '../govee/profile';
 import type { LampState } from '../govee/types';
 
@@ -45,6 +46,26 @@ describe('createSwitchableLamp', () => {
     lamp.use(local);
     expect(lamp.isRemote()).toBe(false);
     expect(seen.at(-1)?.brightness).toBe(90);
+  });
+
+  test('profile listeners follow the backend and hear the new backend\'s profile on a switch', () => {
+    const local = createLampService();
+    const lamp = createSwitchableLamp(local);
+    const seen: number[] = [];
+    lamp.subscribeProfile((p) => seen.push(p.segments));
+    const hub = createFakeHubClient();
+    const remote = createRemoteLamp(hub, H8076_PROFILE);
+    hub.emit({ t: 'data', patch: { capabilities: { ...DEFAULT_CAPABILITIES, razer: 'confirmed', icCount: 14 } } });
+    lamp.use(remote);
+    expect(seen).toEqual([14]);
+    expect(lamp.profile.segments).toBe(14);
+    hub.emit({ t: 'data', patch: { capabilities: DEFAULT_CAPABILITIES } });
+    expect(seen).toEqual([14, 7]);
+    // setProfile goes to the local backend: not heard while the remote one is in use
+    lamp.setProfile({ ...H8076_PROFILE, segments: 14 });
+    expect(seen).toEqual([14, 7]);
+    lamp.use(local);
+    expect(seen).toEqual([14, 7, 14]);
   });
 
   test('takeover listeners follow the backend', () => {

@@ -13,6 +13,7 @@ import { Swatches } from '@/components/color/Swatches';
 import { SegmentPainter } from '@/components/lamp/SegmentPainter';
 import { AppText, Button, Card, SectionHeader, SwitchRow } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
+import { useLampProfile } from '@/hooks/useLamp';
 import { parseHex, toHex, type RGB } from '@/lib/color';
 import { findProgram as findStoredProgram, player, type Player } from '@/lib/engine/player';
 import type { LightProgram } from '@/lib/engine/program';
@@ -40,11 +41,12 @@ const PAINTER_HEIGHT = 240;
 const DEFAULT_COLOR: RGB = { r: 255, g: 181, b: 71 };
 
 export function PanelRenderer({ panel, deps, segments }: PanelRendererProps) {
+  const lampProfile = useLampProfile();
   const resolved = useMemo<Required<PanelDeps>>(
     () => ({ lamp: deps?.lamp ?? lamp, player: deps?.player ?? player, findProgram: deps?.findProgram ?? findStoredProgram }),
     [deps],
   );
-  const segmentCount = segments ?? lamp.profile.segments;
+  const segmentCount = segments ?? lampProfile.segments;
   return (
     <View style={styles.sections}>
       {panel.sections.map((section, s) => (

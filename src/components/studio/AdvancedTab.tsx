@@ -10,7 +10,7 @@ import { SwitchRow } from '@/components/ui/SwitchRow';
 import { TextField } from '@/components/ui/TextField';
 import { Spacing } from '@/constants/theme';
 import { useHubInfo } from '@/hooks/useHubInfo';
-import { useConnectionStatus, useLampState } from '@/hooks/useLamp';
+import { useConnectionStatus, useLampProfile, useLampState } from '@/hooks/useLamp';
 import { usePlayerState } from '@/hooks/usePlayer';
 import { haptic } from '@/lib/haptics';
 import { lamp } from '@/lib/lamp/service';
@@ -42,6 +42,7 @@ export function parseHexPacket(text: string): { bytes: Uint8Array } | { error: s
  * holds the lamp and takes no raw packets), and the lamp's state as JSON with a copy button.
  */
 export function AdvancedTab() {
+  const lampProfile = useLampProfile();
   const state = useLampState();
   const status = useConnectionStatus();
   const playerState = usePlayerState();
@@ -61,12 +62,12 @@ export function AdvancedTab() {
           lamp: state,
           connection: { kind: status.kind, connected: status.connected, detail: status.detail, error: status.error },
           player: { programId: playerState.programId, playing: playerState.playing, fps: playerState.fps },
-          profile: { sku: lamp.profile.sku, segments: lamp.profile.segments },
+          profile: { sku: lampProfile.sku, segments: lampProfile.segments },
         },
         null,
         2,
       ),
-    [state, status, playerState],
+    [state, status, playerState, lampProfile],
   );
 
   const setGradient = (on: boolean) => {

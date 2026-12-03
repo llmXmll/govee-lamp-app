@@ -18,7 +18,8 @@
  *   controls other than brightness and gradient, a top-level run of a sequence or runProgram, and
  *   cancelSequence().
  * - The profile is the hub's capabilities over `profile` (applyCapabilities), from the welcome and
- *   from `data` patches; setProfile replaces it until the next capabilities arrive.
+ *   from `data` patches; setProfile replaces it until the next capabilities arrive. subscribeProfile
+ *   hears each change (capabilities that change the profile, setProfile).
  * - getTransport() is a stand-in so screens can read capabilities (lanCapabilities of the hub's
  *   capabilities): kind 'lan', `remote: true`, stopStreaming() asks the hub to cancel a sequence (a failure goes to status.error),
  *   isConnected() is the mirrored status; every other method rejects `unsupported`. It has no raw().
@@ -104,6 +105,7 @@ export function createRemoteLamp(c: HubClient, base: LampProfile, o: RemoteLampO
   const stateSubs = new Set<(s: LampState) => void>();
   const statusSubs = new Set<(s: ConnectionStatus) => void>();
   const takeoverSubs = new Set<() => void>();
+  const profileSubs = new Set<(p: LampProfile) => void>();
   const flashLimiter = createFlashLimiter();
 
   const setLook = (next: LampLook) => {
@@ -118,10 +120,15 @@ export function createRemoteLamp(c: HubClient, base: LampProfile, o: RemoteLampO
   const takeOver = () => {
     for (const fn of [...takeoverSubs]) fn();
   };
+  const setProfile = (next: LampProfile) => {
+    const changed = JSON.stringify(next) !== JSON.stringify(profile);
+    profile = next;
+    if (changed) for (const fn of [...profileSubs]) fn(profile);
+  };
   const setCaps = (next: LampCapabilities) => {
     caps = next;
-    profile = applyCapabilities(base, caps);
     transport = null;
+    setProfile(applyCapabilities(base, caps));
   };
 
   const fail = (e: unknown) => {
@@ -230,8 +237,14 @@ export function createRemoteLamp(c: HubClient, base: LampProfile, o: RemoteLampO
       return profile;
     },
     setProfile(p) {
-      profile = p;
+      setProfile(p);
       setState(look.state);
+    },
+    subscribeProfile(fn) {
+      profileSubs.add(fn);
+      return () => {
+        profileSubs.delete(fn);
+      };
     },
     flashLimiter,
     getLook: () => look,

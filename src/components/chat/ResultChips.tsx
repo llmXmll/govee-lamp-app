@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { RoomLamp } from '@/components/lamp/RoomLamp';
 import { AppText, Chip, Glyph, PressableScale } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/constants/theme';
+import { useLampProfile } from '@/hooks/useLamp';
 import { findProgram, player } from '@/lib/engine/player';
 import type { LightProgram } from '@/lib/engine/program';
 import { defaultParamValues } from '@/lib/engine/normalize';
@@ -42,7 +43,8 @@ function runChip(kind: ChipKind, refId: string | undefined) {
 
 /** A saved program: the lamp at sm, the name, "6 s loop · 2 layers", Play and Library. */
 function ProgramCard({ program }: { program: LightProgram }) {
-  const segments = lamp.profile.segments;
+  const lampProfile = useLampProfile();
+  const segments = lampProfile.segments;
   const frame = useMemo(() => renderFrame(program, 0, defaultParamValues(program), segments), [program, segments]);
   return (
     <View testID={`ai-program-${program.id}`} style={styles.card}>

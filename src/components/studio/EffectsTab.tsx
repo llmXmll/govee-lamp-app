@@ -10,7 +10,7 @@ import { PressableScale } from '@/components/ui/PressableScale';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { TextField } from '@/components/ui/TextField';
 import { Colors, LampSwatchColors, Radius, Spacing } from '@/constants/theme';
-import { useLampState } from '@/hooks/useLamp';
+import { useLampProfile, useLampState } from '@/hooks/useLamp';
 import { usePlayerState } from '@/hooks/usePlayer';
 import { parseHex, toHex, type RGB } from '@/lib/color';
 import { player } from '@/lib/engine/player';
@@ -18,7 +18,6 @@ import type { EffectType, LightProgram } from '@/lib/engine/program';
 import { renderFrame } from '@/lib/engine/render';
 import { haptic } from '@/lib/haptics';
 import { newId } from '@/lib/ids';
-import { lamp } from '@/lib/lamp/service';
 import { useAppStore } from '@/lib/store/store';
 
 import { KnobCard } from './KnobCard';
@@ -61,10 +60,11 @@ const SAVED_MS = 2500;
  * re-sends. Only a change the user makes replays (knobs retune through setParam).
  */
 export function EffectsTab() {
+  const lampProfile = useLampProfile();
   const state = useLampState();
   const playerState = usePlayerState();
   const addProgram = useAppStore((s) => s.addProgram);
-  const count = lamp.profile.segments;
+  const count = lampProfile.segments;
 
   const { effect, colors, selected, speed, intensity, direction, name } = useStudioStore((s) => s.effects);
   const setEffects = useStudioStore((s) => s.setEffects);

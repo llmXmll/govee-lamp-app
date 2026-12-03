@@ -123,6 +123,17 @@ describe('optimistic state and errors', () => {
 });
 
 describe('setProfile', () => {
+  test('subscribeProfile fires with the new profile on setProfile; unsubscribe stops it', () => {
+    const svc = createLampService();
+    const seen: number[] = [];
+    const off = svc.subscribeProfile((p) => seen.push(p.segments));
+    svc.setProfile({ ...H8076_PROFILE, segments: 14 });
+    expect(seen).toEqual([14]);
+    off();
+    svc.setProfile({ ...H8076_PROFILE, segments: 7 });
+    expect(seen).toEqual([14]);
+  });
+
   test('setProfile({...H8076_PROFILE, segments: 14}) notifies subscribers with state.segments of length 14 (old 7 kept, rest null)', async () => {
     const { svc } = await lampWith();
     await svc.setSegments([red, green, blue]);

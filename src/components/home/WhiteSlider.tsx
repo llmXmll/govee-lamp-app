@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { KELVIN_TRACK } from '@/components/color/palettes';
 import { Slider } from '@/components/color/Slider';
 import { Colors, Radius, Spacing } from '@/constants/theme';
-import { useLampState } from '@/hooks/useLamp';
+import { useLampProfile, useLampState } from '@/hooks/useLamp';
 import { lamp } from '@/lib/lamp/service';
 
 import { SectionTitle } from './SectionTitle';
@@ -14,6 +14,7 @@ const STEP = 100;
 const kelvin = (v: number) => `${Math.round(v)} K`;
 
 export function WhiteSlider() {
+  const lampProfile = useLampProfile();
   const state = useLampState();
   return (
     <View style={styles.section}>
@@ -23,8 +24,8 @@ export function WhiteSlider() {
           testID="home-white"
           label="Warm to cool"
           value={state.kelvin ?? DEFAULT_KELVIN}
-          min={lamp.profile.kelvin.min}
-          max={lamp.profile.kelvin.max}
+          min={lampProfile.kelvin.min}
+          max={lampProfile.kelvin.max}
           step={STEP}
           trackColors={KELVIN_TRACK}
           formatValue={kelvin}

@@ -189,4 +189,20 @@ describe('createRemoteLamp', () => {
     lamp.dispose();
     expect(cleared).toContain('h1');
   });
+  test('subscribeProfile fires when the hub capabilities change the profile (welcome, data) and on setProfile', () => {
+    const hub = createFakeHubClient();
+    const lamp = createRemoteLamp(hub, H8076_PROFILE);
+    const seen: number[] = [];
+    lamp.subscribeProfile((p) => seen.push(p.segments));
+    const caps14 = { ...DEFAULT_CAPABILITIES, razer: 'confirmed' as const, icCount: 14 as const };
+    hub.emit(welcomeMessage({ data: { ...SHARED_DATA, capabilities: caps14 } }));
+    expect(seen).toEqual([14]);
+    // the same capabilities again change nothing
+    hub.emit({ t: 'data', patch: { capabilities: caps14 } });
+    expect(seen).toEqual([14]);
+    hub.emit({ t: 'data', patch: { capabilities: DEFAULT_CAPABILITIES } });
+    expect(seen).toEqual([14, 7]);
+    lamp.setProfile({ ...H8076_PROFILE, segments: 14 });
+    expect(seen).toEqual([14, 7, 14]);
+  });
 });

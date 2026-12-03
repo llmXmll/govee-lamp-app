@@ -19,7 +19,7 @@ import { RoomLamp } from '@/components/lamp/RoomLamp';
 import { AppText, Button, Glyph, Icon, PressableScale, Screen, Sheet } from '@/components/ui';
 import { Colors, gutter, HitTarget, MaxContentWidth, Motion, Radius, ReducedMotionFadeMs, RoomLampArt, Spacing } from '@/constants/theme';
 import { useHubInfo } from '@/hooks/useHubInfo';
-import { useLampState } from '@/hooks/useLamp';
+import { useLampProfile, useLampState } from '@/hooks/useLamp';
 import { useLampLab } from '@/hooks/useLampLab';
 import type { RGB } from '@/lib/color';
 import { renderFrame } from '@/lib/engine/render';
@@ -53,12 +53,13 @@ export const LAB_REMOTE_LINE = 'Run Lamp Lab from the iPhone app with the hub of
 const PILL_DOT: Record<'running' | 'done' | 'idle', string> = { running: Colors.accent, done: Colors.text, idle: Colors.textFaint };
 
 export default function LabScreen() {
+  const lampProfile = useLampProfile();
   const router = useRouter();
   const { width: windowWidth } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const { available, progress, sheet, frame, last, runAll, runOne, stop } = useLampLab();
   const lampState = useLampState();
-  const segments = lamp.profile.segments;
+  const segments = lampProfile.segments;
   const remote = useHubInfo().mode === 'hub';
   const running = progress.running;
   const busy = running || !available;

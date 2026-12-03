@@ -3,7 +3,7 @@
  * the local one (direct mode: the iPhone talks to the lamp) or a remote one over the Mac hub
  * (remoteLamp.ts, remotePlayer.ts). Screens and hooks keep importing the same objects; `use()` swaps
  * the backend at runtime. Listeners survive a switch: they move to the new backend and get its
- * current state (and status) once right away.
+ * current state (and status, and profile when it differs) once right away.
  *
  * The lamp's setTransport, setStatus and setProfile always go to the local backend, which
  * connection.ts and register.ts keep driving: they never reach a remote backend, and while a remote
@@ -13,7 +13,7 @@
  * Pure: no React Native imports.
  */
 import type { Player, PlayerState } from '../engine/playerCore';
-import type { LampState } from '../govee/types';
+import type { LampProfile, LampState } from '../govee/types';
 import type { ConnectionStatus, LampService } from '../lamp/service';
 
 export type SwitchableLamp = LampService & {
@@ -53,7 +53,8 @@ export function createSwitchableLamp(local: LampService): SwitchableLamp {
   const state = relay<LampService, [LampState]>((b, fn) => b.subscribe(fn));
   const status = relay<LampService, [ConnectionStatus]>((b, fn) => b.subscribeStatus(fn));
   const takeover = relay<LampService, []>((b, fn) => b.subscribeTakeover(fn));
-  const relays = [state, status, takeover];
+  const profile = relay<LampService, [LampProfile]>((b, fn) => b.subscribeProfile(fn));
+  const relays = [state, status, takeover, profile];
   relays.forEach((r) => r.attach(local));
 
   return {
@@ -89,12 +90,15 @@ export function createSwitchableLamp(local: LampService): SwitchableLamp {
     refresh: () => current.refresh(),
     cancelSequence: () => current.cancelSequence(),
     subscribeTakeover: takeover.add,
+    subscribeProfile: profile.add,
     use(backend) {
       if (backend === current) return;
+      const before = current.profile;
       current = backend;
       relays.forEach((r) => r.attach(backend));
       state.fire(backend.getState());
       status.fire(backend.getStatus());
+      if (backend.profile !== before) profile.fire(backend.profile);
     },
     isRemote: () => current !== local,
   };

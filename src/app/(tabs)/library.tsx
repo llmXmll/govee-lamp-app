@@ -22,6 +22,7 @@ import {
   TextField,
 } from "@/components/ui";
 import { gutter, MaxContentWidth, Spacing } from "@/constants/theme";
+import { useLampProfile } from "@/hooks/useLamp";
 import { usePlayerState } from "@/hooks/usePlayer";
 import type { LightProgram } from "@/lib/engine/program";
 import { haptic } from "@/lib/haptics";
@@ -184,9 +185,10 @@ function FavoritesTab({
 }
 
 function ProgramsTab({ onDelete }: { onDelete: (p: LightProgram) => void }) {
+  const lampProfile = useLampProfile();
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(width, MaxContentWidth) - 2 * gutter(width);
-  const segments = lamp.profile.segments;
+  const segments = lampProfile.segments;
   const programs = useAppStore((s) => s.programs);
   const playing = usePlayerState();
   // Previews only tick while this tab is the one on screen.

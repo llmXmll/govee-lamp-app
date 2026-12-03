@@ -102,6 +102,11 @@ export interface LampService {
    */
   setProfile(p: LampProfile): void;
   /**
+   * Called with the new profile whenever it changes (setProfile; a remote backend's hub capabilities;
+   * a switch of backend). Screens read the profile through useLampProfile, which subscribes here.
+   */
+  subscribeProfile(fn: (p: LampProfile) => void): () => void;
+  /**
    * The lamp's one flash limiter (engine/flash.ts, FLASH_RULE), on the monotonicNow clock. The player
    * asks it through admitFrame for every frame it hands to sendFrame; the service asks it for a
    * sequence's output steps (the level the lamp state would show after the step, stepModel.ts;
@@ -338,9 +343,19 @@ class LampServiceImpl implements LampService {
     this.segmentBrightness = Array.from({ length: profile.segments }, () => 100);
   }
 
+  private profileListeners = new Set<(p: LampProfile) => void>();
+
+  subscribeProfile = (fn: (p: LampProfile) => void): (() => void) => {
+    this.profileListeners.add(fn);
+    return () => {
+      this.profileListeners.delete(fn);
+    };
+  };
+
   setProfile = (p: LampProfile): void => {
     const count = p.segments;
     this.profile = p;
+    for (const fn of [...this.profileListeners]) fn(p);
     this.segmentBrightness = Array.from({ length: count }, (_, i) => this.segmentBrightness[i] ?? 100);
     this.lastFrame = null; // the next frame goes out in full
     const segments = this.state.segments;
