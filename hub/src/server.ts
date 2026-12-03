@@ -1,7 +1,9 @@
 /**
  * The hub's web server: the built web app over HTTP, `/hub.json` for discovery, and one WebSocket
  * per client on `/ws`. A client says `hello` and gets `welcome` (the whole snapshot); from then on
- * its `call`s go through dispatch.ts and are always answered with a `result`.
+ * its `call`s go through dispatch.ts and are always answered with a `result`. A later hello with the
+ * same client id (after pairing) welcomes again; one with a different id is refused (a result with
+ * id 0), so a connection cannot shed its id to get a fresh AI allowance.
  *
  * Live broadcast to every welcomed client:
  * - `player` and `status` on every change; `lamp` at most PREVIEW_FPS times a second (frames change
@@ -386,6 +388,11 @@ export async function startHubServer(o: HubServerOptions): Promise<HubServer> {
       return;
     }
     if (msg.t === 'hello') {
+      // a connection keeps the client id of its first hello (the AI limit counts by it)
+      if (c.caller !== null && msg.clientId !== c.caller.clientId) {
+        send(c.ws, { t: 'result', id: 0, ok: false, error: DISPATCH_COPY.idChanged });
+        return;
+      }
       const first = c.caller === null;
       const name = cleanName(msg.name);
       const paired = msg.pairToken !== undefined && pairTokens.has(msg.pairToken);

@@ -24,7 +24,7 @@ function setup(key: string | null = 'sk-test') {
     now: () => now,
     ask,
   });
-  const call = (clientId: string, owner = false) => handler({ history: [], userText: 'hi', owner, clientId });
+  const call = (clientId: string, owner = false, address = `10.0.0.${clientId.length}-${clientId}`) => handler({ history: [], userText: 'hi', owner, clientId, address });
   return { handler, ask, call, store, advance: (ms: number) => (now += ms) };
 }
 
@@ -69,4 +69,28 @@ test('a non-owner gets 20 an hour, then the limit copy, then more once the hour 
 
   advance(60 * MIN);
   for (let i = 0; i < 20; i++) await expect(call('friend')).resolves.toBe(TURN);
+});
+
+test('a non-owner cannot get more by changing its client id: the same address shares the 20', async () => {
+  const { call, ask } = setup();
+  for (let i = 0; i < 10; i++) await expect(call(`id-${i}`, false, '192.168.1.5')).resolves.toBe(TURN);
+  // the same phone over IPv4-mapped IPv6 is the same address
+  for (let i = 10; i < 20; i++) await expect(call(`id-${i}`, false, '::ffff:192.168.1.5')).resolves.toBe(TURN);
+  await expect(call('fresh-id', false, '192.168.1.5')).rejects.toThrow("That's 20 AI messages this hour.");
+  await expect(call('fresh-id-2', false, '::FFFF:192.168.1.5')).rejects.toThrow("That's 20 AI messages this hour.");
+  expect(ask).toHaveBeenCalledTimes(20);
+  // a refused call does not count against the fresh client id elsewhere
+  await expect(call('fresh-id', false, '192.168.1.9')).resolves.toBe(TURN);
+});
+
+test('the client id limit holds across addresses too', async () => {
+  const { call } = setup();
+  for (let i = 0; i < 20; i++) await expect(call('roamer', false, `192.168.1.${i + 10}`)).resolves.toBe(TURN);
+  await expect(call('roamer', false, '192.168.1.200')).rejects.toThrow("That's 20 AI messages this hour.");
+});
+
+test('the owner is not counted against its address', async () => {
+  const { call } = setup();
+  for (let i = 0; i < 25; i++) await call('mac', true, '192.168.1.2');
+  await expect(call('friend', false, '192.168.1.2')).resolves.toBe(TURN);
 });

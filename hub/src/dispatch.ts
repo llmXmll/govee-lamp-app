@@ -35,6 +35,7 @@ export const DISPATCH_COPY = {
   wrongCode: 'That pairing code is not right.',
   tooManyCodes: 'Too many wrong codes. Restart the hub for a new one.',
   failed: 'Something went wrong on the hub.',
+  idChanged: 'This connection already has an id. Reload the page.',
   tooLong: 'That message is too long.',
 };
 
@@ -45,7 +46,7 @@ export const AI_MAX_HISTORY = 20;
 /** Wrong pairing codes allowed per address until the hub restarts (the code is 6 digits). */
 export const MAX_PAIR_TRIES = 10;
 
-export type AiHandler = (input: { history: ChatMessage[]; userText: string; owner: boolean; clientId: string }) => Promise<AssistantTurn>;
+export type AiHandler = (input: { history: ChatMessage[]; userText: string; owner: boolean; clientId: string; address: string }) => Promise<AssistantTurn>;
 
 /** The hub's secrets file (secrets.ts); owner only. A value never goes back to a client. */
 export interface HubSecrets {
@@ -282,7 +283,7 @@ export function createDispatcher(o: DispatcherOptions): Dispatcher {
         ({ text, actions, suggestions, error }) => text.length > AI_MAX_CHARS || JSON.stringify({ actions, suggestions, error }).length > AI_MAX_CHARS,
       );
       if (tooLong) return fail(DISPATCH_COPY.tooLong);
-      return { ok: true, value: await o.ai({ history: chat, userText, owner: caller.owner, clientId: caller.clientId }) };
+      return { ok: true, value: await o.ai({ history: chat, userText, owner: caller.owner, clientId: caller.clientId, address: caller.address }) };
     }),
 
     'hub.release': withArgs(None, async () => {

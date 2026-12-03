@@ -341,6 +341,28 @@ test('secrets go to the secrets file (owner only, value never sent back); ai.ask
   expect(secrets.get('anthropicApiKey')).toBe('sk-ant-1');
 });
 
+test('a hello that changes the client id after welcome is refused; the AI handler gets the caller address', async () => {
+  const asked: { clientId: string; address: string }[] = [];
+  const s = await start({
+    isLocal: () => false,
+    ai: async ({ clientId, address }) => {
+      asked.push({ clientId, address });
+      return { reply: 'Hi.', actions: [] };
+    },
+  });
+  const friend = await connect(s.port, { clientId: 'f', name: 'Rahul' });
+  const welcomes = () => friend.messages.filter((m) => m.t === 'welcome').length;
+  // the same id again (a reconnect hello, or after pairing) is fine
+  friend.send({ t: 'hello', clientId: 'f', name: 'Rahul' });
+  await friend.next('welcome', () => welcomes() >= 2);
+  friend.send({ t: 'hello', clientId: 'someone-else', name: 'Rahul' });
+  await friend.next('result', (m) => m.id === 0 && m.ok === false);
+  expect(welcomes()).toBe(2);
+  expect(await friend.call(1, 'ai.ask', [], 'hi')).toMatchObject({ ok: true });
+  expect(asked.at(-1)?.clientId).toBe('f');
+  expect(asked.at(-1)?.address).toMatch(/127\.0\.0\.1/);
+});
+
 test('a paired phone stays owner after a hub restart (tokens in the data dir)', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lamp-hub-data-'));
   dirs.push(dir);
