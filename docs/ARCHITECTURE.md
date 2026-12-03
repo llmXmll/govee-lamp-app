@@ -75,6 +75,7 @@ export interface LampService {
   readonly profile: LampProfile;
   setProfile(p: LampProfile): void;           // Lamp Lab measured the lamp (applyCapabilities): replaces profile,
                                               // cuts or pads state.segments with null, notifies state subscribers
+  subscribeProfile(fn: (p: LampProfile) => void): () => void;  // every profile change (setProfile, hub capabilities, backend switch)
   getState(): LampState;                      subscribe(fn: (s: LampState) => void): () => void;
   getStatus(): ConnectionStatus;              subscribeStatus(fn: (s: ConnectionStatus) => void): () => void;
   getTransport(): LampTransport | null;
@@ -330,6 +331,99 @@ lamp service (optimistic state, frame diffing). `npm run typecheck` must pass.
 - Install guide for the owner: `docs/INSTALL.md` (Sideloadly, free Apple ID, Developer Mode on iPhone,
   trust the developer profile, Local Network permission, LAN Control on in the Govee app, 7-day refresh).
 
+## The Mac hub (browser and remote control)
+
+Spec: `docs/superpowers/specs/2026-12-03-browser-hub-design.md`. A small Node program on the owner's
+Mac is the **only lamp streamer**. Browsers on the home Wi-Fi, and the iPhone app when it finds the
+hub, are **remote controllers** of it: they never send frames to the lamp. This keeps the lamp's
+rules on one clock (40 frames/s best, 120 ms arm settle, re-arm only after a 30 s rest, repeated
+frames skipped; a second arm blanks the real lamp).
+
+### `hub/` (plain Node, bundled to one file)
+
+```
+hub/src/main.ts        entry: flags, data dir, lamp core, web server, AI, prints link + QR + pairing code
+hub/src/lampCore.ts    the one streamer: LAN client on a Node UDP socket, store, lamp service, player,
+                       arm marker <dataDir>/hub-armed, status check before the first arm, 30 s watchdog,
+                       release() (hub.release) and stop() (one disarm)
+hub/src/server.ts      HTTP (the built web app, /hub.json for discovery) + WebSocket /ws: hello/welcome,
+                       call/result, live broadcasts (player, status, lamp and frame at PREVIEW_FPS, data, people, activity)
+hub/src/dispatch.ts    each HubMethod: args checked with zod, OWNER_ONLY refused for non-owners
+hub/src/ai.ts          ai.ask with the owner's key; 20 per rolling hour per non-owner, counted by client id
+                       and by remote address; owner unlimited
+hub/src/owner.ts       owner by address (loopback / the Mac's own addresses, same-origin, Host names the Mac)
+hub/src/secrets.ts     secrets.json and pair-tokens.json, mode 0600, values never leave the hub
+hub/src/fileStorage.ts the store on disk: <dataDir>/data.json, atomic writes
+hub/src/lifecycle.ts   Node version check, SIGINT/SIGTERM/SIGHUP -> one stop (server, disarm, flush)
+hub/src/udpNode.ts     UdpSocket over dgram, unicast only
+hub/src/testPorts.ts   TEST ONLY: LAMP_HUB_TEST_PORTS points the LAN client at a fake lamp
+hub/test/              jest: fake lamp (fakeLamp.ts) and fake clock; bundle.test.ts builds the bundle
+                       with react-native, expo and AsyncStorage absent
+```
+
+- **Flags**: `--port 8080`, `--lamp-ip 192.168.1.66`, `--data-dir ~/.lamp-studio`, `--web <folder>`
+  (default `web/` beside the bundle, else `./dist-web` in the repo).
+- **Data dir** (`~/.lamp-studio/`): `data.json` (shared store), `secrets.json`, `pair-tokens.json`,
+  `hub-armed` (present while this hub has the lamp armed).
+- **Run**: `npm run hub` (build + run from the repo), `npm run hub:build` (`hub/dist/lamp-hub.mjs`),
+  `npm run hub:package` (web export + hub bundle -> `dist-hub/lamp-hub.zip` with `lamp-hub.mjs`,
+  `web/`, `Start Lamp Hub.command` and `README.md`). On the Mac the owner double-clicks
+  **Start Lamp Hub.command** (runs `node lamp-hub.mjs`; `caffeinate` keeps the Mac awake).
+- Hub code imports no React Native, Expo or AsyncStorage; it reuses the app's pure modules
+  (`govee/lan.ts`, `packets`, `capabilities`, `engine/playerCore`, `store/storeCore`, `lamp/service`).
+
+### `src/lib/hub/*` (the app side; pure except mode/session)
+
+```
+protocol.ts     the wire: HubMessage / ClientMessage (zod), HubMethod, OWNER_ONLY, SharedData,
+                HUB_PORT 8080, HUB_WS_PATH /ws, PREVIEW_FPS 10, AI_PER_HOUR 20. Pure.
+client.ts       WebSocket client: hello on open, call() with ids and timeouts, backoff reconnect
+                (0.5, 1, 2, 4 s), reconnectNow(), getInfo()/subscribeInfo(), on(type); a throwing
+                listener is logged and the others still run
+remoteLamp.ts   LampService over the hub: optimistic controls, hub lamp/status mirrored, the profile
+                from the hub's capabilities (subscribeProfile), per-group holds
+remotePlayer.ts Player over the hub: play by id (built-in or stored) or whole (drafts), mirrors `player`
+hold.ts         HOLD_MS 300: while this client's call is in flight and 300 ms after, a hub broadcast
+                leaves that value as shown; createHoldTimer applies the held-back broadcast when the
+                hold ends (retrying if the timer fires early)
+storeSync.ts    the store follows the hub's shared data; shared writes go to the hub; per-device keys
+                (chat, connection, onboarding, haptics) stay local
+switchable.ts   the app's `lamp` and `player` singletons as switches between the local and remote
+                backends; listeners (state, status, takeover, profile) follow the switch
+session.ts      identity (client id, name, pair token), enterHub / leaveHub / releaseHub, callHub
+findHub.ts      GET http://<host>:8080/hub.json: the saved address, then the lamp IP's /24 (unicast)
+mode.ts         iPhone: hub or direct mode on start and on each foreground (registers govee/register.ts)
+mode.web.ts     browser: always a remote of the hub that served the page; never direct
+```
+
+### Remote vs direct mode
+
+- **Browser**: always remote (`mode.web.ts`), at `ws(s)://<page host>/ws`.
+- **iPhone** (`mode.ts`, setting "Use the Mac hub", per device, default on): the saved hub is asked
+  first (500 ms); found -> **remote mode** (`enterHub` stops and disconnects the phone's own stream
+  first). Not found -> **direct mode** at once (exactly the app without a hub) while the /24 is swept in
+  the background; a hub found later takes over. A phone that was in remote mode keeps asking the saved
+  hub for 5 s (the reconnect banner stays) before it goes direct. A hub lost while the app is open is
+  never left by itself: the client keeps reconnecting and the banner shows it.
+- **No second streamer**: in direct mode the LAN transport reads the lamp's `status` before its first
+  arm (`armCheck` in `lan.ts`); a lamp armed by someone else is not armed again and the status says
+  "The Mac hub is driving the lamp." The hub does the same in reverse ("The iPhone app is driving the
+  lamp."). Switching "Use the Mac hub" off sends `hub.release` first (reconnecting at once if needed,
+  at most 2 s): the hub stops, disarms and waits until the lamp reads "not armed".
+- Screens read the lamp profile through `useLampProfile()` (never `lamp.profile` in render: the React
+  Compiler memoizes such reads), so a 14-zone profile from the hub reaches every screen.
+
+### Owner rules
+
+- Owner = a browser on the Mac itself (loopback or one of the Mac's addresses, with no Origin or the
+  hub's own, and a Host that names the Mac), or a client that entered the pairing code from the hub's
+  Terminal (`hub.pair`; the token is saved so a paired phone stays owner across restarts).
+- Owner only (`OWNER_ONLY`): `secrets.set`, `secrets.has`, `store.importData`; the app hides those rows
+  for non-owners. Lamp Lab is hidden in hub mode (it talks to the lamp directly: run it from the iPhone
+  app with the hub off). Everything else is free for all: no locks, the latest call wins.
+- AI: the hub runs the call with the owner's key; non-owners get 20 messages per rolling hour, counted
+  by client id and by network address; a connection cannot change its client id after its first hello.
+
 ## Addendum: contract details fixed by the v1 plan (2026-12-01)
 
 These were open in the sections above and are now decided. The stub files in `src/lib` carry the exact
@@ -350,7 +444,7 @@ signatures; `docs/superpowers/plans/2026-12-01-lamp-studio-v1.md` says which tas
 - **Frames and brightness.** `renderFrame` returns `brightness` = the program's brightness (1-100) or 100
   when unset; layer/keyframe brightness scales colors. The player sends frames with the lamp's current
   brightness when `program.brightness` is unset ("leave as is").
-- **Hooks** (`src/hooks`): `useLampState(svc?)`, `useConnectionStatus(svc?)`, `usePlayerState(p?)`,
+- **Hooks** (`src/hooks`): `useLampState(svc?)`, `useConnectionStatus(svc?)`, `useLampProfile(svc?)`, `usePlayerState(p?)`,
   `usePreviewFrame(opts?)` -> `{ colors, brightness, on }`, `useChatStatus(c?)`, `useSecret(name)` ->
   `{ value, loading, save }`, `useStoreHydrated()`.
 - **Chat.** The AI screen only calls `chat.send(text)` / `chat.cancel()` and reads `useChatStatus()`.
