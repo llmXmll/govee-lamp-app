@@ -19,6 +19,11 @@
  *   (arm, 100 ms, stream), a held look is re-sent every 30 s, and any other look (colour, white,
  *   scene, music, raw, power) disarms it first. Brightness goes as the documented `brightness`
  *   command, which the channel survives.  // DEVICE-CHECK L14
+ * - With `armCheck` (the iPhone app in direct mode), the lamp's `status` is read before this
+ *   transport's first arm (unless this app armed it, `armCheck.armedHere()`): a lamp armed by
+ *   someone else (the Mac hub) is not armed again (a second arm blanks it). Nothing razer is sent,
+ *   `onArmedElsewhere` fires and `status` is asked again only after armCheckRetryMs. No reply
+ *   (unknown on the H8076, DEVICE-CHECK L7) arms as before.
  * - The cadence timer keeps the rate against a timeline (a late timer does not push the frames
  *   after it), and the paced queue's floor is half a period, so a late tick is sent, not queued.
  * - Every call settles or rejects within LAN_TIMING.callTimeoutMs (5000 ms).
@@ -48,6 +53,7 @@ import {
   lan,
   music as musicFrame,
   parseDevStatus,
+  parseStatusArmed,
   razerArm,
   razerColors,
   razerDisarm,
@@ -91,7 +97,21 @@ export interface LanTransportOptions {
   clearTimer?: typeof clearTimeout;
   /** Builds the easer with the transport's `admit` and `sendIntervalMs`. Default: createFrameEaser (easing.ts). */
   createEaser?: (o: FrameEaserOptions) => FrameEaser;
+  /** Direct mode on the iPhone: read the lamp's arm state before the first arm (see the header). */
+  armCheck?: ArmCheck;
 }
+
+/** The iPhone app's guard against a second streamer (the Mac hub) when it drives the lamp directly. */
+export interface ArmCheck {
+  /** This app armed the lamp's razer channel (kept across transports: a reconnect is still this app). */
+  armedHere(): boolean;
+  setArmedHere(armed: boolean): void;
+  /** The lamp is armed by someone else: this transport does not stream. */
+  onArmedElsewhere(): void;
+}
+
+/** Status detail while another streamer (the Mac hub) has the lamp armed. */
+export const ARMED_ELSEWHERE = 'The Mac hub is driving the lamp.';
 
 export type LanTransport = LampTransport & {
   readonly ip: string;
@@ -121,6 +141,8 @@ export const LAN_TRANSPORT_TIMING = {
   razerHoldRetryMs: 50,
   /** After the razer arm before the first colour frame (§5.3 rule 1: at least 100 ms). */
   armSettleMs: 120,
+  /** armCheck: after the lamp was found armed elsewhere, `status` is asked again after this long. */
+  armCheckRetryMs: 5000,
   /** Between two warnings from frame(). */
   warnEveryMs: 10_000,
   /** The frame path's floor and ceiling when the gate is closed: the service's tick with and without the cloud. */
@@ -262,6 +284,10 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
   let lookColors: RGB[] | null = null;
   /** When the cadence's latest tick (run or pending) was due on its timeline. */
   let cadenceDueAt: number | null = null;
+  /** armCheck: the lamp's status said nobody else armed it (or did not answer); asked once per transport. */
+  let armChecked = false;
+  /** armCheck: when the lamp was last found armed elsewhere. */
+  let armRefusedAt: number | null = null;
 
   const streamOpen = () => razerOpen(caps()) || ptRealOpen(caps());
   const sendHz = () => streamHz(caps());
@@ -431,13 +457,33 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
   // razer (DreamView), once Lamp Lab confirmed it
   // ---------------------------------------------------------------------------
 
+  /** armCheck: resolves when this transport may arm; rejects ARMED_ELSEWHERE while someone else has the lamp armed. */
+  async function checkArm(): Promise<void> {
+    const c = o.armCheck;
+    if (!c || armChecked || c.armedHere()) return;
+    if (armRefusedAt !== null && now() - armRefusedAt < LAN_TRANSPORT_TIMING.armCheckRetryMs) throw new LampError(ARMED_ELSEWHERE, 'unknown');
+    const reply = await client.request(ip, lan.status(), LAN_TRANSPORT_TIMING.verifyReplyMs).catch(() => null);
+    if (reply && parseStatusArmed(reply) === true && !c.armedHere()) {
+      armRefusedAt = now();
+      c.onArmedElsewhere();
+      throw new LampError(ARMED_ELSEWHERE, 'unknown');
+    }
+    armChecked = true;
+  }
+
   /** Arms the channel once and waits out the settle; a second caller shares the arm in flight. */
   function ensureArmed(): Promise<void> {
     if (!armPromise) {
       const generation = armGeneration;
-      const arming = client
-        .send(ip, lan.razer(razerArm()), { owner: transport })
-        .then(() => delay(LAN_TRANSPORT_TIMING.armSettleMs))
+      const arming = checkArm()
+        .then(() => {
+          if (generation !== armGeneration) throw notConnected();
+          return client.send(ip, lan.razer(razerArm()), { owner: transport });
+        })
+        .then(() => {
+          o.armCheck?.setArmedHere(true);
+          return delay(LAN_TRANSPORT_TIMING.armSettleMs);
+        })
         .then(() => {
           if (generation === armGeneration) armed = true;
         });
@@ -461,7 +507,10 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
     rearm = false;
     if (!wasArming) return;
     endStream();
-    if (connected) void client.send(ip, lan.razer(razerDisarm()), { owner: transport }).catch(warn);
+    if (connected) {
+      o.armCheck?.setArmedHere(false);
+      void client.send(ip, lan.razer(razerDisarm()), { owner: transport }).catch(warn);
+    }
   }
 
   /** One zone colour per razer zone from the painted colours; zone 0 at the end `razerOrder` says. */

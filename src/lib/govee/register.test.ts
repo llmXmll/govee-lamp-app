@@ -134,6 +134,20 @@ describe('lanFactory', () => {
     expect(o.maxFps?.()).toBe(12);
   });
 
+  test('direct mode guards the arm: the mark survives a new transport, and a lamp armed elsewhere says the Mac hub drives it', async () => {
+    load();
+    const { deps, lanOptions } = lanDeps();
+    await reg.lanFactory(deps)(ctx({ ip: LAMP.ip, device: LAMP.device }));
+    await reg.lanFactory(deps)(ctx({ ip: LAMP.ip, device: LAMP.device }));
+    const [a, b] = [lanOptions[0]!.armCheck!, lanOptions[1]!.armCheck!];
+    expect(a.armedHere()).toBe(false);
+    a.setArmedHere(true);
+    expect(b.armedHere()).toBe(true); // a reconnect inside the app is still this app's arm
+    b.setArmedHere(false);
+    b.onArmedElsewhere();
+    expect(service.lamp.getStatus().detail).toBe('The Mac hub is driving the lamp.');
+  });
+
   test('a Govee key in ctx.secrets -> the LAN transport gets a cloud fallback; no key -> fallback null', async () => {
     load();
     const { deps, lanOptions, cloudOptions } = lanDeps();

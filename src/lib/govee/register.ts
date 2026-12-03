@@ -20,6 +20,9 @@
  *   it is found at another address, the stored IP follows it and the lamp reconnects (a lamp that is
  *   switched off, or Wi-Fi that is still waking, changes nothing). Then the lamp state is refreshed.
  * - A capabilities change re-lays the profile.
+ * - Direct mode never arms over another streamer: each LAN transport gets DIRECT_ARM_CHECK (lan.ts
+ *   reads the lamp's `status` before its first arm). Whether this app armed the lamp is kept here,
+ *   across transports; a lamp armed elsewhere shows ARMED_ELSEWHERE in the status detail.
  */
 import { AppState, type AppStateStatus } from 'react-native';
 
@@ -30,7 +33,7 @@ import { useAppStore } from '../store/store';
 import { applyCapabilities, type LampCapabilities } from './capabilities';
 import { createCloudTransport, type CloudTransport } from './cloud';
 import { discoverLamps, isLanAvailable, probeLamp } from './discoveryApp';
-import { createLanTransport } from './lan';
+import { ARMED_ELSEWHERE, createLanTransport, type ArmCheck } from './lan';
 import { getLanClient } from './lanShared';
 import { H8076_PROFILE, isSupportedSku } from './profile';
 import { LampError, type DiscoveredLamp, type SegmentColor } from './types';
@@ -42,6 +45,17 @@ export const LAN_FACTORY_TIMING = {
   /** The sweep for a known device id after a silent probe. */
   sweepMs: 4000,
 } as const;
+
+/** This app armed the lamp's razer channel (cleared when it disarms); kept across LAN transports. */
+let armedHere = false;
+
+const DIRECT_ARM_CHECK: ArmCheck = {
+  armedHere: () => armedHere,
+  setArmedHere: (armed) => {
+    armedHere = armed;
+  },
+  onArmedElsewhere: () => lamp.setStatus({ detail: ARMED_ELSEWHERE }),
+};
 
 /** Segment-colour groups one cloud paint may carry (Task 5 review: 6 s slot, 15 s drop). */
 export const MAX_CLOUD_GROUPS = 3;
@@ -134,6 +148,7 @@ export function lanFactory(deps: Partial<LanFactoryDeps> = {}): TransportFactory
       caps: () => useAppStore.getState().capabilities,
       maxFps: () => useAppStore.getState().settings.maxFps,
       fallback: key ? buildCloud(d, key, device) : null,
+      armCheck: DIRECT_ARM_CHECK,
     });
   };
 }
