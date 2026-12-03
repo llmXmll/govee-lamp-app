@@ -75,10 +75,14 @@ describe('Lamp Lab screen', () => {
     mockHub.mode = 'hub';
     set({ available: true });
     await render(<LabScreen />);
-    expect(screen.getByTestId('lab-caption')).toHaveTextContent('Run Lamp Lab from the iPhone app with the hub off.');
-    expect(screen.getByTestId('lab-run-all')).toBeDisabled();
-    await fireEvent.press(screen.getByTestId(`lab-row-${LAB_ORDER[0]}`));
-    expect(mockLab.runOne).not.toHaveBeenCalled();
+    expect(screen.getByTestId('lab-remote')).toHaveTextContent('Run Lamp Lab from the iPhone app with the hub off.');
+    expect(screen.getByText('Lamp Lab')).toBeOnTheScreen();
+    expect(screen.getByTestId('lab-close')).toBeOnTheScreen();
+    expect(screen.queryByTestId('lab-run-all')).toBeNull();
+    expect(screen.queryByTestId('lab-stop')).toBeNull();
+    expect(screen.queryByTestId('lab-rows')).toBeNull();
+    for (const id of LAB_ORDER) expect(screen.queryByTestId(`lab-row-${id}`)).toBeNull();
+    expect(screen.queryByTestId('lab-hero')).toBeNull();
   });
 
   it('on web or without a LAN lamp: the sweep, disabled buttons, the webOnly caption and seven waiting rows', async () => {

@@ -71,9 +71,9 @@ type KeyHome = 'device' | 'hub' | 'both';
  * Secure text field with Save (and Remove once set); the value only ever goes to setSecret. A Keychain
  * failure shows its reason under the buttons and the row is usable again (busy cleared).
  */
-function SecretEditor({ name, label, placeholder, home, testID }: { name: SecretName; label: string; placeholder: string; home: KeyHome; testID: string }) {
+function SecretEditor({ name, label, placeholder, home, askMac, testID }: { name: SecretName; label: string; placeholder: string; home: KeyHome; askMac: boolean; testID: string }) {
   const own = useSecret(name);
-  const mac = useHubSecret(name, home === 'hub');
+  const mac = useHubSecret(name, askMac);
   const secret = {
     value: home === 'hub' ? (mac.set ? 'set' : null) : own.value,
     save: async (value: string | null) => {
@@ -149,7 +149,9 @@ export default function SettingsScreen() {
   const ownRows = web ? owner : true;
   const keyHome: KeyHome = !remote ? 'device' : web ? 'hub' : hub.owner ? 'both' : 'device';
   const anthropicKey = useSecret('anthropicApiKey');
-  const macKey = useHubSecret('anthropicApiKey', keyHome === 'hub');
+  /** Whether the Mac's keys can be asked about: its owner, connected (asked again after each reconnect). */
+  const askMac = keyHome === 'hub' && hub.connected && hub.owner;
+  const macKey = useHubSecret('anthropicApiKey', askMac);
   const [open, setOpen] = useState<Section | null>(null);
   const [exported, setExported] = useState('');
   const [importText, setImportText] = useState('');
@@ -237,7 +239,7 @@ export default function SettingsScreen() {
       {ownRows ? (
         <SettingsGroup title="AI">
           <SettingsRow first testID="settings-anthropic-key-row" icon={ICONS.key} title="Claude API key" subtitle={masked && keyHome !== 'hub' ? 'Key saved' : undefined} value={masked ?? 'Not set'} valueMono={!!masked && keyHome !== 'hub'} onPress={() => toggle('key')} expanded={open === 'key'}>
-            <SecretEditor name="anthropicApiKey" label="Claude API key" placeholder="sk-ant-…" home={keyHome} testID="settings-anthropic-key" />
+            <SecretEditor name="anthropicApiKey" label="Claude API key" placeholder="sk-ant-…" home={keyHome} askMac={askMac} testID="settings-anthropic-key" />
             <AppText variant="caption" color="textDim">
               {keyNote}
             </AppText>
@@ -288,9 +290,9 @@ export default function SettingsScreen() {
       {ownRows ? (
         <SettingsGroup title="Advanced">
           <SettingsRow first testID="settings-advanced-row" icon={ICONS.advanced} title="Govee cloud & GitHub" subtitle="Optional keys" onPress={() => toggle('advanced')} expanded={open === 'advanced'}>
-            <SecretEditor name="goveeApiKey" label="Govee cloud API key" placeholder="From the Govee app, About us" home={keyHome} testID="settings-govee-key" />
+            <SecretEditor name="goveeApiKey" label="Govee cloud API key" placeholder="From the Govee app, About us" home={keyHome} askMac={askMac} testID="settings-govee-key" />
             <TextField testID="settings-github-repo" label="GitHub repo for ideas" value={settings.githubRepo ?? ''} onChangeText={(v) => setSettings({ githubRepo: v.trim() || null })} placeholder="owner/repo" autoCapitalize="none" />
-            <SecretEditor name="githubToken" label="GitHub token" placeholder="ghp_…" home={keyHome} testID="settings-github-token" />
+            <SecretEditor name="githubToken" label="GitHub token" placeholder="ghp_…" home={keyHome} askMac={askMac} testID="settings-github-token" />
           </SettingsRow>
         </SettingsGroup>
       ) : null}

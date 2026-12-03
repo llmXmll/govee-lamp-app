@@ -26,16 +26,19 @@ export type ScreenProps = {
  * Standard screen frame: dark background, safe areas, optional large title, centered max width.
  * Content starts on the screen gutter (16 pt, 20 pt from 414 pt wide), the native large title's edge.
  * The scroll view keeps iOS's rubber-band bounce.
- * While the Mac hub is lost (hub mode only), tab screens show the reconnect banner under the title
- * and everything below dims and takes no touches (`${testID}-body`), until the hub answers.
+ * While the Mac hub is lost (hub mode only), every screen shows the reconnect banner under its
+ * header. On tab screens everything below (`${testID}-body`) dims and takes no touches until the
+ * hub answers; the header stays in reach. Pushed pages carry their close control in the body, so
+ * theirs stays as it is: the banner says why nothing answers, and the way back works.
  */
 export function Screen({ children, title, subtitle, headerRight, scroll = true, tabBar = true, contentStyle, testID }: ScreenProps) {
   const { width } = useWindowDimensions();
   const lost = hubLost(useHubInfo());
-  const dim = useSharedValue(lost ? LOST_OPACITY : 1);
+  const off = lost && tabBar;
+  const dim = useSharedValue(off ? LOST_OPACITY : 1);
   useEffect(() => {
-    dim.set(withSpring(lost ? LOST_OPACITY : 1, Motion.gentle));
-  }, [lost, dim]);
+    dim.set(withSpring(off ? LOST_OPACITY : 1, Motion.gentle));
+  }, [off, dim]);
   const dimmed = useAnimatedStyle(() => ({ opacity: dim.get() }));
   // headerRight shares the title's row only: the one-line description under it keeps the full width.
   const header = title ? (
@@ -63,8 +66,8 @@ export function Screen({ children, title, subtitle, headerRight, scroll = true, 
   const body = (
     <>
       {header}
-      {tabBar ? <HubBanner visible={lost} gap={Spacing.lg} /> : null}
-      <Animated.View testID={testID ? `${testID}-body` : undefined} pointerEvents={lost ? 'none' : 'auto'} style={[styles.body, scroll ? null : styles.fill, dimmed]}>
+      <HubBanner visible={lost} gap={Spacing.lg} />
+      <Animated.View testID={testID ? `${testID}-body` : undefined} pointerEvents={off ? 'none' : 'auto'} style={[styles.body, scroll ? null : styles.fill, dimmed]}>
         {children}
       </Animated.View>
     </>

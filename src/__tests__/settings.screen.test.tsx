@@ -111,6 +111,36 @@ describe('Settings, a friend in the browser', () => {
   });
 });
 
+describe('Settings and the Mac\'s keys', () => {
+  beforeEach(() => setOS('web'));
+
+  it('a friend never asks the hub about its keys', async () => {
+    mockHub.info = FRIEND;
+    await render(<SettingsScreen />);
+    expect(mockMode.callHub).not.toHaveBeenCalled();
+  });
+
+  it('the owner asks once connected, and again after a reconnect', async () => {
+    mockMode.callHub.mockImplementation(async (method: string) => (method === 'secrets.has' ? true : undefined));
+    mockHub.info = { ...FRIEND, owner: true, connected: false };
+    const view = await render(<SettingsScreen />);
+    expect(mockMode.callHub).not.toHaveBeenCalled();
+    expect(screen.getByTestId('settings-anthropic-key-row-value')).toHaveTextContent('Not set');
+
+    mockHub.info = { ...FRIEND, owner: true };
+    await view.rerender(<SettingsScreen />);
+    expect(await screen.findByText('On your Mac')).toBeOnTheScreen();
+    expect(mockMode.callHub).toHaveBeenCalledTimes(1);
+
+    mockHub.info = { ...FRIEND, owner: true, connected: false };
+    await view.rerender(<SettingsScreen />);
+    mockHub.info = { ...FRIEND, owner: true };
+    await view.rerender(<SettingsScreen />);
+    expect(await screen.findByText('On your Mac')).toBeOnTheScreen();
+    expect(mockMode.callHub).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('Settings, the owner in the browser', () => {
   beforeEach(() => {
     setOS('web');

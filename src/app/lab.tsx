@@ -5,8 +5,8 @@
  * progress bar. Below: Run all tests / Stop, the seven probe rows in LAB_ORDER (tap one to redo
  * just that probe), the footer and the last run time. Questions and the streaming confirmation
  * open on a Sheet. All lamp work is useLampLab's; this file only shows it.
- * In hub mode the Lab is not offered (its probes talk to the lamp directly, the hub holds it): the
- * buttons and rows are off and one line says where it runs.
+ * In hub mode the Lab is not offered (its probes talk to the lamp directly, the hub holds it): no
+ * hero, buttons or rows, only the title, Close and one line that says where it runs.
  */
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -61,7 +61,7 @@ export default function LabScreen() {
   const segments = lamp.profile.segments;
   const remote = useHubInfo().mode === 'hub';
   const running = progress.running;
-  const busy = running || !available || remote;
+  const busy = running || !available;
 
   const [now, setNow] = useState(() => Date.now());
   const [planned, setPlanned] = useState(LAB_ORDER.length);
@@ -107,7 +107,7 @@ export default function LabScreen() {
   const barStyle = useAnimatedStyle(() => ({ width: `${bar.get() * 100}%` }));
 
   const pill = heroPill(progress, last, now);
-  const caption = remote ? LAB_REMOTE_LINE : !available ? LAB_COPY.webOnly : !running && progress.step ? progress.step : null;
+  const caption = !available ? LAB_COPY.webOnly : !running && progress.step ? progress.step : null;
   const renderHeight = heroWidth / RoomLampArt.lg.aspect;
   const cropTop = HERO_HEIGHT / 2 - BAR_CENTRE * renderHeight;
 
@@ -129,17 +129,24 @@ export default function LabScreen() {
     else stop();
   };
 
+  const close = (
+    <PressableScale testID="lab-close" accessibilityLabel="Close" onPress={back} style={styles.close}>
+      <Icon name="xmark" size={CLOSE_GLYPH} color={Colors.textDim} />
+    </PressableScale>
+  );
+
+  if (remote) {
+    return (
+      <Screen testID="lab-screen" title="Lamp Lab" subtitle="What your lamp can really do" tabBar={false} headerRight={close}>
+        <AppText testID="lab-remote" color="textDim">
+          {LAB_REMOTE_LINE}
+        </AppText>
+      </Screen>
+    );
+  }
+
   return (
-    <Screen
-      testID="lab-screen"
-      title="Lamp Lab"
-      subtitle="What your lamp can really do"
-      tabBar={false}
-      headerRight={
-        <PressableScale testID="lab-close" accessibilityLabel="Close" onPress={back} style={styles.close}>
-          <Icon name="xmark" size={CLOSE_GLYPH} color={Colors.textDim} />
-        </PressableScale>
-      }>
+    <Screen testID="lab-screen" title="Lamp Lab" subtitle="What your lamp can really do" tabBar={false} headerRight={close}>
       <View testID="lab-hero" style={styles.hero} onLayout={onHeroLayout}>
         <View style={[styles.render, { top: cropTop }]}>
           <RoomLamp testID="lab-hero-lamp" colors={heroColors} brightness={heroBrightness} on={heroOn} size="lg" exposure="stage" animatedFrame={heroFrame} />
