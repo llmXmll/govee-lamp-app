@@ -1,0 +1,173 @@
+/**
+ * @jest-environment node
+ *
+ * The hub's lamp core against a fake lamp on 127.0.0.1, real UDP and real timers (Review Focus 1
+ * and 5). Timings carry the brief's tolerances: 40 frames a second gives 50-70 frames in 1.5 s and
+ * no gap over 75 ms (three periods) once the stream runs.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+import { razerColors } from '../../src/lib/govee/packets';
+import type { Frame } from '../../src/lib/govee/types';
+import { createFileStorage } from '../src/fileStorage';
+import { createHubLamp, HUB_LAMP_COPY, type HubLamp, type HubLampOptions } from '../src/lampCore';
+import { createNodeUdpSocket } from '../src/udpNode';
+import { startFakeLamp, type FakeLamp, type RazerRecord } from './fakeLamp';
+
+jest.setTimeout(5000);
+
+const BLOOD_MOON = 'builtin-red-blood-moon';
+const ANIMATED = 'builtin-rainbow-flow';
+const OTHER_ANIMATED = 'builtin-ocean-wave';
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+async function until(check: () => boolean, timeoutMs: number): Promise<void> {
+  const end = Date.now() + timeoutMs;
+  while (!check()) {
+    if (Date.now() > end) throw new Error('condition not met in time');
+    await sleep(10);
+  }
+}
+
+let fake: FakeLamp | null = null;
+const hubs: HubLamp[] = [];
+
+afterEach(async () => {
+  for (const h of hubs.splice(0)) await h.stop();
+  await fake?.close();
+  fake = null;
+});
+
+/** A hub on the fake lamp, its capabilities as Lamp Lab leaves them: razer confirmed, 14 ICs. */
+function hubOn(lamp: FakeLamp, o: Partial<HubLampOptions> = {}): HubLamp {
+  const hub = createHubLamp({
+    lampIp: lamp.ip,
+    socket: createNodeUdpSocket({ port: 0 }),
+    storage: null,
+    ports: lamp.ports,
+    ...o,
+  });
+  hub.store.getState().setCapabilities({ razer: 'confirmed', icCount: 14 });
+  hubs.push(hub);
+  return hub;
+}
+
+const ofKind = (records: RazerRecord[], kind: RazerRecord['kind']) => records.filter((r) => r.kind === kind);
+
+function maxGap(records: RazerRecord[], from: number): number {
+  let gap = 0;
+  for (let i = Math.max(1, from); i < records.length; i++) gap = Math.max(gap, records[i]!.at - records[i - 1]!.at);
+  return gap;
+}
+
+test('streams one arm then ~40 razer frames a second for an animated builtin', async () => {
+  fake = await startFakeLamp();
+  const hub = hubOn(fake);
+  await hub.start();
+  expect(hub.lamp.getStatus()).toMatchObject({ connected: true, kind: 'lan' });
+
+  expect(await hub.playById(BLOOD_MOON)).toEqual({ ok: true });
+  await sleep(1500);
+  hub.player.stop();
+  await sleep(50);
+
+  const colors = ofKind(fake.razer, 'colors');
+  expect(ofKind(fake.razer, 'arm')).toHaveLength(1);
+  expect(colors.length).toBeGreaterThanOrEqual(50);
+  expect(colors.length).toBeLessThanOrEqual(70);
+  expect(maxGap(colors, 5)).toBeLessThanOrEqual(75);
+});
+
+test('switching programs twice within 100 ms keeps one arm and ends on the last program', async () => {
+  fake = await startFakeLamp();
+  const hub = hubOn(fake);
+  await hub.start();
+  const shown: Frame[] = [];
+  hub.onFrame((f) => shown.push(f));
+
+  await hub.playById(ANIMATED);
+  await sleep(400);
+  const switchAt = fake.razer.length;
+  await hub.playById(OTHER_ANIMATED);
+  await sleep(50);
+  await hub.playById(ANIMATED);
+  await sleep(400);
+  hub.player.stop();
+  await sleep(100);
+
+  expect(ofKind(fake.razer, 'arm')).toHaveLength(1);
+  expect(ofKind(fake.razer, 'disarm')).toHaveLength(0);
+  expect(hub.player.getState().programId).toBeNull();
+  const colors = ofKind(fake.razer, 'colors');
+  // no hole across the switches: at most three frame periods between two frames
+  expect(maxGap(fake.razer.slice(Math.max(0, switchAt - 1)), 1)).toBeLessThanOrEqual(75);
+  // the lamp shows the last frame the last program rendered
+  const last = shown[shown.length - 1]!;
+  expect(Array.from(colors[colors.length - 1]!.bytes)).toEqual(Array.from(razerColors(last.colors)));
+});
+
+test('waits while the lamp is armed by someone else', async () => {
+  fake = await startFakeLamp({ armedElsewhere: true });
+  const hub = hubOn(fake, { timing: { armedRetryMs: 200 } });
+  await hub.start();
+  expect(hub.lamp.getStatus()).toMatchObject({ connected: false, detail: HUB_LAMP_COPY.armedElsewhere });
+
+  await hub.playById(ANIMATED); // plays for the preview only: the lamp is not the hub's
+  await sleep(1000);
+  expect(fake.razer).toHaveLength(0);
+  expect(hub.lamp.getStatus()).toMatchObject({ connected: false, detail: HUB_LAMP_COPY.armedElsewhere });
+
+  // the iPhone lets go: the next check connects and the running program streams
+  fake.armedElsewhere = false;
+  await until(() => hub.lamp.getStatus().connected, 1500);
+  await until(() => ofKind(fake!.razer, 'colors').length > 5, 1000);
+  expect(ofKind(fake.razer, 'arm')).toHaveLength(1);
+});
+
+test('retries when the lamp is missing', async () => {
+  fake = await startFakeLamp({ online: false });
+  const hub = hubOn(fake, { timing: { notFoundRetryMs: 200, probeMs: 300 } });
+  await hub.start();
+  expect(hub.lamp.getStatus()).toMatchObject({ connected: false, error: HUB_LAMP_COPY.notFound(fake.ip) });
+
+  await sleep(1000);
+  expect(hub.lamp.getStatus().connected).toBe(false);
+  fake.online = true;
+  await until(() => hub.lamp.getStatus().connected, 1500);
+  expect(hub.lamp.getStatus()).toMatchObject({ connected: true, error: null });
+});
+
+test('stop() disarms a streaming lamp and nothing else', async () => {
+  fake = await startFakeLamp();
+  const hub = hubOn(fake);
+  await hub.start();
+  await hub.playById(ANIMATED);
+  await sleep(300);
+  await hub.stop();
+  await sleep(50);
+  const kinds = fake.razer.map((r) => r.kind);
+  expect(kinds.filter((k) => k === 'disarm')).toHaveLength(1);
+  expect(kinds[kinds.length - 1]).toBe('disarm');
+  expect(hub.player.getState().programId).toBeNull();
+  expect(hub.lamp.getStatus().connected).toBe(false);
+});
+
+test('store persists to the data dir and reloads', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lamp-hub-'));
+  try {
+    const storage = createFileStorage(dir);
+    const first = createHubLamp({ lampIp: '127.0.0.1', socket: createNodeUdpSocket({ port: 0 }), storage });
+    const engine = first.store.getState().settings.engine;
+    first.store.getState().setSettings({ engine: { ...engine, rateHz: 30 } });
+    await storage.flush();
+    expect(fs.existsSync(path.join(dir, 'data.json'))).toBe(true);
+
+    const second = createHubLamp({ lampIp: '127.0.0.1', socket: createNodeUdpSocket({ port: 0 }), storage: createFileStorage(dir) });
+    expect(second.store.getState().settings.engine.rateHz).toBe(30);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

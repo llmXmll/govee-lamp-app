@@ -22,11 +22,19 @@
  * - `suspend()` (app backgrounded) closes the socket and rejects what is queued; the next send
  *   reopens and the lamp gets its scan first (Review Focus 3).
  */
+import { isUnicastTarget } from '../ip';
 import { decodeLan, encodeLan, lan, parseScanReply, type LanDatagram } from './packets';
 import { LampError, type DiscoveredLamp } from './types';
 import type { UdpMessage, UdpSocket } from './udp';
 
 export const LAN_PORTS = { scan: 4001, listen: 4002, command: 4003 } as const;
+
+/** Where scans and commands go (and, for the socket's owner, where replies arrive). */
+export interface LanPorts {
+  scan: number;
+  listen: number;
+  command: number;
+}
 
 export const LAN_TIMING = {
   /** Between two datagrams to one lamp. */
@@ -62,7 +70,7 @@ export interface LanPacing {
 }
 
 export interface SendOptions {
-  /** Default LAN_PORTS.command. */
+  /** Default: the client's command port (LAN_PORTS.command unless createLanClient was given others). */
   port?: number;
   /** Lets `cancel(owner)` drop this datagram while it is still queued. */
   owner?: object;
@@ -74,7 +82,7 @@ export interface LanClient {
   send(ip: string, d: LanDatagram, o?: SendOptions): Promise<SendReceipt>;
   /** Sends `d` and resolves the first reply from `ip` with the same cmd, or null `timeoutMs` after the datagram left. */
   request(ip: string, d: LanDatagram, timeoutMs: number): Promise<LanDatagram | null>;
-  /** Unicast scan to ip:4001, resent once at 500 ms; the parsed reply or null at `timeoutMs` (default 1500). */
+  /** Unicast scan to the scan port (ip:4001), resent once at 500 ms; the parsed reply or null at `timeoutMs` (default 1500). */
   probe(ip: string, timeoutMs?: number): Promise<DiscoveredLamp | null>;
   /** Every decoded datagram that arrives on 4002, with its source address. Returns the unsubscribe function. */
   listen(fn: (d: LanDatagram, from: string) => void): () => void;
@@ -95,20 +103,6 @@ const MESSAGES = {
   disconnected: 'Disconnected.',
   notUnicast: (ip: string) => `Refusing to send to ${ip}: not a lamp address.`,
 };
-
-const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
-
-/**
- * The same rule as udp.ts `isUnicastTarget`, kept here so the client refuses a broadcast,
- * multicast, subnet or malformed target before any socket (udp.ts imports react-native).
- */
-function isUnicastIp(ip: string): boolean {
-  const m = IPV4.exec(ip);
-  if (!m) return false;
-  const parts = m.slice(1).map(Number);
-  if (parts.some((p) => p > 255)) return false;
-  return parts[0]! < 224 && parts[3] !== 0 && parts[3] !== 255;
-}
 
 /** A socket failure to the error the UI explains; LampErrors pass through. */
 function toLampError(e: unknown): LampError {
@@ -168,7 +162,10 @@ interface Waiter {
   onReply(d: LanDatagram, from: string): void;
 }
 
-export function createLanClient(makeSocket: () => UdpSocket | null): LanClient {
+/**
+ * `ports` defaults to LAN_PORTS; the hub's tests point it at a fake lamp on ephemeral ports.
+ */
+export function createLanClient(makeSocket: () => UdpSocket | null, ports: LanPorts = LAN_PORTS): LanClient {
   let socket: UdpSocket | null = null;
   let opening: Promise<UdpSocket> | null = null;
   let unsubscribe: (() => void) | null = null;
@@ -330,10 +327,10 @@ export function createLanClient(makeSocket: () => UdpSocket | null): LanClient {
           continue; // re-check the head, the socket and the gap after the sleep
         }
         if (socket !== sock) continue;
-        const needsScan = entry.port === LAN_PORTS.command && entry.cmd !== 'scan' && !scanned.has(ip);
+        const needsScan = entry.port === ports.command && entry.cmd !== 'scan' && !scanned.has(ip);
         if (needsScan) {
           scanned.add(ip);
-          handOff(s, sock, ip, { bytes: encodeLan(lan.scan()), port: LAN_PORTS.scan, entry: null, isPtReal: false, isRazer: false, gapAfter: 0 });
+          handOff(s, sock, ip, { bytes: encodeLan(lan.scan()), port: ports.scan, entry: null, isPtReal: false, isRazer: false, gapAfter: 0 });
           continue; // the entry stays at the head and leaves gapMs later
         }
         s.queue.shift();
@@ -347,13 +344,13 @@ export function createLanClient(makeSocket: () => UdpSocket | null): LanClient {
   }
 
   function send(ip: string, d: LanDatagram, o: SendOptions = {}): Promise<SendReceipt> {
-    if (!isUnicastIp(ip)) return Promise.reject(new LampError(MESSAGES.notUnicast(ip), 'unsupported'));
+    if (!isUnicastTarget(ip)) return Promise.reject(new LampError(MESSAGES.notUnicast(ip), 'unsupported'));
     const s = stateFor(ip);
     return new Promise<SendReceipt>((resolve, reject) => {
       const entry: Entry = {
         bytes: encodeLan(d),
         cmd: d.cmd,
-        port: o.port ?? LAN_PORTS.command,
+        port: o.port ?? ports.command,
         isPtReal: d.cmd === 'ptReal',
         isTurnOn: d.cmd === 'turn' && d.data.value === 1,
         pacing: o.pacing ?? {},
@@ -437,7 +434,7 @@ export function createLanClient(makeSocket: () => UdpSocket | null): LanClient {
     const budget = Math.min(timeoutMs, LAN_TIMING.callTimeoutMs);
     return awaitReply<DiscoveredLamp>(ip, 'scan', parseScanReply, ({ fail, isSettled, armTimeout }) => {
       armTimeout(budget);
-      const scan = () => send(ip, lan.scan(), { port: LAN_PORTS.scan }).catch(fail);
+      const scan = () => send(ip, lan.scan(), { port: ports.scan }).catch(fail);
       scan();
       if (LAN_TIMING.probeResendMs < budget) {
         setTimeout(() => {

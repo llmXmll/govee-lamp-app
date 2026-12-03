@@ -563,3 +563,19 @@ test('an ordinary send failure (one address down) keeps the socket', async () =>
   expect(socket.close).not.toHaveBeenCalled();
   expect(socket.open).toHaveBeenCalledTimes(1);
 });
+
+test('ports override: scans, probes and commands go to the given ports (the hub tests point them at a fake lamp)', async () => {
+  const { socket, sent, receive } = fakeSocket();
+  const c = createLanClient(() => socket, { scan: 5001, listen: 5002, command: 5003 });
+  void track(c.send(LAMP, lan.brightness(50)));
+  void track(c.send(LAMP, lan.brightness(51), { port: 5009 }));
+  await jest.advanceTimersByTimeAsync(100);
+  expect(sent.map((s) => s.port)).toEqual([5001, 5003, 5009]);
+
+  const p = track(c.probe(OTHER));
+  await jest.advanceTimersByTimeAsync(0);
+  expect(sent[3]).toMatchObject({ host: OTHER, port: 5001 });
+  receive(OTHER, scanReply());
+  await jest.advanceTimersByTimeAsync(0);
+  expect(p.value).toMatchObject({ ip: OTHER, sku: 'H8076' });
+});
