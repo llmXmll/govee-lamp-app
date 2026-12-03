@@ -12,9 +12,10 @@ import path from 'node:path';
 import WebSocket from 'ws';
 
 import type { HubMessage } from '../../src/lib/hub/protocol';
+import { INITIAL_LAMP_STATE } from '../../src/lib/lamp/service';
 import { createHubLamp, type HubLamp } from '../src/lampCore';
 import { createSecretsFile, filePairTokens } from '../src/secrets';
-import { startHubServer, type HubServer, type HubServerOptions } from '../src/server';
+import { lampFrameOnly, startHubServer, type HubServer, type HubServerOptions } from '../src/server';
 import { createNodeUdpSocket } from '../src/udpNode';
 import { startFakeLamp, type FakeLamp } from './fakeLamp';
 
@@ -363,6 +364,38 @@ test('slow client is skipped for frames', async () => {
   // the slow client still gets everything else
   await fast.call(2, 'player.stop');
   await slow.next('activity', (m) => m.what === 'stopped the program');
+});
+
+test('while a program plays, lamp is not sent for frame-only changes; a control change still is, and the last look follows the stop', async () => {
+  const s = await start();
+  const a = await connect(s.port, { clientId: 'a', name: 'Apurv' });
+  await a.call(1, 'player.playById', ANIMATED);
+  await sleep(300); // the play's own changes (power, brightness) go out
+  const from = a.messages.length;
+  await sleep(1000);
+  const during = a.messages.slice(from);
+  expect(during.filter((m) => m.t === 'frame').length).toBeGreaterThanOrEqual(8);
+  expect(during.filter((m) => m.t === 'lamp')).toHaveLength(0);
+
+  await a.call(2, 'lamp.setBrightness', 33);
+  await a.next('lamp', (m) => a.messages.indexOf(m) >= from && m.state.brightness === 33, 1000);
+
+  await a.call(3, 'player.stop');
+  await sleep(300);
+  // the remote's last lamp state is the lamp's own (sent at the stop when frames were kept back)
+  const last = a.messages.filter((m): m is Extract<HubMessage, { t: 'lamp' }> => m.t === 'lamp').at(-1)!;
+  expect(last.state.segments).toEqual(hub!.lamp.getState().segments);
+  expect(last.state.color).toEqual(hub!.lamp.getState().color);
+});
+
+test('lampFrameOnly: only segments, colour, time and source changed', () => {
+  const base = INITIAL_LAMP_STATE;
+  const red = { r: 255, g: 0, b: 0 };
+  expect(lampFrameOnly(base, { ...base, color: red, segments: [red], updatedAt: base.updatedAt + 1, source: 'lan' })).toBe(true);
+  expect(lampFrameOnly(base, { ...base, brightness: base.brightness + 1 })).toBe(false);
+  expect(lampFrameOnly(base, { ...base, on: !base.on })).toBe(false);
+  expect(lampFrameOnly(base, { ...base, kelvin: 2700 })).toBe(false);
+  expect(lampFrameOnly(base, { ...base, scene: { code: 1 } as never })).toBe(false);
 });
 
 test('hub.pair with the right code makes the client owner', async () => {

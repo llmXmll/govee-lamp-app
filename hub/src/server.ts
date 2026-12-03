@@ -17,6 +17,8 @@
  * Owner by address (loopback or the Mac's own address) only with no Origin or the hub's own Origin,
  * so another web page open on the Mac is a normal client, and only when the Host names this Mac
  * (loopback, an own address or a .local name: no DNS rebinding); the pairing code makes owner too.
+ * - `lamp` is not sent for changes only a program's frames make (segments, colour) while it plays:
+ *   `frame` carries those; the last look goes out when the program stops.
  * - `people` when someone joins or leaves; `activity` (who did what) to everyone but the caller
  *   after a lamp or player call.
  */
@@ -29,6 +31,7 @@ import path from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
 
 import type { PlayerState } from '../../src/lib/engine/playerCore';
+import type { LampState } from '../../src/lib/govee/types';
 import {
   HUB_METHODS,
   HUB_WS_PATH,
@@ -53,6 +56,22 @@ export const MAX_SOCKET_BYTES = 4 * 1024 * 1024;
 export const PING_EVERY_MS = 15_000;
 /** Data patches are coalesced over this window. */
 export const DATA_COALESCE_MS = 50;
+/**
+ * True when `b` differs from `a` only in what a playing program's frames move (segments, colour,
+ * updatedAt, source), nothing a control shows (power, brightness, white, scene, music, gradient).
+ */
+export function lampFrameOnly(a: LampState, b: LampState): boolean {
+  return (
+    a.on === b.on &&
+    a.brightness === b.brightness &&
+    a.reachable === b.reachable &&
+    a.kelvin === b.kelvin &&
+    a.gradient === b.gradient &&
+    JSON.stringify(a.scene) === JSON.stringify(b.scene) &&
+    JSON.stringify(a.music) === JSON.stringify(b.music)
+  );
+}
+
 /** Longest name shown in activity lines. */
 export const MAX_NAME = 24;
 /** The socket's own limit; messages over MAX_RAW_BYTES but under this get an error result instead of a close. */
@@ -265,9 +284,15 @@ export async function startHubServer(o: HubServerOptions): Promise<HubServer> {
   const lampEveryMs = Math.round(1000 / PREVIEW_FPS);
   let lampTimer: ReturnType<typeof setTimeout> | null = null;
   let lampDirty = false;
+  /** The lamp state last broadcast. */
+  let lampSent: LampState | null = null;
+  /** Frame-only changes were kept back while a program played: sent when it stops. */
+  let framesKept = false;
   /** Slow sockets skip lamp states like frames; they get the latest one when they drain. */
   const flushLamp = () => {
-    const raw = JSON.stringify({ t: 'lamp', state: hub.lamp.getState() } satisfies HubMessage);
+    lampSent = hub.lamp.getState();
+    framesKept = false;
+    const raw = JSON.stringify({ t: 'lamp', state: lampSent } satisfies HubMessage);
     for (const c of welcomed()) {
       if (isSlow(c)) c.lampSkipped = true;
       else {
@@ -276,24 +301,37 @@ export async function startHubServer(o: HubServerOptions): Promise<HubServer> {
       }
     }
   };
-  unsubscribers.push(
-    hub.lamp.subscribe(() => {
-      if (lampTimer) {
-        lampDirty = true;
-        return;
-      }
+  const lampChanged = () => {
+    if (lampTimer) {
+      lampDirty = true;
+      return;
+    }
+    flushLamp();
+    const tick = () => {
+      if (lampTimer) timers.delete(lampTimer);
+      lampTimer = null;
+      if (!lampDirty) return;
+      lampDirty = false;
       flushLamp();
-      const tick = () => {
-        if (lampTimer) timers.delete(lampTimer);
-        lampTimer = null;
-        if (!lampDirty) return;
-        lampDirty = false;
-        flushLamp();
-        lampTimer = setTimeout(tick, lampEveryMs);
-        timers.add(lampTimer);
-      };
       lampTimer = setTimeout(tick, lampEveryMs);
       timers.add(lampTimer);
+    };
+    lampTimer = setTimeout(tick, lampEveryMs);
+    timers.add(lampTimer);
+  };
+  unsubscribers.push(
+    hub.lamp.subscribe((state) => {
+      // While a program plays, its frames move only segments and colour about 10 times a second;
+      // `frame` already carries them, and a `lamp` for each re-renders every remote's controls.
+      if (hub.player.getState().playing && lampSent !== null && lampFrameOnly(lampSent, state)) {
+        framesKept = true;
+        return;
+      }
+      lampChanged();
+    }),
+    hub.player.subscribe((p) => {
+      // the program stopped: remotes get its last look
+      if (!p.playing && framesKept && lampSent !== null && JSON.stringify(lampSent) !== JSON.stringify(hub.lamp.getState())) lampChanged();
     }),
   );
 
