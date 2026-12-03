@@ -7,7 +7,7 @@ import { createFakeHubClient } from '@/lib/hub/testing/fakeHubClient';
 import { useHubInfo } from './useHubInfo';
 
 test('useHubInfo follows the mode and the hub connection', async () => {
-  let info: HubInfo = { connected: false, everConnected: false, owner: false, people: 0, hubName: null };
+  let info: HubInfo = { connected: false, everConnected: false, owner: false, people: 0, names: [], hubName: null };
   const subs = new Set<(i: HubInfo) => void>();
   const setInfo = (patch: Partial<HubInfo>) => {
     info = { ...info, ...patch };
@@ -25,7 +25,7 @@ test('useHubInfo follows the mode and the hub connection', async () => {
   });
 
   const { result } = await renderHook(() => useHubInfo());
-  expect(result.current).toEqual({ mode: 'direct', connected: false, everConnected: false, owner: false, people: 0, hubName: null });
+  expect(result.current).toEqual({ mode: 'direct', connected: false, everConnected: false, owner: false, people: 0, names: [], hubName: null });
   const first = result.current;
 
   await act(async () => {
@@ -34,7 +34,7 @@ test('useHubInfo follows the mode and the hub connection', async () => {
   expect(result.current.mode).toBe('hub');
 
   await act(async () => setInfo({ connected: true, everConnected: true, people: 3, hubName: 'mac' }));
-  expect(result.current).toEqual({ mode: 'hub', connected: true, everConnected: true, owner: false, people: 3, hubName: 'mac' });
+  expect(result.current).toEqual({ mode: 'hub', connected: true, everConnected: true, owner: false, people: 3, names: [], hubName: 'mac' });
 
   await act(async () => leaveHub());
   expect(result.current).toEqual(first);

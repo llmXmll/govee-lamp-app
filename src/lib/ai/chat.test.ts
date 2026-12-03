@@ -260,3 +260,40 @@ test('subscribers hear busy then idle, the next send clears the last error, unsu
     { busy: false, error: null },
   ]);
 });
+
+describe('hub mode', () => {
+  it('asks through the hub (no local key needed) and runs the turn through the same executor', async () => {
+    const remote = jest.fn(async (_history: ChatMessage[], _userText: string) => TURN);
+    const earlier: ChatMessage[] = [{ id: 'old-1', role: 'user', text: 'hi', createdAt: NOW - 5 }];
+    const { controller, store, ask, execute } = setup({ getApiKey: async () => null, remoteAsk: () => remote }, earlier);
+
+    await controller.send('make it cozy');
+
+    expect(ask).not.toHaveBeenCalled();
+    expect(remote).toHaveBeenCalledWith(earlier, 'make it cozy');
+    expect(execute).toHaveBeenCalledWith(TURN);
+    expect(store.chat.map((m) => [m.role, m.text])).toEqual([
+      ['user', 'hi'],
+      ['user', 'make it cozy'],
+      ['assistant', 'Cozy warm white, coming up.'],
+    ]);
+    expect(controller.getStatus()).toEqual(IDLE);
+  });
+
+  it("shows the hub's sentence when it refuses", async () => {
+    const remote = jest.fn(async () => {
+      throw new AssistantError('That is a lot of ideas. Try again in 12 minutes.', 'rate_limited');
+    });
+    const { controller, store } = setup({ remoteAsk: () => remote });
+
+    await controller.send('one more');
+
+    expect(store.chat[1]).toMatchObject({ role: 'assistant', text: 'That is a lot of ideas. Try again in 12 minutes.', error: 'rate_limited' });
+  });
+
+  it('direct mode (remoteAsk gives null) still calls Claude with the local key', async () => {
+    const { controller, ask } = setup({ remoteAsk: () => null });
+    await controller.send('make it cozy');
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+});

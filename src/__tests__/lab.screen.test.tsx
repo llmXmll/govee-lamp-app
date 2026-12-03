@@ -31,6 +31,11 @@ type Lab = ReturnType<typeof import('@/hooks/useLampLab').useLampLab>;
 const IDLE: LabProgress = { probe: null, step: '', done: [], running: false };
 const mockLab: Lab = { available: false, progress: IDLE, sheet: null, frame: null, last: null, runAll: jest.fn(), runOne: jest.fn(), stop: jest.fn() };
 jest.mock('@/hooks/useLampLab', () => ({ useLampLab: () => ({ ...mockLab }) }));
+const mockHub = { mode: 'direct' as 'hub' | 'direct' };
+jest.mock('@/hooks/useHubInfo', () => ({
+  ...jest.requireActual<typeof import('@/hooks/useHubInfo')>('@/hooks/useHubInfo'),
+  useHubInfo: () => ({ mode: mockHub.mode, connected: mockHub.mode === 'hub', everConnected: mockHub.mode === 'hub', owner: false, people: 1, names: [], hubName: null }),
+}));
 jest.mock('@/lib/engine/render', () => {
   const actual = jest.requireActual<typeof import('@/lib/engine/render')>('@/lib/engine/render');
   return { ...actual, renderFrame: jest.fn(actual.renderFrame) };
@@ -57,6 +62,7 @@ beforeEach(() => {
   jest.setSystemTime(NOW);
   jest.clearAllMocks();
   mockFocus.focused = true;
+  mockHub.mode = 'direct';
   set({ available: false, progress: IDLE, sheet: null, frame: null, last: null });
 });
 
@@ -65,6 +71,16 @@ afterEach(() => {
 });
 
 describe('Lamp Lab screen', () => {
+  it('hub mode: nothing runs, one line says where Lamp Lab lives', async () => {
+    mockHub.mode = 'hub';
+    set({ available: true });
+    await render(<LabScreen />);
+    expect(screen.getByTestId('lab-caption')).toHaveTextContent('Run Lamp Lab from the iPhone app with the hub off.');
+    expect(screen.getByTestId('lab-run-all')).toBeDisabled();
+    await fireEvent.press(screen.getByTestId(`lab-row-${LAB_ORDER[0]}`));
+    expect(mockLab.runOne).not.toHaveBeenCalled();
+  });
+
   it('on web or without a LAN lamp: the sweep, disabled buttons, the webOnly caption and seven waiting rows', async () => {
     await render(<LabScreen />);
     expect(screen.getByText('Lamp Lab')).toBeOnTheScreen();

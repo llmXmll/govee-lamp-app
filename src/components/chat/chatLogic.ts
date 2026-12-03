@@ -79,8 +79,10 @@ export type AiBanners = {
  * What sits above the composer. A missing key shows the card; a no-key error replaces it (same
  * message, with a Settings button) and disappears once a key is saved, since the chat only clears
  * its error on the next send. Auth errors also point to Settings; other errors offer Retry.
+ * In hub mode (`remote`) the Mac holds the key: no card, and an error only offers Retry.
  */
-export function aiBanners(input: { keyLoading: boolean; keyValue: string | null; error: ChatStatus['error'] }): AiBanners {
+export function aiBanners(input: { keyLoading: boolean; keyValue: string | null; error: ChatStatus['error']; remote?: boolean }): AiBanners {
+  if (input.remote) return { noKeyCard: false, error: input.error, settingsButton: false };
   const hasKey = !!input.keyValue;
   const error = input.error?.code === 'no_key' && hasKey ? null : input.error;
   const keyProblem = error?.code === 'no_key' || error?.code === 'auth';

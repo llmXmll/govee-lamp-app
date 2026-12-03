@@ -26,13 +26,20 @@ import { HUB_PORT, HUB_WS_PATH } from './protocol';
 import { enterHub, getHubMode, isHubConnected, leaveHub, releaseHub, type HubMode } from './session';
 
 export {
+  callHub,
   getHubIdentity,
   getHubMode,
+  getHubNameSnapshot,
+  getHubOrigin,
   getHubSnapshot,
   isHubConnected,
+  onHubActivity,
+  pairAsOwner,
   setHubName,
   setPairToken,
+  subscribeHubIdentity,
   subscribeHubSnapshot,
+  type HubActivity,
   type HubIdentity,
   type HubMode,
   type HubSnapshot,

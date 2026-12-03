@@ -160,6 +160,7 @@ test('welcome carries the snapshot and owner=true from loopback', async () => {
   expect(welcome).toMatchObject({
     you: { clientId: 'a', owner: true },
     people: 1,
+    names: ['Apurv'],
     hubName: 'Test Mac',
     status: { connected: true },
     player: { programId: null, programName: null, startedBy: null, playing: false },
@@ -172,9 +173,9 @@ test('welcome carries the snapshot and owner=true from loopback', async () => {
   expect(s.clients()).toBe(1);
 
   const b = await connect(s.port, { clientId: 'b', name: 'Rahul' });
-  await a.next('people', (m) => m.count === 2);
+  expect(await a.next('people', (m) => m.count === 2)).toMatchObject({ names: ['Apurv', 'Rahul'] });
   b.ws.close();
-  await a.next('people', (m) => m.count === 1);
+  expect(await a.next('people', (m) => m.count === 1)).toMatchObject({ names: ['Apurv'] });
 });
 
 test('welcome says owner=false when the address is not local', async () => {

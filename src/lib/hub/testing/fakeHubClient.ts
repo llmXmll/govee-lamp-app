@@ -16,7 +16,7 @@ export type FakeHubClient = HubClient & {
 export function createFakeHubClient(): FakeHubClient {
   const listeners = new Map<string, Set<(m: never) => void>>();
   const calls: Call[] = [];
-  const info: HubInfo = { connected: true, everConnected: true, owner: false, people: 1, hubName: 'mac' };
+  const info: HubInfo = { connected: true, everConnected: true, owner: false, people: 1, names: [], hubName: 'mac' };
   return {
     calls,
     connect() {},

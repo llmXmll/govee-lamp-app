@@ -3,26 +3,29 @@ import type { ReactNode } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { AppText, Glyph, PressableScale } from '@/components/ui';
+import { AppText, Glyph, Icon, PressableScale, type IconName } from '@/components/ui';
 import { Colors, Radius, ReducedMotionFadeMs, Spacing, type ColorToken } from '@/constants/theme';
 import { haptic } from '@/lib/haptics';
 
-export type TileIcon = { symbol: SFSymbol; fallback: string; tint: ColorToken; fg?: ColorToken };
+/** `icon` (an Icon shape, drawn on web too) wins over the SF Symbol and its text fallback. */
+export type TileIcon = { symbol: SFSymbol; fallback: string; tint: ColorToken; fg?: ColorToken; icon?: IconName };
 
-/** Inset-grouped list: an uppercase caption, then rows on one card. */
-export function SettingsGroup({ title, children, testID }: { title: string; children: ReactNode; testID?: string }) {
+/** Inset-grouped list: an uppercase caption, then rows on one card (`plain`: the children bring their own card). */
+export function SettingsGroup({ title, children, plain, testID }: { title: string; children: ReactNode; plain?: boolean; testID?: string }) {
   return (
     <View testID={testID} style={styles.group}>
       <AppText variant="caption" color="textDim" style={styles.heading}>
         {title.toUpperCase()}
       </AppText>
-      <View style={styles.list}>{children}</View>
+      {plain ? children : <View style={styles.list}>{children}</View>}
     </View>
   );
 }
 
 const TILE = 30;
 const TILE_ICON = 15;
+/** Icon shapes sit in a 24-unit box with air around them: 18 pt reads like the 15 pt symbols. */
+const TILE_GLYPH = 18;
 const ROW = 52;
 const CHEVRON = 14;
 const DOT = 8;
@@ -54,7 +57,7 @@ export function SettingsRow({ icon, title, subtitle, value, valueMono, dot, acce
   const content = (
     <>
       <View style={[styles.tile, { backgroundColor: Colors[icon.tint] }]}>
-        <Glyph symbol={icon.symbol} fallback={icon.fallback} size={TILE_ICON} color={icon.fg ?? 'accentText'} />
+        {icon.icon ? <Icon name={icon.icon} size={TILE_GLYPH} color={Colors[icon.fg ?? 'accentText']} /> : <Glyph symbol={icon.symbol} fallback={icon.fallback} size={TILE_ICON} color={icon.fg ?? 'accentText'} />}
       </View>
       <View style={styles.text}>
         <AppText color={accent ? 'accent' : 'text'} numberOfLines={1} style={accent ? styles.accentTitle : null}>

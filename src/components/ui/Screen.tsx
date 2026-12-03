@@ -1,8 +1,11 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Colors, gutter, MaxContentWidth, Spacing, TabBarInset } from '@/constants/theme';
+import { HubBanner } from '@/components/hub/HubBanner';
+import { Colors, gutter, MaxContentWidth, Motion, Spacing, TabBarInset } from '@/constants/theme';
+import { hubLost, useHubInfo } from '@/hooks/useHubInfo';
 
 import { AppText } from './AppText';
 
@@ -23,9 +26,17 @@ export type ScreenProps = {
  * Standard screen frame: dark background, safe areas, optional large title, centered max width.
  * Content starts on the screen gutter (16 pt, 20 pt from 414 pt wide), the native large title's edge.
  * The scroll view keeps iOS's rubber-band bounce.
+ * While the Mac hub is lost (hub mode only), tab screens show the reconnect banner under the title
+ * and everything below dims and takes no touches (`${testID}-body`), until the hub answers.
  */
 export function Screen({ children, title, subtitle, headerRight, scroll = true, tabBar = true, contentStyle, testID }: ScreenProps) {
   const { width } = useWindowDimensions();
+  const lost = hubLost(useHubInfo());
+  const dim = useSharedValue(lost ? LOST_OPACITY : 1);
+  useEffect(() => {
+    dim.set(withSpring(lost ? LOST_OPACITY : 1, Motion.gentle));
+  }, [lost, dim]);
+  const dimmed = useAnimatedStyle(() => ({ opacity: dim.get() }));
   // headerRight shares the title's row only: the one-line description under it keeps the full width.
   const header = title ? (
     <View style={styles.header}>
@@ -49,22 +60,31 @@ export function Screen({ children, title, subtitle, headerRight, scroll = true, 
     contentStyle,
   ];
 
+  const body = (
+    <>
+      {header}
+      {tabBar ? <HubBanner visible={lost} gap={Spacing.lg} /> : null}
+      <Animated.View testID={testID ? `${testID}-body` : undefined} pointerEvents={lost ? 'none' : 'auto'} style={[styles.body, scroll ? null : styles.fill, dimmed]}>
+        {children}
+      </Animated.View>
+    </>
+  );
+
   return (
     <SafeAreaView testID={testID} style={styles.root} edges={['top', 'left', 'right']}>
       {scroll ? (
         <ScrollView contentContainerStyle={inner} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          {header}
-          {children}
+          {body}
         </ScrollView>
       ) : (
-        <View style={[inner, { flex: 1 }]}>
-          {header}
-          {children}
-        </View>
+        <View style={[inner, styles.fill]}>{body}</View>
       )}
     </SafeAreaView>
   );
 }
+
+/** What is under the banner while the hub is lost (the mockup's .lost .off). */
+const LOST_OPACITY = 0.36;
 
 const styles = StyleSheet.create({
   root: {
@@ -76,6 +96,13 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
     gap: Spacing.lg,
+  },
+  /** The children: the same gap as between the header and them. */
+  body: {
+    gap: Spacing.lg,
+  },
+  fill: {
+    flex: 1,
   },
   header: {
     paddingTop: Spacing.sm,

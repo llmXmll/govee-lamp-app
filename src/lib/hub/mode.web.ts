@@ -8,13 +8,20 @@ import { HUB_WS_PATH } from './protocol';
 import { enterHub, type HubMode } from './session';
 
 export {
+  callHub,
   getHubIdentity,
   getHubMode,
+  getHubNameSnapshot,
+  getHubOrigin,
   getHubSnapshot,
   isHubConnected,
+  onHubActivity,
+  pairAsOwner,
   setHubName,
   setPairToken,
+  subscribeHubIdentity,
   subscribeHubSnapshot,
+  type HubActivity,
   type HubIdentity,
   type HubMode,
   type HubSnapshot,

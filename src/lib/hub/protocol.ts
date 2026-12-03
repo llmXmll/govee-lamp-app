@@ -118,6 +118,8 @@ export type HubMessage =
       t: 'welcome';
       you: { clientId: string; owner: boolean };
       people: number;
+      /** Names of the people here, in joining order (the receiver included). */
+      names?: string[];
       lamp: LampState;
       status: ConnectionStatus;
       player: WirePlayerState;
@@ -129,7 +131,7 @@ export type HubMessage =
   | { t: 'player'; state: WirePlayerState }
   | { t: 'data'; patch: Partial<SharedData> }
   | { t: 'frame'; colors: [number, number, number][]; brightness: number; on: boolean }
-  | { t: 'people'; count: number }
+  | { t: 'people'; count: number; names?: string[] }
   | { t: 'activity'; who: string; what: string; at: number }
   | { t: 'result'; id: number; ok: boolean; value?: unknown; error?: string };
 
@@ -149,6 +151,7 @@ export const HubMessageSchema = z.discriminatedUnion('t', [
     t: z.literal('welcome'),
     you: z.object({ clientId: z.string(), owner: z.boolean() }),
     people: z.number(),
+    names: z.array(z.string()).optional(),
     lamp: obj<LampState>(),
     status: obj<ConnectionStatus>(),
     player: obj<WirePlayerState>(),
@@ -165,7 +168,7 @@ export const HubMessageSchema = z.discriminatedUnion('t', [
     brightness: z.number(),
     on: z.boolean(),
   }),
-  z.object({ t: z.literal('people'), count: z.number() }),
+  z.object({ t: z.literal('people'), count: z.number(), names: z.array(z.string()).optional() }),
   z.object({ t: z.literal('activity'), who: z.string(), what: z.string(), at: z.number() }),
   z.object({ t: z.literal('result'), id: z.number(), ok: z.boolean(), value: z.unknown().optional(), error: z.string().optional() }),
 ]) as z.ZodType<HubMessage>;

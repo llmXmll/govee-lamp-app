@@ -71,6 +71,12 @@ describe('latestAutoOpen', () => {
 });
 
 describe('aiBanners', () => {
+  it('hub mode: the Mac holds the key, so no key card; an error offers Retry', () => {
+    expect(aiBanners({ keyLoading: false, keyValue: null, error: null, remote: true })).toEqual({ noKeyCard: false, error: null, settingsButton: false });
+    const error = { code: 'no_key' as const, message: "The AI needs Apurv's key on the Mac." };
+    expect(aiBanners({ keyLoading: false, keyValue: null, error, remote: true })).toEqual({ noKeyCard: false, error, settingsButton: false });
+  });
+
   const noKey = { code: 'no_key' as const, message: 'Add your Claude API key in Settings to use the assistant.' };
   it('shows the no-key card while the key is missing, not while loading', () => {
     expect(aiBanners({ keyLoading: true, keyValue: null, error: null })).toEqual({ noKeyCard: false, error: null, settingsButton: false });

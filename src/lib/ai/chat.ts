@@ -1,13 +1,18 @@
 /**
  * Chat orchestration used by the AI screen: append the user message, ask Claude, execute the
  * actions, append the assistant message (or a friendly error). The UI only calls chat.send().
+ * In hub mode the question goes to the Mac hub instead (askHub.ts): no key on this device is
+ * needed, and the turn that comes back runs through the same executor. The history stays here.
  */
+import { callHub, getHubMode } from '../hub/session';
 import { newId } from '../ids';
 import { getSecret } from '../store/secrets';
 import { useAppStore, type AppStore } from '../store/store';
 import type { ChatMessage } from '../store/types';
 import { askAssistant, AssistantError, type AssistantErrorCode } from './assistant';
+import { askHub } from './askHub';
 import { executeAssistantTurn } from './executorApp';
+import type { AssistantTurn } from './schema';
 import { buildSnapshot, type AppSnapshot } from './snapshot';
 
 export type ChatStatus = {
@@ -29,6 +34,8 @@ export interface ChatDeps {
   getStore(): AppStore;
   getApiKey(): Promise<string | null>;
   ask: typeof askAssistant;
+  /** In hub mode: the function that asks the hub (the local key and `ask` are not used). Null in direct mode. */
+  remoteAsk?(): ((history: ChatMessage[], userText: string) => Promise<AssistantTurn>) | null;
   execute: typeof executeAssistantTurn;
   snapshot(): AppSnapshot;
   newId(prefix: string): string;
@@ -67,20 +74,26 @@ export function createChat(deps: ChatDeps): ChatController {
     try {
       const history = deps.getStore().chat.filter((m) => !m.error);
       append({ role: 'user', text: userText });
-      const apiKey = await deps.getApiKey();
-      if (controller.signal.aborted) return;
-      if (!apiKey) {
-        error = { code: 'no_key', message: NO_KEY_MESSAGE };
-        return;
+      const remote = deps.remoteAsk?.() ?? null;
+      let turn: AssistantTurn;
+      if (remote) {
+        turn = await remote(history, userText);
+      } else {
+        const apiKey = await deps.getApiKey();
+        if (controller.signal.aborted) return;
+        if (!apiKey) {
+          error = { code: 'no_key', message: NO_KEY_MESSAGE };
+          return;
+        }
+        turn = await deps.ask({
+          history,
+          userText,
+          snapshot: deps.snapshot(),
+          settings: deps.getStore().settings,
+          apiKey,
+          signal: controller.signal,
+        });
       }
-      const turn = await deps.ask({
-        history,
-        userText,
-        snapshot: deps.snapshot(),
-        settings: deps.getStore().settings,
-        apiKey,
-        signal: controller.signal,
-      });
       if (controller.signal.aborted) return;
       request = null;
       const actions = await deps.execute(turn);
@@ -134,6 +147,7 @@ export const chat: ChatController = createChat({
   getStore: () => useAppStore.getState(),
   getApiKey: () => getSecret('anthropicApiKey'),
   ask: (input) => askAssistant(input),
+  remoteAsk: () => (getHubMode() === 'hub' ? (history, userText) => askHub(history, userText, callHub) : null),
   execute: (turn) => executeAssistantTurn(turn),
   snapshot: () => buildSnapshot(),
   newId: (prefix) => newId(prefix),

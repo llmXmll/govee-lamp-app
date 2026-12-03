@@ -9,6 +9,8 @@ export type HubInfo = {
   everConnected: boolean;
   owner: boolean;
   people: number;
+  /** Names of the people here, in joining order (empty when the hub sends none). */
+  names: string[];
   hubName: string | null;
 };
 
@@ -34,6 +36,8 @@ export type HubClientOptions = {
 export const NOT_CONNECTED = 'Not connected to the lamp hub.';
 export const NO_ANSWER = 'The lamp hub did not answer.';
 export const CALL_TIMEOUT_MS = 5000;
+/** `ai.ask` waits for Claude on the hub: it gets this long instead. */
+export const AI_CALL_TIMEOUT_MS = 120_000;
 const BACKOFF_MS = [500, 1000, 2000, 4000];
 const OPEN = 1;
 
@@ -43,7 +47,7 @@ export function createHubClient(o: HubClientOptions): HubClient {
   const setT = o.setTimeout ?? ((fn: () => void, ms: number) => globalThis.setTimeout(fn, ms));
   const clearT = o.clearTimeout ?? ((h: unknown) => globalThis.clearTimeout(h as ReturnType<typeof setTimeout>));
 
-  let info: HubInfo = { connected: false, everConnected: false, owner: false, people: 0, hubName: null };
+  let info: HubInfo = { connected: false, everConnected: false, owner: false, people: 0, names: [], hubName: null };
   const infoSubs = new Set<(i: HubInfo) => void>();
   const listeners = new Map<string, Set<(m: never) => void>>();
   const pending = new Map<number, Pending>();
@@ -85,9 +89,9 @@ export function createHubClient(o: HubClientOptions): HubClient {
     const m = r.data;
     if (m.t === 'welcome') {
       attempt = 0;
-      setInfo({ connected: true, everConnected: true, owner: m.you.owner, people: m.people, hubName: m.hubName });
+      setInfo({ connected: true, everConnected: true, owner: m.you.owner, people: m.people, names: m.names ?? [], hubName: m.hubName });
     } else if (m.t === 'people') {
-      setInfo({ people: m.count });
+      setInfo({ people: m.count, names: m.names ?? [] });
     } else if (m.t === 'result') {
       const p = pending.get(m.id);
       if (p) {
@@ -158,7 +162,7 @@ export function createHubClient(o: HubClientOptions): HubClient {
       return new Promise<T>((resolve, reject) => {
         const timer = setT(() => {
           if (pending.delete(id)) reject(new Error(NO_ANSWER));
-        }, CALL_TIMEOUT_MS);
+        }, method === 'ai.ask' ? AI_CALL_TIMEOUT_MS : CALL_TIMEOUT_MS);
         pending.set(id, { resolve: resolve as (v: never) => void, reject, timer });
         try {
           send({ t: 'call', id, method, args });

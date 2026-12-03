@@ -85,9 +85,11 @@ describe('hub client', () => {
     c.connect();
     last().open();
     last().recv(welcome(true, 3));
-    expect(c.getInfo()).toEqual({ connected: true, everConnected: true, owner: true, people: 3, hubName: 'Mac' });
+    expect(c.getInfo()).toEqual({ connected: true, everConnected: true, owner: true, people: 3, names: [], hubName: 'Mac' });
     last().recv({ t: 'people', count: 5 });
     expect(c.getInfo().people).toBe(5);
+    last().recv({ t: 'people', count: 2, names: ['Apurv', 'Rahul'] });
+    expect(c.getInfo()).toMatchObject({ people: 2, names: ['Apurv', 'Rahul'] });
     expect(seen).toContain(true);
   });
 
@@ -123,6 +125,23 @@ describe('hub client', () => {
     const p = c.call('lamp.power', true);
     const assertion = expect(p).rejects.toThrow('The lamp hub did not answer.');
     jest.advanceTimersByTime(5000);
+    await assertion;
+  });
+
+  it('gives ai.ask two minutes: Claude answers long after 5 seconds', async () => {
+    const c = setup();
+    c.connect();
+    last().open();
+    last().recv(welcome());
+    const p = c.call<{ reply: string }>('ai.ask', [], 'make it red');
+    jest.advanceTimersByTime(60_000);
+    const { id } = JSON.parse(last().sent[1]) as { id: number };
+    last().recv({ t: 'result', id, ok: true, value: { reply: 'Done.' } });
+    await expect(p).resolves.toEqual({ reply: 'Done.' });
+
+    const late = c.call('ai.ask', [], 'again');
+    const assertion = expect(late).rejects.toThrow('The lamp hub did not answer.');
+    jest.advanceTimersByTime(120_000);
     await assertion;
   });
 

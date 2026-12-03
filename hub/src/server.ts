@@ -355,11 +355,21 @@ export async function startHubServer(o: HubServerOptions): Promise<HubServer> {
   }, o.pingEveryMs ?? PING_EVERY_MS);
 
   // --- messages ---
+  /** How many are here and their names, in joining order. */
+  const here = () => {
+    const names = welcomed().map((c) => c.caller!.name);
+    return { people: names.length, names };
+  };
+  const people = (): HubMessage => {
+    const { people: count, names } = here();
+    return { t: 'people', count, names };
+  };
+
   function welcome(c: Client & { caller: Caller }): HubMessage {
     return {
       t: 'welcome',
       you: { clientId: c.caller.clientId, owner: c.caller.owner },
-      people: welcomed().length,
+      ...here(),
       lamp: hub.lamp.getState(),
       status: hub.lamp.getStatus(),
       player: wire(hub.player.getState()),
@@ -383,7 +393,7 @@ export async function startHubServer(o: HubServerOptions): Promise<HubServer> {
       c.caller = caller;
       o.onClient?.(c.ws, { clientId: caller.clientId, name });
       send(c.ws, welcome({ ...c, caller }));
-      if (first) broadcast({ t: 'people', count: welcomed().length }, c.ws);
+      if (first) broadcast(people(), c.ws);
       return;
     }
     const caller = c.caller;
@@ -420,7 +430,7 @@ export async function startHubServer(o: HubServerOptions): Promise<HubServer> {
     ws.on('error', () => undefined); // a broken socket closes; the hub keeps running
     ws.on('close', () => {
       clients.delete(ws);
-      if (c.caller) broadcast({ t: 'people', count: welcomed().length });
+      if (c.caller) broadcast(people());
     });
   });
 

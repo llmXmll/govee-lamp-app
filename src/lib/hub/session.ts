@@ -14,6 +14,8 @@
  *   connection is replaced (the lamp stays remote throughout).
  * - leaveHub(): the local lamp and player come back; nothing connects here (mode.ts does that).
  * - A lost hub is never left by itself: the client keeps reconnecting and the banner shows it.
+ * - For the screens: onHubActivity (who did what, from the others), callHub (hub.pair, ai.ask,
+ *   secrets.*) and getHubOrigin (the invite link); they follow whichever hub is active.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
@@ -24,7 +26,8 @@ import { newId } from '../ids';
 import { disconnectLamp } from '../lamp/connection';
 import { lamp, localLamp } from '../lamp/service';
 import { onStoreHydrated, useAppStore } from '../store/store';
-import { createHubClient, type HubClient, type HubClientOptions, type HubInfo } from './client';
+import { createHubClient, NOT_CONNECTED, type HubClient, type HubClientOptions, type HubInfo } from './client';
+import type { HubMethod } from './protocol';
 import { createRemoteLamp, type RemoteLamp } from './remoteLamp';
 import { createRemotePlayer, type RemotePlayer } from './remotePlayer';
 import { bindStoreToHub } from './storeSync';
@@ -48,7 +51,7 @@ export const IDENTITY_KEYS = {
   pairToken: 'lampstudio.hub.pairToken',
 } as const;
 
-const NO_HUB: HubInfo = { connected: false, everConnected: false, owner: false, people: 0, hubName: null };
+const NO_HUB: HubInfo = { connected: false, everConnected: false, owner: false, people: 0, names: [], hubName: null };
 
 export interface HubSessionDeps {
   createClient?: (o: HubClientOptions) => HubClient;
@@ -65,6 +68,23 @@ export function setHubSessionDeps(next: HubSessionDeps): void {
 
 let identity: HubIdentity | null = null;
 let loadingIdentity: Promise<HubIdentity> | null = null;
+const identitySubs = new Set<() => void>();
+
+function setIdentity(next: HubIdentity): void {
+  identity = next;
+  for (const fn of [...identitySubs]) fn();
+}
+
+/** The person's name: null until the identity has loaded, '' when none was given yet. */
+export const getHubNameSnapshot = (): string | null => identity?.name ?? null;
+
+/** Called when the identity loads or changes (the name prompt, Settings). */
+export function subscribeHubIdentity(fn: () => void): () => void {
+  identitySubs.add(fn);
+  return () => {
+    identitySubs.delete(fn);
+  };
+}
 
 async function readItem(key: string): Promise<string | null> {
   try {
@@ -94,8 +114,9 @@ export function getHubIdentity(): Promise<HubIdentity> {
     ]);
     const clientId = storedId || newId('client');
     if (!storedId) await writeItem(IDENTITY_KEYS.clientId, clientId);
-    identity = { clientId, name: name ?? '', pairToken: pairToken || null };
-    return identity;
+    const loaded = { clientId, name: name ?? '', pairToken: pairToken || null };
+    setIdentity(loaded);
+    return loaded;
   })();
   return loadingIdentity;
 }
@@ -104,19 +125,27 @@ export function getHubIdentity(): Promise<HubIdentity> {
 export async function setHubName(name: string): Promise<void> {
   const clean = name.trim();
   const current = await getHubIdentity();
-  identity = { ...current, name: clean };
+  setIdentity({ ...current, name: clean });
   await writeItem(IDENTITY_KEYS.name, clean || null);
-  if (active?.connecting === false) {
-    active.client.close();
-    active.client.connect();
-  }
+  reconnect();
 }
 
 /** Saves the pairing token (null forgets it); the next hello presents it. */
 export async function setPairToken(token: string | null): Promise<void> {
   const current = await getHubIdentity();
-  identity = { ...current, pairToken: token || null };
+  setIdentity({ ...current, pairToken: token || null });
   await writeItem(IDENTITY_KEYS.pairToken, token || null);
+}
+
+/**
+ * "Pair as owner": gives the hub the 6-digit code from the Mac. The token it answers with is kept
+ * on this device and the connection says hello again, so the hub's welcome names this device owner.
+ * Rejects with the hub's sentence (a wrong code, too many tries, not connected).
+ */
+export async function pairAsOwner(code: string): Promise<void> {
+  const { token } = await callHub<{ owner: boolean; token: string }>('hub.pair', code.trim());
+  await setPairToken(token);
+  reconnect();
 }
 
 // ---- mode and hub info ----
@@ -162,6 +191,37 @@ let active: Active | null = null;
 
 /** Hub address of the active connection, or null in direct mode. */
 export const getHubUrl = (): string | null => active?.url ?? null;
+
+/** "http://192.168.1.40:8080" for the active hub (the link friends open), or null in direct mode. */
+export function getHubOrigin(): string | null {
+  const m = active ? /^(wss?):\/\/([^/]+)/.exec(active.url) : null;
+  return m ? `${m[1] === 'wss' ? 'https' : 'http'}://${m[2]}` : null;
+}
+
+/** One line of what someone else did ("Rahul", "played Blood Moon"). */
+export type HubActivity = { who: string; what: string; at: number };
+
+const activitySubs = new Set<(a: HubActivity) => void>();
+
+/** Hears what other people do on the hub, whichever hub is active. Returns an unsubscribe function. */
+export function onHubActivity(fn: (a: HubActivity) => void): () => void {
+  activitySubs.add(fn);
+  return () => {
+    activitySubs.delete(fn);
+  };
+}
+
+/** A call on the active hub; rejects with the hub's own sentence, or NOT_CONNECTED in direct mode. */
+export function callHub<T>(method: HubMethod, ...args: unknown[]): Promise<T> {
+  return active ? active.client.call<T>(method, ...args) : Promise.reject(new Error(NOT_CONNECTED));
+}
+
+/** A new hello on the open connection (a new name, a new pairing token). */
+function reconnect(): void {
+  if (active?.connecting !== false) return;
+  active.client.close();
+  active.client.connect();
+}
 
 /** Stops whatever the phone streams to the lamp and drops the local transport. */
 async function stopDirect(): Promise<void> {
@@ -210,6 +270,7 @@ export async function enterHub(url: string): Promise<void> {
   lamp.use(remote);
   player.use(remotePlayer);
   next.teardown.push(client.subscribeInfo(publish));
+  next.teardown.push(client.on('activity', ({ who, what, at }) => [...activitySubs].forEach((fn) => fn({ who, what, at }))));
   next.teardown.push(
     onStoreHydrated(() => {
       if (active !== next || !next.connecting) return; // a later rehydrate calls this again

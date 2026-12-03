@@ -5,6 +5,8 @@
  * progress bar. Below: Run all tests / Stop, the seven probe rows in LAB_ORDER (tap one to redo
  * just that probe), the footer and the last run time. Questions and the streaming confirmation
  * open on a Sheet. All lamp work is useLampLab's; this file only shows it.
+ * In hub mode the Lab is not offered (its probes talk to the lamp directly, the hub holds it): the
+ * buttons and rows are off and one line says where it runs.
  */
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -16,6 +18,7 @@ import { ProbeRow } from '@/components/lab/ProbeRow';
 import { RoomLamp } from '@/components/lamp/RoomLamp';
 import { AppText, Button, Glyph, Icon, PressableScale, Screen, Sheet } from '@/components/ui';
 import { Colors, gutter, HitTarget, MaxContentWidth, Motion, Radius, ReducedMotionFadeMs, RoomLampArt, Spacing } from '@/constants/theme';
+import { useHubInfo } from '@/hooks/useHubInfo';
 import { useLampState } from '@/hooks/useLamp';
 import { useLampLab } from '@/hooks/useLampLab';
 import type { RGB } from '@/lib/color';
@@ -44,6 +47,9 @@ const BUTTON_GLYPH = 18;
  */
 const BAR_CENTRE = 0.572;
 
+/** Lamp Lab in hub mode (the plan's Global Constraints). */
+export const LAB_REMOTE_LINE = 'Run Lamp Lab from the iPhone app with the hub off.';
+
 const PILL_DOT: Record<'running' | 'done' | 'idle', string> = { running: Colors.accent, done: Colors.text, idle: Colors.textFaint };
 
 export default function LabScreen() {
@@ -53,8 +59,9 @@ export default function LabScreen() {
   const { available, progress, sheet, frame, last, runAll, runOne, stop } = useLampLab();
   const lampState = useLampState();
   const segments = lamp.profile.segments;
+  const remote = useHubInfo().mode === 'hub';
   const running = progress.running;
-  const busy = running || !available;
+  const busy = running || !available || remote;
 
   const [now, setNow] = useState(() => Date.now());
   const [planned, setPlanned] = useState(LAB_ORDER.length);
@@ -100,7 +107,7 @@ export default function LabScreen() {
   const barStyle = useAnimatedStyle(() => ({ width: `${bar.get() * 100}%` }));
 
   const pill = heroPill(progress, last, now);
-  const caption = !available ? LAB_COPY.webOnly : !running && progress.step ? progress.step : null;
+  const caption = remote ? LAB_REMOTE_LINE : !available ? LAB_COPY.webOnly : !running && progress.step ? progress.step : null;
   const renderHeight = heroWidth / RoomLampArt.lg.aspect;
   const cropTop = HERO_HEIGHT / 2 - BAR_CENTRE * renderHeight;
 

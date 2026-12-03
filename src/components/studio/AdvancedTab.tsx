@@ -9,6 +9,7 @@ import { SectionHeader } from '@/components/ui/SectionHeader';
 import { SwitchRow } from '@/components/ui/SwitchRow';
 import { TextField } from '@/components/ui/TextField';
 import { Spacing } from '@/constants/theme';
+import { useHubInfo } from '@/hooks/useHubInfo';
 import { useConnectionStatus, useLampState } from '@/hooks/useLamp';
 import { usePlayerState } from '@/hooks/usePlayer';
 import { haptic } from '@/lib/haptics';
@@ -37,14 +38,15 @@ export function parseHexPacket(text: string): { bytes: Uint8Array } | { error: s
 /**
  * Advanced: the gradient switch (DreamView streaming needs no switch: the Wi-Fi connection uses it
  * by itself once Lamp Lab confirmed it), a raw packet
- * console in developer mode when the connection takes raw packets, and the lamp's state as JSON
- * with a copy button.
+ * console in developer mode when the connection takes raw packets (never in hub mode: the hub
+ * holds the lamp and takes no raw packets), and the lamp's state as JSON with a copy button.
  */
 export function AdvancedTab() {
   const state = useLampState();
   const status = useConnectionStatus();
   const playerState = usePlayerState();
   const developerMode = useAppStore((s) => s.settings.developerMode);
+  const remote = useHubInfo().mode === 'hub';
   const transport = lamp.getTransport();
   const capabilities = transport?.capabilities;
 
@@ -99,7 +101,7 @@ export function AdvancedTab() {
         <SwitchRow title="Gradient" subtitle="Blend colours between segments" value={state.gradient ?? false} onValueChange={setGradient} testID="studio-gradient-switch" />
       </Card>
 
-      {developerMode && capabilities?.rawPackets ? (
+      {developerMode && !remote && capabilities?.rawPackets ? (
         <View>
           <SectionHeader title="Raw packets" hint="Developer" />
           <Card style={styles.console}>

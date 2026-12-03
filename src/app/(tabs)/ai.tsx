@@ -19,6 +19,7 @@ import {
 } from "@/components/ui";
 import { Colors, Radius, Spacing } from "@/constants/theme";
 import { useChatStatus } from "@/hooks/useChat";
+import { useHubInfo } from "@/hooks/useHubInfo";
 import { useKeyboardLift } from "@/hooks/useKeyboardLift";
 import { useConnectionStatus } from "@/hooks/useLamp";
 import { useSecret } from "@/hooks/useSecret";
@@ -36,6 +37,8 @@ export default function AIScreen() {
   const status = useChatStatus();
   const lampError = useConnectionStatus().error;
   const key = useSecret("anthropicApiKey");
+  // In hub mode the Mac asks Claude with its own key: this device needs none.
+  const remote = useHubInfo().mode === "hub";
   const [draft, setDraft] = useState("");
   const lastSent = useRef("");
   const mountedAt = useRef(Date.now());
@@ -68,6 +71,7 @@ export default function AIScreen() {
     keyLoading: key.loading,
     keyValue: key.value,
     error: status.error,
+    remote,
   });
   const newestAssistant = [...messages]
     .reverse()
