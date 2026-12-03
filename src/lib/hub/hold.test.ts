@@ -2,13 +2,14 @@
 import { createHolds, createHoldTimer, HOLD_MS } from './hold';
 
 describe('createHolds', () => {
-  test('remaining is the time left in the hold, HOLD_MS while pending, 0 when free', async () => {
+  test('remaining is the time left in the hold after the call settled; 0 while pending (no polling) and when free', async () => {
     let t = 0;
     const holds = createHolds<'a'>(() => t);
     expect(holds.remaining('a')).toBe(0);
     let resolve!: () => void;
     const done = holds.track('a', new Promise<void>((r) => (resolve = r)));
-    expect(holds.remaining('a')).toBe(HOLD_MS);
+    expect(holds.held('a')).toBe(true);
+    expect(holds.remaining('a')).toBe(0);
     resolve();
     await done;
     t += 100;

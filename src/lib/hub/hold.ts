@@ -12,7 +12,11 @@ export type Holds<G extends string> = {
   /** Wraps a call of `group`: held from now until HOLD_MS after it settles. */
   track<T>(group: G, call: Promise<T>): Promise<T>;
   held(group: G): boolean;
-  /** Ms until `group`'s hold ends: 0 when not held, HOLD_MS while a call is still pending. */
+  /**
+   * Ms left of `group`'s hold after its last call settled; 0 when not held, and 0 while a call is
+   * still pending (that call's settle starts a new hold and its caller schedules again, so a hold
+   * timer never polls a call that hangs).
+   */
   remaining(group: G): number;
   clear(): void;
 };
@@ -39,7 +43,7 @@ export function createHolds<G extends string>(now: () => number = Date.now): Hol
       );
     },
     held: (group) => (pending.get(group) ?? 0) > 0 || now() < (until.get(group) ?? 0),
-    remaining: (group) => ((pending.get(group) ?? 0) > 0 ? HOLD_MS : Math.max(0, (until.get(group) ?? 0) - now())),
+    remaining: (group) => ((pending.get(group) ?? 0) > 0 ? 0 : Math.max(0, (until.get(group) ?? 0) - now())),
     clear() {
       pending.clear();
       until.clear();
