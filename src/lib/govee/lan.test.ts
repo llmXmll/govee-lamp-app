@@ -1276,6 +1276,24 @@ describe('razer streaming (caps.razer confirmed)', () => {
     expect(razers(b.sent).map((s) => ({ at: s.at, pt: pt(s) }))).toEqual(handed);
   });
 
+  test('a frame the lamp already shows is not sent again; the next changed frame leaves the moment it is handed over', async () => {
+    // A program that holds its colours for a while (Plasma Blade's first ~150 ms) hands the
+    // transport the same frame on every tick: the lamp keeps showing it, so nothing goes out until
+    // the colours move, and then at once (no catch-up delay, no stall behind the repeats).
+    const b = await open({}, { createEaser: undefined });
+    await b.t.frame!(frameOf(solid(RED, 14)));
+    await jest.advanceTimersByTimeAsync(120);
+    b.sent.length = 0;
+    for (let i = 0; i < 6; i++) {
+      await jest.advanceTimersByTimeAsync(25);
+      await b.t.frame!(frameOf(solid(RED, 14)));
+    }
+    expect(razers(b.sent)).toEqual([]);
+    await jest.advanceTimersByTimeAsync(25);
+    await b.t.frame!(frameOf(solid(BLUE, 14)));
+    expect(razers(b.sent).map((s) => ({ at: s.at, pt: pt(s) }))).toEqual([{ at: 120 + 7 * 25, pt: b0(solid(BLUE, 14)) }]);
+  });
+
   test('frames handed over while the channel arms: only the newest one is sent after the settle', async () => {
     const b = await open({}, { createEaser: undefined });
     await b.t.frame!(frameOf(solid(RED, 14)));

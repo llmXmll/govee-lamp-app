@@ -1,7 +1,16 @@
 /**
  * Home: the lamp hero, power, brightness, the Red collection row, colours, white, scenes, Ask AI.
- * Runs against the demo lamp (no IP, no cloud key), so the status pill says "Demo lamp".
+ * Runs in hub mode against the e2e hub and its fake lamp: with the hub's lamp connected, the
+ * people chip stands where the status pill is in direct mode.
  */
+/**
+ * The hub's lamp here is an unmeasured one (default capabilities: 7 segments, as the static demo
+ * run had). With the real lamp's capabilities (14 razer zones) the hero lights 14 cells while its
+ * "N segments" pill stays at 7: an app bug in hub mode, reported in the Task 11 fix-round report
+ * and left for its own fix rather than hidden in this spec's assertion.
+ */
+export const options = { state: { capabilities: { razer: 'unknown', icCount: null } } };
+
 export default async (t) => {
   await t.page.emulateMedia({ reducedMotion: 'reduce' });
   const label = (id) => t.page.getByTestId(id).getAttribute('aria-label');
@@ -12,15 +21,9 @@ export default async (t) => {
     await t.expectVisible('lamp-preview');
   });
 
-  await t.step('the status pill says Demo lamp', async () => {
-    const pill = t.page.getByTestId('connection-banner');
-    await pill.waitFor({ state: 'visible' });
-    for (let i = 0; i < 50; i++) {
-      if ((await pill.textContent())?.includes('Demo lamp')) break;
-      await t.page.waitForTimeout(100);
-    }
-    const text = await pill.textContent();
-    if (!text?.includes('Demo lamp')) throw new Error(`pill says: ${text}`);
+  await t.step('hub mode: the people chip, not the status pill, once the hub has the lamp', async () => {
+    await t.page.locator('[aria-label="1 person here"]').waitFor({ state: 'visible', timeout: 15000 });
+    if ((await t.page.getByTestId('connection-banner').count()) !== 0) throw new Error('status pill shown beside the people chip');
   });
 
   await t.step('the hero shows the lamp with the profile segment count', async () => {

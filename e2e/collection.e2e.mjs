@@ -69,8 +69,10 @@ export default async (t) => {
 
   await t.step('the loop toggle plays all from the first program and turns into stop', async () => {
     await t.page.getByTestId('collection-loop').click();
-    await t.page.waitForTimeout(300);
-    const chip = await t.page.getByTestId('collection-card-builtin-red-plasma-blade').textContent();
+    // The tour runs on the hub: its first program shows once the hub's player state comes back.
+    const first = t.page.getByTestId('collection-card-builtin-red-plasma-blade');
+    for (let i = 0; i < 30 && !(await first.textContent())?.includes('Playing'); i++) await t.page.waitForTimeout(100);
+    const chip = await first.textContent();
     if (!chip?.includes('Playing')) throw new Error(`first card after Play all: ${chip}`);
     await t.expectVisible('collection-loop-on');
     await t.expectVisible('Playing all · 30 s each');

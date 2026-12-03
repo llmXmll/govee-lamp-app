@@ -9,6 +9,9 @@
  *   the built-ins, then the last program this client sent whole.
  * - While this client's play, stop or setParam is in flight, and HOLD_MS after its result (hold.ts),
  *   `player` broadcasts leave the program, params and playing as shown; a welcome applies whole.
+ *   When the hold ends, the newest broadcast it held back applies: a program the hub started in
+ *   that window (a Play all right after a Stop runs on the hub, not through this player) shows
+ *   without waiting for the next broadcast.
  * - onFrame fires for each `frame` preview message (PREVIEW_FPS a second, not the lamp's rate).
  * - A failed call goes to options.onError (the app shows it in the lamp status); nothing throws.
  * - nativeStart is null: sequences run on the hub, which judges native starts itself.
@@ -20,7 +23,7 @@ import { IDLE_PLAYER_STATE, type Player, type PlayerState } from '../engine/play
 import type { LightProgram } from '../engine/program';
 import type { Frame } from '../govee/types';
 import type { HubClient } from './client';
-import { createHolds } from './hold';
+import { createHolds, HOLD_MS } from './hold';
 import type { HubMethod, WirePlayerState } from './protocol';
 
 export type RemotePlayer = Player & { dispose(): void };
@@ -31,6 +34,8 @@ export interface RemotePlayerOptions {
   onError?(message: string): void;
   /** Clock for the hold after a call (tests). */
   now?(): number;
+  /** Timer for the end of a hold (tests). Default setTimeout. */
+  setTimer?(fn: () => void, ms: number): unknown;
 }
 
 const FAILED = 'The lamp hub could not do that.';
@@ -39,6 +44,11 @@ export function createRemotePlayer(c: HubClient, o: RemotePlayerOptions = {}): R
   const holds = createHolds<'program'>(o.now);
   let state: PlayerState = IDLE_PLAYER_STATE;
   let sentWhole: LightProgram | null = null;
+  /** The hub's state as last broadcast, applied whole once no hold keeps this client's own on screen. */
+  let hubState: PlayerState | null = null;
+  /** A broadcast arrived during a hold and has not been applied whole yet. */
+  let heldBack = false;
+  const setTimer = o.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
   const stateSubs = new Set<(s: PlayerState) => void>();
   const frameSubs = new Set<(f: Frame) => void>();
 
@@ -51,19 +61,34 @@ export function createRemotePlayer(c: HubClient, o: RemotePlayerOptions = {}): R
   };
   const mirror = (w: WirePlayerState) => {
     const hub: PlayerState = { programId: w.programId, program: resolve(w.programId), playing: w.playing, params: w.params, startedAt: w.startedAt, fps: w.fps };
+    hubState = hub;
     // this client's program start, stop or param change still in flight (or just answered): keep it on screen
-    setState(holds.held('program') ? { ...hub, programId: state.programId, program: state.program, playing: state.playing, params: state.params } : hub);
+    heldBack = holds.held('program');
+    setState(heldBack ? { ...hub, programId: state.programId, program: state.program, playing: state.playing, params: state.params } : hub);
+  };
+
+  /** After a hold: the broadcast it held back, if no newer call holds again. */
+  const afterHold = () => {
+    if (!heldBack || holds.held('program') || hubState === null) return;
+    heldBack = false;
+    setState(hubState);
   };
 
   const call = (method: HubMethod, ...args: unknown[]) =>
-    holds.track('program', c.call<void>(method, ...args)).then(
-      () => undefined,
-      (e: unknown) => o.onError?.(e instanceof Error && e.message ? e.message : FAILED),
-    );
+    holds
+      .track('program', c.call<void>(method, ...args))
+      .then(
+        () => undefined,
+        (e: unknown) => o.onError?.(e instanceof Error && e.message ? e.message : FAILED),
+      )
+      .finally(() => {
+        setTimer(afterHold, HOLD_MS);
+      });
 
   const offs = [
     c.on('welcome', (m) => {
       holds.clear();
+      heldBack = false;
       mirror(m.player);
     }),
     c.on('player', (m) => mirror(m.state)),

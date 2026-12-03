@@ -109,4 +109,56 @@ describe('createRemotePlayer', () => {
     hub.emit({ t: 'player', state: { ...IDLE_WIRE_PLAYER, programId: other.id, programName: other.name } });
     expect(player.getState().program).toBe(other);
   });
+
+  test('a broadcast held back by the hold applies once the hold ends (Play all on the hub right after Stop)', async () => {
+    let t = 0;
+    const timers: { fn: () => void; ms: number }[] = [];
+    const hub = createFakeHubClient();
+    const player = createRemotePlayer(hub, { now: () => t, setTimer: (fn, ms) => timers.push({ fn, ms }) });
+    hub.emit({ t: 'player', state: { ...IDLE_WIRE_PLAYER, programId: builtin.id, programName: builtin.name, playing: true } });
+    player.stop();
+    hub.calls[0].resolve(undefined);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(timers).toHaveLength(1);
+    expect(timers[0].ms).toBe(300);
+    // the hub starts the tour's first program within the hold: this client still shows its stop
+    const other = BUILTIN_PROGRAMS.find((p) => p.id !== builtin.id)!;
+    t += 100;
+    hub.emit({ t: 'player', state: { ...IDLE_WIRE_PLAYER, programId: other.id, programName: other.name, playing: true } });
+    expect(player.getState().programId).toBeNull();
+    // the hold ends: the held-back broadcast shows, with no further broadcast needed
+    t += 200;
+    timers[0].fn();
+    expect(player.getState().programId).toBe(other.id);
+    expect(player.getState().playing).toBe(true);
+  });
+
+  test('the end of a hold changes nothing when no broadcast was held back, or a newer call holds again', async () => {
+    let t = 0;
+    const timers: (() => void)[] = [];
+    const hub = createFakeHubClient();
+    const player = createRemotePlayer(hub, { now: () => t, setTimer: (fn) => timers.push(fn) });
+    const done = player.play(builtin);
+    hub.calls[0].resolve(undefined);
+    await done;
+    await Promise.resolve();
+    t += 300;
+    timers.shift()?.();
+    expect(player.getState().programId).toBe(builtin.id);
+
+    // held back by the first call, but a second call is in flight when the first hold ends
+    const other = BUILTIN_PROGRAMS.find((p) => p.id !== builtin.id)!;
+    player.stop();
+    hub.emit({ t: 'player', state: { ...IDLE_WIRE_PLAYER, programId: other.id, programName: other.name } });
+    hub.calls[1].resolve(undefined);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    void player.play(builtin);
+    t += 300;
+    timers.shift()?.();
+    expect(player.getState().programId).toBe(builtin.id);
+  });
 });

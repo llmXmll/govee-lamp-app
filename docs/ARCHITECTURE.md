@@ -357,4 +357,5 @@ signatures; `docs/superpowers/plans/2026-12-01-lamp-studio-v1.md` says which tas
   Missing key -> status error `no_key` (screen shows the Settings shortcut). `ChatActionResult.autoOpen`
   tells the screen to open a panel right away.
 - **Tests for UI** use `@testing-library/react-native` 14 (async `render`/`fireEvent`/`renderHook`) and
-  web end-to-end checks (`npm run e2e`: Playwright against `expo export -p web` output).
+  web end-to-end checks (`npm run e2e`: Playwright against `expo export -p web` output, served by
+  the built hub on a fake lamp, one fresh hub per spec: scripts/hub-harness.mjs).
