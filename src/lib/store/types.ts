@@ -49,6 +49,10 @@ export interface LampConnection {
   device: string | null;
   sku: string | null;
   lastSeenAt: number | null;
+  /** iPhone app: look for the Mac hub on the home Wi-Fi and drive the lamp through it when found. */
+  useHub: boolean;
+  /** Where the hub last answered (host, port HUB_PORT); tried first next time. */
+  hubAddress: string | null;
 }
 
 export type TransportPreference = 'auto' | TransportKind;
@@ -132,4 +136,6 @@ export const DEFAULT_CONNECTION: LampConnection = {
   device: null,
   sku: null,
   lastSeenAt: null,
+  useHub: true,
+  hubAddress: null,
 };

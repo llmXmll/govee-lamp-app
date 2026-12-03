@@ -13,7 +13,9 @@
  * - A multi-colour paint routed to the cloud keeps at most MAX_CLOUD_GROUPS groups (the cloud's one
  *   request per 6 s cannot complete more inside the 15 s drop): the groups with most segments stay
  *   and every other segment takes the nearest kept colour, so the whole paint changes.
- * - AppState 'active' (`onForeground`): while the lamp is connected over Wi-Fi, the stored IP is
+ * - AppState 'active' (`onForeground`): the foreground check (hub/mode.ts: look for the Mac hub and
+ *   choose hub or direct mode) runs first; in hub mode nothing below runs, the hub owns the lamp.
+ *   Then, while the lamp is connected over Wi-Fi, the stored IP is
  *   probed; when the lamp no longer answers there, one sweep looks for its device id and, only when
  *   it is found at another address, the stored IP follows it and the lamp reconnects (a lamp that is
  *   switched off, or Wi-Fi that is still waking, changes nothing). Then the lamp state is refreshed.
@@ -155,6 +157,13 @@ export type ForegroundDeps = Pick<LanFactoryDeps, 'isLanAvailable' | 'probeLamp'
 /** One foreground check at a time: a second 'active' while it runs joins it. */
 let foreground: Promise<void> | null = null;
 
+/** Decides hub or direct mode on each foreground; set by hub/mode.ts. Until then: direct. */
+let foregroundCheck: () => Promise<'hub' | 'direct'> = async () => 'direct';
+
+export function setForegroundCheck(check: () => Promise<'hub' | 'direct'>): void {
+  foregroundCheck = check;
+}
+
 /**
  * The app is in front again (Review Focus 1 and 3). The lamp may have a new address since the app
  * was last used (router restart, DHCP renewal): UDP sends to the old one "succeed" into nothing, so
@@ -162,9 +171,15 @@ let foreground: Promise<void> | null = null;
  */
 export function onForeground(deps: Partial<ForegroundDeps> = {}): Promise<void> {
   if (!foreground) {
-    foreground = followMovedLamp({ ...DEFAULT_LAN_DEPS, ...deps })
-      .catch(() => false)
-      .then((reconnected) => (reconnected ? undefined : lamp.refresh()))
+    foreground = foregroundCheck()
+      .catch(() => (lamp.isRemote() ? 'hub' : 'direct'))
+      .then((mode) =>
+        mode === 'hub'
+          ? undefined
+          : followMovedLamp({ ...DEFAULT_LAN_DEPS, ...deps })
+              .catch(() => false)
+              .then((reconnected) => (reconnected ? undefined : lamp.refresh())),
+      )
       .finally(() => {
         foreground = null;
       });

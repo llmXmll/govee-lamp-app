@@ -160,13 +160,14 @@ lamp really showed and the next program or step is judged against it; they alrea
 export type TransportFactory = (ctx: { connection: LampConnection; settings: Settings;
   secrets: { goveeApiKey: string | null } }) => Promise<LampTransport | null>;
 export function registerTransportFactory(kind: TransportKind, factory: TransportFactory): void;
-export async function connectLamp(): Promise<ConnectionStatus>;  // honours settings.transportPreference:
+export async function connectLamp(): Promise<ConnectionStatus>;  // in hub mode: nothing; else honours settings.transportPreference:
   // 'auto': lan (if ip known) -> cloud (if Govee key) -> demo; specific kind: only that one.
 export async function disconnectLamp(): Promise<void>;
 ```
 `src/lib/govee/demo.ts` exports `createDemoTransport(): LampTransport` (in-memory lamp with realistic
 latency, supports everything, maxFps 30) and is always registered. LAN / cloud / BLE transports
-register themselves from `src/lib/govee/register.ts` (built in the protocol phase). `lan.ts` and
+register themselves from `src/lib/govee/register.ts` (built in the protocol phase), imported by
+`src/lib/hub/mode.ts` only: the browser build (`mode.web.ts`) never registers or connects them. `lan.ts` and
 `discovery.ts` take their LAN client as a parameter (no React Native, so the Mac hub reuses them); the app
 passes `getLanClient()` from `lanShared.ts`, and `discoveryApp.ts` holds the app's `isLanAvailable`,
 `discoverLamps` and `probeLamp` over the shared client and expo-network.
@@ -265,7 +266,7 @@ friendly messages.
 ## Screens (expo-router)
 
 ```
-src/app/_layout.tsx            root Stack, dark theme, store hydration gate, connectLamp() on start
+src/app/_layout.tsx            root Stack, dark theme, store hydration gate, startHubMode() on start (hub/mode.ts)
 src/app/(tabs)/_layout.tsx     NativeTabs (iOS liquid glass): Home, Studio, AI, Library, Settings
 src/app/(tabs)/index.tsx       HOME = simple mode
 src/app/(tabs)/studio.tsx      STUDIO = detailed mode

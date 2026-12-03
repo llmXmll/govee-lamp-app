@@ -409,6 +409,38 @@ describe('onForeground', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  test('the foreground check runs first: in hub mode no probe, no reconnect, no direct refresh', async () => {
+    const { refresh, connect } = connectedOverLan();
+    const order: string[] = [];
+    reg.setForegroundCheck(async () => {
+      order.push('check');
+      return 'hub';
+    });
+    const probeLamp = jest.fn(async () => null);
+    await reg.onForeground({ isLanAvailable: () => true, probeLamp, discoverLamps: async () => [MOVED] });
+    expect(order).toEqual(['check']);
+    expect(probeLamp).not.toHaveBeenCalled();
+    expect(connect).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+
+    // direct (no hub answered): the usual check follows; a failing check counts as direct too
+    reg.setForegroundCheck(async () => {
+      order.push('check');
+      return 'direct';
+    });
+    const answering = jest.fn(async () => {
+      order.push('probe');
+      return LAMP;
+    });
+    await reg.onForeground({ isLanAvailable: () => true, probeLamp: answering, discoverLamps: async () => [] });
+    expect(order).toEqual(['check', 'check', 'probe']);
+    reg.setForegroundCheck(async () => {
+      throw new Error('boom');
+    });
+    await expect(reg.onForeground({ isLanAvailable: () => true, probeLamp: answering, discoverLamps: async () => [] })).resolves.toBeUndefined();
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
   test('two returns in a row share one check', async () => {
     connectedOverLan();
     const probeLamp = jest.fn(async () => LAMP);

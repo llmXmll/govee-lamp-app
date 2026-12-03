@@ -157,6 +157,8 @@ function cleanConnection(v: Record<string, unknown>, base: LampConnection): Lamp
     device: orBase(strOrNull(v.device), base.device),
     sku: orBase(strOrNull(v.sku), base.sku),
     lastSeenAt: orBase(numOrNull(v.lastSeenAt), base.lastSeenAt),
+    useHub: bool(v.useHub) ?? base.useHub,
+    hubAddress: orBase(strOrNull(v.hubAddress), base.hubAddress),
   };
 }
 

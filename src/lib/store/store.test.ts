@@ -375,6 +375,26 @@ describe('persistence', () => {
     expect(s().settings.maxFps).toBe(30);
     expect(s().settings.haptics).toBe(false);
   });
+  it('rehydrate gives an older connection the hub fields: useHub on, no hub address', async () => {
+    await AsyncStorage.setItem(
+      'lamp-studio',
+      JSON.stringify({ state: { connection: { ip: '192.168.1.66', device: null, sku: 'H8076', lastSeenAt: 5 } }, version: 1 }),
+    );
+    await useAppStore.persist.rehydrate();
+    expect(s().connection).toEqual({ ip: '192.168.1.66', device: null, sku: 'H8076', lastSeenAt: 5, useHub: true, hubAddress: null });
+    await AsyncStorage.setItem(
+      'lamp-studio',
+      JSON.stringify({ state: { connection: { useHub: 'yes', hubAddress: 7 } }, version: 1 }),
+    );
+    await useAppStore.persist.rehydrate();
+    expect(s().connection).toMatchObject({ useHub: true, hubAddress: null });
+    await AsyncStorage.setItem(
+      'lamp-studio',
+      JSON.stringify({ state: { connection: { useHub: false, hubAddress: '192.168.1.40' } }, version: 1 }),
+    );
+    await useAppStore.persist.rehydrate();
+    expect(s().connection).toMatchObject({ useHub: false, hubAddress: '192.168.1.40' });
+  });
   it('rehydrate tolerates wrong types', async () => {
     await AsyncStorage.setItem(
       'lamp-studio',
