@@ -166,7 +166,10 @@ export async function disconnectLamp(): Promise<void>;
 ```
 `src/lib/govee/demo.ts` exports `createDemoTransport(): LampTransport` (in-memory lamp with realistic
 latency, supports everything, maxFps 30) and is always registered. LAN / cloud / BLE transports
-register themselves from `src/lib/govee/register.ts` (built in the protocol phase).
+register themselves from `src/lib/govee/register.ts` (built in the protocol phase). `lan.ts` and
+`discovery.ts` take their LAN client as a parameter (no React Native, so the Mac hub reuses them); the app
+passes `getLanClient()` from `lanShared.ts`, and `discoveryApp.ts` holds the app's `isLanAvailable`,
+`discoverLamps` and `probeLamp` over the shared client and expo-network.
 
 ### `src/lib/engine/*`
 ```ts
@@ -175,7 +178,8 @@ export function renderFrame(program: ProgramSpec, tMs: number, params: ParamValu
 // normalize.ts (pure)
 export function normalizeProgram(input: unknown): { program: ProgramSpec; warnings: string[] };
 export function defaultParamValues(program: ProgramSpec): ParamValues;
-// player.ts
+// playerCore.ts (no React Native: createPlayer, createProgramRunner, findProgram(id, programs), the types)
+// player.ts (the app singleton over expo-keep-awake, AppState and the store; re-exports playerCore)
 export type PlayerState = { programId: string | null; program: LightProgram | null; playing: boolean;
   params: ParamValues; startedAt: number | null; fps: number };
 export const player: {
@@ -215,8 +219,9 @@ it).
 
 ### `src/lib/store/*`
 ```ts
+// storeCore.ts (no React Native): createAppStore(storage: StateStorage | null), INITIAL_DATA, AppActions, AppStore
 // store.ts
-export const useAppStore: UseBoundStore<StoreApi<AppData & AppActions>>;  // zustand + persist(AsyncStorage)
+export const useAppStore: UseBoundStore<StoreApi<AppData & AppActions>>;  // createAppStore(AsyncStorage)
 // AppActions: addProgram(p) / updateProgram(id, patch) / deleteProgram(id), same for panels and favorites,
 // addIdea / updateIdea / deleteIdea, appendChat(msg) / updateChat(id, patch) / clearChat(),
 // setConnection(patch), setSettings(patch), addRecentColor(hex), setOnboardingDone(v),
@@ -238,8 +243,8 @@ export function buildStateNote(snapshot: AppSnapshot): string;   // current lamp
 // assistant.ts
 export async function askAssistant(input: { history: ChatMessage[]; userText: string; snapshot: AppSnapshot;
   settings: Settings; apiKey: string; signal?: AbortSignal }): Promise<AssistantTurn>;
-// executor.ts
-export async function executeAssistantTurn(turn: AssistantTurn): Promise<ChatActionResult[]>;
+// executor.ts (deps injected, no React Native); executorApp.ts wires the app singletons as the default deps
+export async function executeAssistantTurn(turn: AssistantTurn, deps: ExecutorDeps): Promise<ChatActionResult[]>;
 ```
 Executor rules (Task 18): a turn's lamp and player calls (`applyNow`, `saveProgram` with `runNow`) run one
 after another, each waited for at most 2 s for the report, starting at least 250 ms apart (flash safety).

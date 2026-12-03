@@ -27,8 +27,9 @@ import { SETUP_COPY } from '../lamp/setup';
 import { useAppStore } from '../store/store';
 import { applyCapabilities, type LampCapabilities } from './capabilities';
 import { createCloudTransport, type CloudTransport } from './cloud';
-import { discoverLamps, isLanAvailable, probeLamp } from './discovery';
+import { discoverLamps, isLanAvailable, probeLamp } from './discoveryApp';
 import { createLanTransport } from './lan';
+import { getLanClient } from './lanShared';
 import { H8076_PROFILE, isSupportedSku } from './profile';
 import { LampError, type DiscoveredLamp, type SegmentColor } from './types';
 import type { RGB } from '../color';
@@ -127,6 +128,7 @@ export function lanFactory(deps: Partial<LanFactoryDeps> = {}): TransportFactory
     return d.createLanTransport({
       ip,
       device,
+      client: getLanClient(),
       caps: () => useAppStore.getState().capabilities,
       maxFps: () => useAppStore.getState().settings.maxFps,
       fallback: key ? buildCloud(d, key, device) : null,

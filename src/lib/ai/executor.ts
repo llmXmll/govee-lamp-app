@@ -3,15 +3,17 @@
  * Never throws: a failing action becomes { ok: false, error } and the next actions still run.
  * The turn's lamp and player calls run one after another, never overlapping, starting at least
  * LAMP_CALL_GAP_MS apart (flash safety), and stop once the user takes the lamp over (see lampQueue).
+ *
+ * Every dependency is injected, so this module loads in plain Node (the Mac hub); the app's
+ * singletons are wired in executorApp.ts.
  */
-import { normalizeProgram } from '../engine/normalize';
-import { player, type Player } from '../engine/player';
+import type { normalizeProgram } from '../engine/normalize';
+import type { Player } from '../engine/playerCore';
 import type { LightProgram } from '../engine/program';
-import { newId } from '../ids';
 import { describeAction, type Action } from '../lamp/actions';
-import { lamp, type LampService, type RunOutcome } from '../lamp/service';
+import type { LampService, RunOutcome } from '../lamp/service';
 import type { Panel } from '../panels/panel';
-import { useAppStore, type AppStore } from '../store/store';
+import type { AppStore } from '../store/storeCore';
 import type { ChatActionResult } from '../store/types';
 import type { AssistantAction, AssistantTurn } from './schema';
 
@@ -53,11 +55,8 @@ interface LampQueue {
   close(): void;
 }
 
-/** deps defaults to the app singletons. */
-export async function executeAssistantTurn(
-  turn: AssistantTurn,
-  deps: ExecutorDeps = appDeps(),
-): Promise<ChatActionResult[]> {
+/** The app's version, with its singletons as the default deps, is executorApp.ts. */
+export async function executeAssistantTurn(turn: AssistantTurn, deps: ExecutorDeps): Promise<ChatActionResult[]> {
   const queue = lampQueue(deps.lamp);
   const results: ChatActionResult[] = [];
   try {
@@ -72,18 +71,6 @@ export async function executeAssistantTurn(
     queue.close();
   }
   return results;
-}
-
-/** The app singletons, looked up when a turn runs (never at import). */
-function appDeps(): ExecutorDeps {
-  return {
-    lamp,
-    getStore: () => useAppStore.getState(),
-    player,
-    normalize: normalizeProgram,
-    newId,
-    now: () => Date.now(),
-  };
 }
 
 async function execute(a: AssistantAction, deps: ExecutorDeps, queue: LampQueue): Promise<ChatActionResult> {

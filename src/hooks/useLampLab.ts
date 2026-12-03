@@ -21,7 +21,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import vectors from '../../docs/research/test_vectors.json';
-import { isLanAvailable } from '@/lib/govee/discovery';
+import { isLanAvailable } from '@/lib/govee/discoveryApp';
 import { startLampLab, type LabProgress, type LampLabDeps, type LampLabRun } from '@/lib/govee/lampLab';
 import { getLanClient, holdSuspend } from '@/lib/govee/lanShared';
 import type { Frame } from '@/lib/govee/types';

@@ -15,7 +15,8 @@
  */
 import { wholeLampSegments } from '../govee/capabilities';
 import { createCloudClient } from '../govee/cloudClient';
-import { discoverLamps, isLanAvailable, isValidIpv4, probeLamp } from '../govee/discovery';
+import { isValidIpv4 } from '../govee/discovery';
+import { discoverLamps, isLanAvailable, probeLamp } from '../govee/discoveryApp';
 import { getLanClient } from '../govee/lanShared';
 import { lan, segColor } from '../govee/packets';
 import { isSupportedSku } from '../govee/profile';

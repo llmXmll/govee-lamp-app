@@ -41,7 +41,6 @@ import {
 } from './capabilities';
 import { createFrameEaser, type FrameEaser, type FrameEaserOptions } from './easing';
 import { LAN_TIMING, type LanClient } from './lanClient';
-import { getLanClient } from './lanShared';
 import {
   brightness as brightnessFrame,
   fromBase64,
@@ -75,7 +74,8 @@ export interface LanTransportOptions {
   ip: string;
   /** The lamp's device id; when given, a lamp with another id at `ip` is not the lamp. */
   device?: string | null;
-  client?: LanClient;
+  /** The paced LAN client (the app passes lanShared's `getLanClient()`, the hub its own). */
+  client: LanClient;
   /** Read on every call. Default: the PROTOCOL.md defaults; register.ts passes the store's. */
   caps?: () => LampCapabilities;
   /**
@@ -204,7 +204,7 @@ function groupColors(colors: RGB[], indexes: number[]): SegmentColor[] {
 
 export function createLanTransport(o: LanTransportOptions): LanTransport {
   const ip = o.ip;
-  const client = o.client ?? getLanClient();
+  const client = o.client;
   const caps = o.caps ?? (() => DEFAULT_CAPABILITIES);
   const fallback = o.fallback ?? null;
   const now = o.now ?? Date.now;

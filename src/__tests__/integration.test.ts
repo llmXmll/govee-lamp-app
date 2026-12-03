@@ -3,7 +3,7 @@
  * AI executor and the chat controller: the cross-task contracts the plan pins (Task 15).
  */
 import { createChat } from '@/lib/ai/chat';
-import { executeAssistantTurn } from '@/lib/ai/executor';
+import { executeAssistantTurn } from '@/lib/ai/executorApp';
 import type { AssistantTurn } from '@/lib/ai/schema';
 import type { AppSnapshot } from '@/lib/ai/snapshot';
 import { BUILTIN_PROGRAMS, findBuiltin } from '@/lib/engine/builtins';

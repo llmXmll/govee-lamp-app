@@ -7,7 +7,7 @@ import { getSecret } from '../store/secrets';
 import { useAppStore, type AppStore } from '../store/store';
 import type { ChatMessage } from '../store/types';
 import { askAssistant, AssistantError, type AssistantErrorCode } from './assistant';
-import { executeAssistantTurn } from './executor';
+import { executeAssistantTurn } from './executorApp';
 import { buildSnapshot, type AppSnapshot } from './snapshot';
 
 export type ChatStatus = {
