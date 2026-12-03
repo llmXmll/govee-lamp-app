@@ -12,7 +12,7 @@ import path from 'node:path';
 import { razerColors } from '../../src/lib/govee/packets';
 import type { Frame } from '../../src/lib/govee/types';
 import { createFileStorage } from '../src/fileStorage';
-import { createHubLamp, HUB_LAMP_COPY, type HubLamp, type HubLampOptions } from '../src/lampCore';
+import { ARM_MARKER_FILE, createHubLamp, HUB_LAMP_COPY, memoryArmMarker, type HubLamp, type HubLampOptions } from '../src/lampCore';
 import { createNodeUdpSocket } from '../src/udpNode';
 import { startFakeLamp, type FakeLamp, type RazerRecord } from './fakeLamp';
 
@@ -110,7 +110,7 @@ test('switching programs twice within 100 ms keeps one arm and ends on the last 
 });
 
 test('waits while the lamp is armed by someone else', async () => {
-  fake = await startFakeLamp({ armedElsewhere: true });
+  fake = await startFakeLamp({ armed: true });
   const hub = hubOn(fake, { timing: { armedRetryMs: 200 } });
   await hub.start();
   expect(hub.lamp.getStatus()).toMatchObject({ connected: false, detail: HUB_LAMP_COPY.armedElsewhere });
@@ -121,7 +121,7 @@ test('waits while the lamp is armed by someone else', async () => {
   expect(hub.lamp.getStatus()).toMatchObject({ connected: false, detail: HUB_LAMP_COPY.armedElsewhere });
 
   // the iPhone lets go: the next check connects and the running program streams
-  fake.armedElsewhere = false;
+  fake.armed = false;
   await until(() => hub.lamp.getStatus().connected, 1500);
   await until(() => ofKind(fake!.razer, 'colors').length > 5, 1000);
   expect(ofKind(fake.razer, 'arm')).toHaveLength(1);
@@ -167,6 +167,71 @@ test('store persists to the data dir and reloads', async () => {
 
     const second = createHubLamp({ lampIp: '127.0.0.1', socket: createNodeUdpSocket({ port: 0 }), storage: createFileStorage(dir) });
     expect(second.store.getState().settings.engine.rateHz).toBe(30);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('re-arms after the lamp loses its stream', async () => {
+  fake = await startFakeLamp();
+  const hub = hubOn(fake, { timing: { watchdogMs: 200 } });
+  await hub.start();
+  await hub.playById(ANIMATED);
+  await sleep(400);
+  expect(ofKind(fake.razer, 'arm')).toHaveLength(1);
+
+  fake.armed = false; // power cycle: the lamp is back, unarmed, and ignores colour frames
+  await until(() => ofKind(fake!.razer, 'arm').length === 2, 1500);
+  const rearmedAt = fake.razer.length;
+  await sleep(500);
+  expect(ofKind(fake.razer, 'arm')).toHaveLength(2);
+  expect(ofKind(fake.razer.slice(rearmedAt), 'colors').length).toBeGreaterThan(10);
+  expect(fake.armed).toBe(true);
+  expect(hub.lamp.getStatus().connected).toBe(true);
+});
+
+test('reports lamp gone after 3 silent checks', async () => {
+  fake = await startFakeLamp();
+  const hub = hubOn(fake, { timing: { watchdogMs: 200, statusMs: 100, notFoundRetryMs: 200, probeMs: 300 } });
+  await hub.start();
+  await hub.playById(ANIMATED);
+  await sleep(300);
+
+  fake.online = false;
+  await sleep(450); // at most two silent checks
+  expect(hub.lamp.getStatus().connected).toBe(true);
+  await until(() => hub.lamp.getStatus().error === HUB_LAMP_COPY.notFound(fake!.ip), 1500);
+  expect(hub.lamp.getStatus().connected).toBe(false);
+
+  // the 10 s loop (200 ms here) finds it again
+  fake.online = true;
+  await until(() => hub.lamp.getStatus().connected, 1500);
+});
+
+test('recovers the stream after its own restart', async () => {
+  fake = await startFakeLamp({ armed: true }); // the previous hub run left the lamp armed
+  const marker = memoryArmMarker(true);
+  const hub = hubOn(fake, { marker });
+  await hub.start();
+  expect(hub.lamp.getStatus()).toMatchObject({ connected: true });
+  await hub.playById(ANIMATED);
+  await until(() => ofKind(fake!.razer, 'colors').length > 5, 1500);
+  expect(fake.razer.filter((r) => r.kind !== 'colors').map((r) => r.kind)).toEqual(['disarm', 'arm']);
+  expect(marker.exists()).toBe(true);
+  await hub.stop();
+  expect(marker.exists()).toBe(false);
+});
+
+test('the arm marker is a file in the data dir while the hub has the lamp armed', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lamp-hub-marker-'));
+  try {
+    fake = await startFakeLamp();
+    const hub = hubOn(fake, { dataDir: dir });
+    await hub.start();
+    await hub.playById(ANIMATED);
+    await until(() => fs.existsSync(path.join(dir, ARM_MARKER_FILE)), 1000);
+    await hub.stop();
+    expect(fs.existsSync(path.join(dir, ARM_MARKER_FILE))).toBe(false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

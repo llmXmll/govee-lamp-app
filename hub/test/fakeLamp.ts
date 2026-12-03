@@ -1,7 +1,7 @@
 /**
  * A stand-in for the H8076A on 127.0.0.1: two dgram sockets on ephemeral ports play the lamp's
- * scan (4001) and command (4003) ports. It answers `scan`, `devStatus` and `status` (with a
- * configurable armed flag) to the sender's address, and records every `razer` datagram with the
+ * scan (4001) and command (4003) ports. It answers `scan`, `devStatus` and `status` (its armed
+ * flag: set by a razer arm, cleared by a disarm, and settable by a test) to the sender's address, and records every `razer` datagram with the
  * time it arrived. `online = false` makes it ignore everything, like a lamp that is switched off.
  */
 import dgram from 'node:dgram';
@@ -24,8 +24,8 @@ export interface FakeLamp {
   readonly ports: LanPorts;
   /** False: the lamp answers nothing and records nothing. */
   online: boolean;
-  /** What `status` reports when this fake was not armed by the hub itself (someone else streams). */
-  armedElsewhere: boolean;
+  /** What `status` reports. An arm sets it, a disarm clears it; a test sets it to play another streamer or a power cycle. */
+  armed: boolean;
   readonly razer: RazerRecord[];
   /** Every command that arrived, in order. */
   readonly commands: LanDatagram['cmd'][];
@@ -51,17 +51,16 @@ function bind(socket: dgram.Socket): Promise<number> {
   });
 }
 
-export async function startFakeLamp(o: { online?: boolean; armedElsewhere?: boolean } = {}): Promise<FakeLamp> {
+export async function startFakeLamp(o: { online?: boolean; armed?: boolean } = {}): Promise<FakeLamp> {
   const scanSocket = dgram.createSocket('udp4');
   const commandSocket = dgram.createSocket('udp4');
   const [scan, command] = await Promise.all([bind(scanSocket), bind(commandSocket)]);
-  let selfArmed = false;
 
   const lamp: FakeLamp = {
     ip: '127.0.0.1',
     ports: { scan, listen: 0, command },
     online: o.online ?? true,
-    armedElsewhere: o.armedElsewhere ?? false,
+    armed: o.armed ?? false,
     razer: [],
     commands: [],
     close: () =>
@@ -85,7 +84,7 @@ export async function startFakeLamp(o: { online?: boolean; armedElsewhere?: bool
         reply(socket, rinfo, { cmd: 'devStatus', data: { onOff: 1, brightness: 80, color: { r: 255, g: 181, b: 71 }, colorTemInKelvin: 0 } });
         break;
       case 'status': {
-        const flag = lamp.armedElsewhere || selfArmed ? 1 : 0;
+        const flag = lamp.armed ? 1 : 0;
         const pt = Buffer.from([0xbb, 0x00, 0x01, 0xb2, flag, 0xbb ^ 0x01 ^ 0xb2 ^ flag]).toString('base64');
         reply(socket, rinfo, { cmd: 'status', data: { pt } });
         break;
@@ -93,8 +92,8 @@ export async function startFakeLamp(o: { online?: boolean; armedElsewhere?: bool
       case 'razer': {
         const bytes = typeof d.data.pt === 'string' ? fromBase64(d.data.pt) : new Uint8Array();
         const kind = razerKind(bytes);
-        if (kind === 'arm') selfArmed = true;
-        if (kind === 'disarm') selfArmed = false;
+        if (kind === 'arm') lamp.armed = true;
+        if (kind === 'disarm') lamp.armed = false;
         lamp.razer.push({ at: performance.now(), kind, bytes });
         break;
       }

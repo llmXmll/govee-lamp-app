@@ -12,11 +12,22 @@
  *   streams): status detail "The iPhone app is driving the lamp." and ask again every 5 s. No LAN
  *   transport exists meanwhile, so nothing can arm (a second arm blanks the real lamp). A lamp that
  *   does not answer `status` (unverified on the H8076, DEVICE-CHECK L7) counts as free.
+ *   Armed while the marker file `<dataDir>/hub-armed` exists: that arm is this hub's previous run
+ *   (it crashed or was killed mid-stream). One disarm, the arm settle, then on as normal.
  * - Then a LAN transport goes to the lamp service. The transport re-arms only after a 30 s rest
  *   (lan.ts), so switching programs keeps one arm.
- * `stop()` stops the player, disconnects, sends one disarm when the hub armed the lamp, and closes
- * the socket. It restores nothing else: the lamp keeps the look it goes back to.
+ * While connected, a watchdog asks `status` every 30 s:
+ * - the hub armed the lamp and the lamp says it is not armed (power cycle, unplugged): the stream is
+ *   lost and the lamp ignores colour frames, so the transport is rebuilt and the next frame arms once.
+ * - 3 checks in a row without a reply: the lamp is gone. Status "Lamp not found at <ip>." and the
+ *   10 s reconnect loop.
+ * The marker file exists from the moment the hub hands an arm to the socket until it disarms.
+ * `stop()` stops the player, disconnects, sends one disarm when the hub armed the lamp, removes the
+ * marker and closes the socket. It restores nothing else: the lamp keeps the look it goes back to.
  */
+import fs from 'node:fs';
+import path from 'node:path';
+
 import type { StoreApi, UseBoundStore } from 'zustand';
 import type { StateStorage } from 'zustand/middleware';
 
@@ -28,7 +39,7 @@ import type { ParamValues } from '../../src/lib/engine/program';
 import { renderFrame } from '../../src/lib/engine/render';
 import { applyCapabilities, type LampCapabilities } from '../../src/lib/govee/capabilities';
 import { probeLamp } from '../../src/lib/govee/discovery';
-import { createLanTransport, type LanTransport } from '../../src/lib/govee/lan';
+import { createLanTransport, LAN_TRANSPORT_TIMING, type LanTransport } from '../../src/lib/govee/lan';
 import { createLanClient, LAN_PORTS, type LanClient, type LanPorts } from '../../src/lib/govee/lanClient';
 import { fromBase64, lan, parseStatusArmed, razerDisarm, type LanDatagram } from '../../src/lib/govee/packets';
 import { H8076_PROFILE } from '../../src/lib/govee/profile';
@@ -46,7 +57,48 @@ export const HUB_LAMP_TIMING = {
   probeMs: 1500,
   /** The wait for the lamp's `status` reply. */
   statusMs: 1000,
+  /** Between two watchdog `status` checks while connected. */
+  watchdogMs: 30_000,
+  /** Watchdog checks in a row without a reply before the lamp counts as gone. */
+  watchdogMisses: 3,
 };
+
+/** Where the hub notes that it has the lamp armed, so a restart after a crash knows the arm is its own. */
+export interface ArmMarker {
+  exists(): boolean;
+  set(armed: boolean): void;
+}
+
+export const ARM_MARKER_FILE = 'hub-armed';
+
+/** The marker as the file `<dataDir>/hub-armed`. */
+export function fileArmMarker(dataDir: string): ArmMarker {
+  const file = path.join(dataDir, ARM_MARKER_FILE);
+  return {
+    exists: () => fs.existsSync(file),
+    set(armed) {
+      try {
+        if (armed) {
+          fs.mkdirSync(dataDir, { recursive: true });
+          fs.writeFileSync(file, `${new Date().toISOString()}\n`);
+        } else fs.rmSync(file, { force: true });
+      } catch (e) {
+        console.error(`Lamp Studio hub: could not update ${file} (${e instanceof Error ? e.message : String(e)})`);
+      }
+    },
+  };
+}
+
+/** The marker in memory only (no data dir): it does not survive a restart. */
+export function memoryArmMarker(initial = false): ArmMarker {
+  let armed = initial;
+  return {
+    exists: () => armed,
+    set(next) {
+      armed = next;
+    },
+  };
+}
 
 export const HUB_LAMP_COPY = {
   notFound: (ip: string) => `Lamp not found at ${ip}.`,
@@ -73,6 +125,10 @@ export interface HubLampOptions {
   ports?: LanPorts;
   /** Overrides of HUB_LAMP_TIMING (tests). */
   timing?: Partial<typeof HUB_LAMP_TIMING>;
+  /** The data dir: the arm marker lives there. */
+  dataDir?: string;
+  /** Overrides the arm marker (tests). Default: fileArmMarker(dataDir), else one in memory. */
+  marker?: ArmMarker;
 }
 
 export interface HubLamp {
@@ -104,13 +160,19 @@ export function createHubLamp(o: HubLampOptions): HubLamp {
   const store: UseBoundStore<StoreApi<AppStore>> = o.storage ? createAppStore(o.storage) : createAppStore(null);
   const client = createLanClient(() => o.socket, o.ports ?? LAN_PORTS);
 
+  const marker = o.marker ?? (o.dataDir ? fileArmMarker(o.dataDir) : memoryArmMarker());
   /** True from the moment an arm is handed to the client until a disarm is: stop() then disarms. */
   let armedByHub = false;
+  const setArmedByHub = (armed: boolean) => {
+    if (armed === armedByHub) return;
+    armedByHub = armed;
+    marker.set(armed);
+  };
   const watched: LanClient = {
     ...client,
     send(to, d, options) {
       const s = razerSwitch(d);
-      if (s) armedByHub = s === 'arm';
+      if (s) setArmedByHub(s === 'arm');
       return client.send(to, d, options);
     },
   };
@@ -145,7 +207,12 @@ export function createHubLamp(o: HubLampOptions): HubLamp {
   /** Bumped by start() and stop(): an attempt from an older run gives up. */
   let generation = 0;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let watchdog: ReturnType<typeof setInterval> | null = null;
+  let checking = false;
+  let misses = 0;
   let transport: LanTransport | null = null;
+
+  const sleep = (ms: number) => new Promise<void>((resolve) => timers.setTimeout(() => resolve(), ms));
 
   function retryIn(ms: number, gen: number) {
     if (retryTimer) timers.clearTimeout(retryTimer);
@@ -153,6 +220,39 @@ export function createHubLamp(o: HubLampOptions): HubLamp {
       retryTimer = null;
       void connect(gen);
     }, ms);
+  }
+
+  function stopWatchdog() {
+    if (watchdog) timers.clearInterval(watchdog);
+    watchdog = null;
+  }
+
+  function startWatchdog(gen: number) {
+    stopWatchdog();
+    misses = 0;
+    watchdog = timers.setInterval(() => void check(gen), timing.watchdogMs);
+  }
+
+  /** A new LAN transport for the lamp service; false when it did not connect (a retry is scheduled). */
+  async function attach(gen: number, stale: () => boolean): Promise<boolean> {
+    const t = createLanTransport({
+      ip,
+      client: watched,
+      caps: () => store.getState().capabilities,
+      ...(o.now && { now: o.now }),
+      setTimer: timers.setTimeout,
+      clearTimer: timers.clearTimeout,
+    });
+    transport = t;
+    await lamp.setTransport(t, HUB_LAMP_COPY.detail(ip));
+    if (stale()) return false;
+    if (lamp.getTransport() !== t || !lamp.getStatus().connected) {
+      // e.g. another Govee model answered: its error stays in the status, and the hub keeps looking
+      transport = null;
+      retryIn(timing.notFoundRetryMs, gen);
+      return false;
+    }
+    return true;
   }
 
   /** One connection attempt; schedules the next one itself when it did not connect. */
@@ -168,26 +268,53 @@ export function createHubLamp(o: HubLampOptions): HubLamp {
     }
     const status = await client.request(ip, lan.status(), timing.statusMs).catch(() => null);
     if (stale()) return;
-    if (status && parseStatusArmed(status) === true) {
-      lamp.setStatus({ kind: null, connected: false, connecting: false, error: null, detail: HUB_LAMP_COPY.armedElsewhere });
-      retryIn(timing.armedRetryMs, gen);
-      return;
+    const armed = status ? parseStatusArmed(status) : null;
+    if (armed === false && marker.exists()) marker.set(false); // stale: the lamp left the channel by itself
+    if (armed === true) {
+      if (!marker.exists()) {
+        lamp.setStatus({ kind: null, connected: false, connecting: false, error: null, detail: HUB_LAMP_COPY.armedElsewhere });
+        retryIn(timing.armedRetryMs, gen);
+        return;
+      }
+      // this hub's own arm from before a restart: leave the channel once, then stream as normal
+      await watched.send(ip, lan.razer(razerDisarm())).catch(() => undefined);
+      await sleep(LAN_TRANSPORT_TIMING.armSettleMs);
+      if (stale()) return;
     }
-    const t = createLanTransport({
-      ip,
-      client: watched,
-      caps: () => store.getState().capabilities,
-      ...(o.now && { now: o.now }),
-      setTimer: timers.setTimeout,
-      clearTimer: timers.clearTimeout,
-    });
-    transport = t;
-    await lamp.setTransport(t, HUB_LAMP_COPY.detail(ip));
-    if (stale()) return;
-    if (lamp.getTransport() !== t || !lamp.getStatus().connected) {
-      // e.g. another Govee model answered: its error stays in the status, and the hub keeps looking
-      transport = null;
-      retryIn(timing.notFoundRetryMs, gen);
+    if (await attach(gen, stale)) startWatchdog(gen);
+  }
+
+  /** The lamp stopped answering: drop the transport and look for it every 10 s. */
+  async function lampGone(gen: number) {
+    stopWatchdog();
+    transport = null;
+    await lamp.setTransport(null);
+    if (!running || gen !== generation) return;
+    lamp.setStatus({ kind: null, connected: false, connecting: false, error: HUB_LAMP_COPY.notFound(ip), detail: null });
+    retryIn(timing.notFoundRetryMs, gen);
+  }
+
+  /** One watchdog round (see the header). */
+  async function check(gen: number): Promise<void> {
+    const stale = () => !running || gen !== generation;
+    if (checking || stale()) return;
+    checking = true;
+    try {
+      const reply = await client.request(ip, lan.status(), timing.statusMs).catch(() => null);
+      if (stale()) return;
+      if (!reply) {
+        misses++;
+        if (misses >= timing.watchdogMisses) await lampGone(gen);
+        return;
+      }
+      misses = 0;
+      if (armedByHub && parseStatusArmed(reply) === false) {
+        // the lamp lost the stream (power cycle): a fresh transport arms again with the next frame
+        setArmedByHub(false);
+        await attach(gen, stale);
+      }
+    } finally {
+      checking = false;
     }
   }
 
@@ -208,14 +335,14 @@ export function createHubLamp(o: HubLampOptions): HubLamp {
       generation++;
       if (retryTimer) timers.clearTimeout(retryTimer);
       retryTimer = null;
+      stopWatchdog();
       player.stop();
-      const wasArmed = armedByHub && transport !== null;
+      const wasArmed = armedByHub;
       transport = null;
       await lamp.setTransport(null);
-      if (wasArmed) {
-        armedByHub = false;
-        await client.send(ip, lan.razer(razerDisarm())).catch(() => undefined);
-      }
+      if (wasArmed) await watched.send(ip, lan.razer(razerDisarm())).catch(() => undefined);
+      setArmedByHub(false);
+      if (marker.exists()) marker.set(false);
       await client.suspend();
     },
 
