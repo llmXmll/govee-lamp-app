@@ -34,7 +34,12 @@ export const DISPATCH_COPY = {
   wrongCode: 'That pairing code is not right.',
   tooManyCodes: 'Too many wrong codes. Restart the hub for a new one.',
   failed: 'Something went wrong on the hub.',
+  tooLong: 'That message is too long.',
 };
+
+/** ai.ask limits for everyone (each call spends Apurv's key): the message, and each of at most AI_MAX_HISTORY earlier ones. */
+export const AI_MAX_CHARS = 4000;
+export const AI_MAX_HISTORY = 20;
 
 /** Wrong pairing codes allowed per address until the hub restarts (the code is 6 digits). */
 export const MAX_PAIR_TRIES = 10;
@@ -269,7 +274,13 @@ export function createDispatcher(o: DispatcherOptions): Dispatcher {
     }),
     'ai.ask': withArgs(z.tuple([z.array(z.unknown()), z.string()]), async ([history, userText], caller) => {
       if (!o.ai) return fail(DISPATCH_COPY.notYet);
+      if (userText.length > AI_MAX_CHARS || history.length > AI_MAX_HISTORY) return fail(DISPATCH_COPY.tooLong);
       const chat = sanitize({ chat: history }).chat ?? [];
+      // the text, and what goes along with it (action labels and errors reach Claude too)
+      const tooLong = chat.some(
+        ({ text, actions, suggestions, error }) => text.length > AI_MAX_CHARS || JSON.stringify({ actions, suggestions, error }).length > AI_MAX_CHARS,
+      );
+      if (tooLong) return fail(DISPATCH_COPY.tooLong);
       return { ok: true, value: await o.ai({ history: chat, userText, owner: caller.owner, clientId: caller.clientId }) };
     }),
 

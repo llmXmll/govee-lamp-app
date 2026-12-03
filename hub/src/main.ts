@@ -5,7 +5,8 @@
  * file>/web (else ./dist-web when run from the repo). It starts the lamp core on the data dir, the
  * web server with the secrets file, the saved pairing tokens and the AI, then prints the link, a QR
  * code of it and the pairing code. On macOS `caffeinate -i -w <pid>` keeps the Mac awake while the
- * hub runs. Ctrl+C stops the hub (one disarm when it armed the lamp), writes the data and exits.
+ * hub runs. Ctrl+C, closing the window or a kill stops the hub (one disarm when it armed the lamp),
+ * writes the data and exits (lifecycle.ts).
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { randomInt } from 'node:crypto';
@@ -23,6 +24,7 @@ import { isUnicastTarget } from '../../src/lib/ip';
 import { createAiHandler } from './ai';
 import { createFileStorage } from './fileStorage';
 import { createHubLamp } from './lampCore';
+import { createStop, LIFECYCLE_COPY, nodeTooOld, onStopSignals } from './lifecycle';
 import { interfaceAddresses } from './owner';
 import { createSecretsFile, filePairTokens } from './secrets';
 import { startHubServer } from './server';
@@ -72,6 +74,7 @@ function localHostName(): string {
 }
 
 async function main() {
+  if (nodeTooOld(process.versions.node)) fail(LIFECYCLE_COPY.oldNode);
   const { values } = parseArgs({
     options: {
       port: { type: 'string', default: String(HUB_PORT) },
@@ -136,22 +139,17 @@ async function main() {
   if (!webDir) console.log('The web app is not next to the hub. Run npm run hub:package.');
   console.log('Press Ctrl+C to stop the hub.');
 
-  let stopping = false;
-  const stop = async () => {
-    if (stopping) process.exit(1); // a second Ctrl+C: leave now
-    stopping = true;
-    console.log('Stopping the hub...');
-    try {
-      await server.close();
-      await hub.stop();
-      await storage.flush();
-    } finally {
-      caffeinate?.kill();
-      process.exit(0);
-    }
-  };
-  process.on('SIGINT', () => void stop());
-  process.on('SIGTERM', () => void stop());
+  const stop = createStop({
+    steps: [
+      { name: 'close the web server', run: () => server.close() },
+      { name: 'stop the lamp', run: () => hub.stop() },
+      { name: 'save the data', run: () => storage.flush() },
+      { name: 'stop caffeinate', run: () => void caffeinate?.kill() },
+    ],
+    exit: (code) => process.exit(code),
+    log: (message) => console.log(message),
+  });
+  onStopSignals(process, stop);
 }
 
 main().catch((e: unknown) => {

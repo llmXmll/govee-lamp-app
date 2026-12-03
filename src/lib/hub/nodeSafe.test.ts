@@ -39,6 +39,7 @@ const MODULES: Record<string, () => unknown> = {
   'hub/src/lampCore': () => require('../../../hub/src/lampCore'),
   'hub/src/ai': () => require('../../../hub/src/ai'),
   'hub/src/secrets': () => require('../../../hub/src/secrets'),
+  'hub/src/lifecycle': () => require('../../../hub/src/lifecycle'),
   'hub/src/server': () => require('../../../hub/src/server'),
 };
 

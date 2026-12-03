@@ -302,6 +302,16 @@ test('secrets go to the secrets file (owner only, value never sent back); ai.ask
   expect(await mac.call(7, 'ai.ask', [], 'make it red')).toMatchObject({ ok: true, value: { reply: 'Hi.', actions: [] } });
   expect(asked.at(-1)).toEqual({ userText: 'make it red', owner: true, clientId: 'mac' });
 
+  // size caps for everyone, owner too: the message, the number of earlier ones, each earlier one
+  const tooLong = { ok: false, error: 'That message is too long.' };
+  const msg = (text: string, i = 0) => ({ id: `m${i}`, role: i % 2 ? 'assistant' : 'user', text, createdAt: 1 });
+  const before = asked.length;
+  expect(await mac.call(8, 'ai.ask', [], 'x'.repeat(4001))).toMatchObject(tooLong);
+  expect(await mac.call(9, 'ai.ask', Array.from({ length: 21 }, (_, i) => msg('hi', i)), 'hi')).toMatchObject(tooLong);
+  expect(await mac.call(10, 'ai.ask', [msg('y'.repeat(4001))], 'hi')).toMatchObject(tooLong);
+  expect(asked.length).toBe(before);
+  expect(await mac.call(11, 'ai.ask', Array.from({ length: 20 }, (_, i) => msg('z'.repeat(4000), i)), 'x'.repeat(4000))).toMatchObject({ ok: true });
+
   await server!.close();
   server = await startHubServer({ hub: hub!, port: 0, webDir: null, hubName: 'Test Mac', pairCode: '123456', ownerAddresses: () => [], secrets, isLocal: () => false, ai: async ({ owner, clientId }) => {
     asked.push({ userText: '', owner, clientId });
@@ -310,6 +320,7 @@ test('secrets go to the secrets file (owner only, value never sent back); ai.ask
   const friend = await connect(server.port, { clientId: 'f', name: 'Rahul' });
   expect(await friend.call(1, 'secrets.set', 'anthropicApiKey', 'mine')).toMatchObject({ ok: false, error: 'Only the Mac can do that.' });
   expect(await friend.call(2, 'ai.ask', [], 'hi')).toMatchObject({ ok: true });
+  expect(await friend.call(3, 'ai.ask', [], 'x'.repeat(4001))).toMatchObject({ ok: false, error: 'That message is too long.' });
   expect(asked.at(-1)).toEqual({ userText: '', owner: false, clientId: 'f' });
   expect(secrets.get('anthropicApiKey')).toBe('sk-ant-1');
 });
