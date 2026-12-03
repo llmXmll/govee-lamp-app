@@ -159,25 +159,35 @@ export interface HubLamp {
 }
 
 /**
- * What the owner's real H8076A showed (Lamp Lab and the 60/120 fps videos): ptReal over LAN works,
- * DreamView razer paints its 14 ICs, and 40 frames a second on one clock looks best
- * (RAZER_SMOOTH_MAX_HZ). The hub drives that one lamp, so it starts from these rather than refusing
- * to animate until someone runs Lamp Lab or imports data.
+ * What the owner's real H8076A showed (Lamp Lab and the 60/120 fps videos): DreamView razer paints
+ * its 14 ICs, and 40 frames a second on one clock looks best (RAZER_SMOOTH_MAX_HZ). The hub drives
+ * that one lamp, so it starts from these rather than refusing to animate until someone runs Lamp Lab
+ * or imports data. Razer alone opens the stream (lan.ts streamOpen: razer or ptReal).
+ * ptReal over LAN is left unknown on purpose: on the real lamp a ptReal frame lights only 7 of the
+ * 14 zones, and with ptReal confirmed solid colours and white go out as ptReal frames instead of
+ * colorwc (lan.ts color/white, DEVICE-CHECK L10), lighting half the lamp.
  */
 export const H8076A_MEASURED_CAPABILITIES = {
   razer: 'confirmed',
   icCount: 14,
   razerMaxHz: RAZER_SMOOTH_MAX_HZ,
-  lanPtReal: 'confirmed',
 } as const satisfies Partial<LampCapabilities>;
 
 /**
  * Capabilities never measured (no Lamp Lab run, razer still unknown) take the H8076A's measured
- * values; anything measured or imported is returned as it is (the same object).
+ * values. A data dir saved with the earlier default (never measured, razer confirmed, 14 ICs, 40/s
+ * and ptReal confirmed) gets ptReal back to unknown. Anything else measured or imported is returned
+ * as it is (the same object).
  */
 export function withMeasuredDefaults(caps: LampCapabilities): LampCapabilities {
-  if (caps.measuredAt !== null || caps.razer !== 'unknown') return caps;
-  return { ...caps, ...H8076A_MEASURED_CAPABILITIES };
+  if (caps.measuredAt !== null) return caps;
+  if (caps.razer === 'unknown') return { ...caps, ...H8076A_MEASURED_CAPABILITIES };
+  const earlierDefault =
+    caps.razer === H8076A_MEASURED_CAPABILITIES.razer &&
+    caps.icCount === H8076A_MEASURED_CAPABILITIES.icCount &&
+    caps.razerMaxHz === H8076A_MEASURED_CAPABILITIES.razerMaxHz &&
+    caps.lanPtReal === 'confirmed';
+  return earlierDefault ? { ...caps, lanPtReal: 'unknown' } : caps;
 }
 
 const NODE_TIMERS: HubTimers = { setTimeout, clearTimeout, setInterval, clearInterval };
@@ -198,7 +208,8 @@ export function createHubLamp(o: HubLampOptions): HubLamp {
   const client = createLanClient(() => o.socket, o.ports ?? LAN_PORTS);
   // The file storage is synchronous, so the saved data is already loaded here.
   const startCaps = store.getState().capabilities;
-  if (withMeasuredDefaults(startCaps) !== startCaps) store.getState().setCapabilities(H8076A_MEASURED_CAPABILITIES);
+  const caps = withMeasuredDefaults(startCaps);
+  if (caps !== startCaps) store.getState().setCapabilities(caps);
 
   const marker = o.marker ?? (o.dataDir ? fileArmMarker(o.dataDir) : memoryArmMarker());
   /**

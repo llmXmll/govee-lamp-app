@@ -43,7 +43,7 @@ afterEach(async () => {
   fake = null;
 });
 
-/** A hub on the fake lamp, on the H8076A's measured capabilities (the hub's own defaults): razer confirmed, 14 ICs, ptReal over LAN. */
+/** A hub on the fake lamp, on the H8076A's measured capabilities (the hub's own defaults): razer confirmed, 14 ICs, ptReal left unknown. */
 function hubOn(lamp: FakeLamp, o: Partial<HubLampOptions> = {}): HubLamp {
   const hub = createHubLamp({
     lampIp: lamp.ip,
@@ -231,8 +231,27 @@ test('store persists to the data dir and reloads', async () => {
 
 test('a hub whose capabilities were never measured starts from the real H8076A values', () => {
   const hub = createHubLamp({ lampIp: '127.0.0.1', socket: createNodeUdpSocket({ port: 0 }), storage: null });
-  expect(hub.store.getState().capabilities).toMatchObject({ razer: 'confirmed', icCount: 14, razerMaxHz: 40, lanPtReal: 'confirmed' });
+  expect(hub.store.getState().capabilities).toMatchObject({ razer: 'confirmed', icCount: 14, razerMaxHz: 40, lanPtReal: 'unknown' });
   expect(hub.store.getState().capabilities).toMatchObject(H8076A_MEASURED_CAPABILITIES);
+});
+
+test('a data dir saved with the earlier default (ptReal confirmed, never measured) drops ptReal back to unknown', async () => {
+  const earlier = { ...DEFAULT_CAPABILITIES, razer: 'confirmed' as const, icCount: 14, razerMaxHz: 40, lanPtReal: 'confirmed' as const };
+  expect(withMeasuredDefaults(earlier)).toEqual({ ...earlier, lanPtReal: 'unknown' });
+  const measured = { ...earlier, measuredAt: 1234 };
+  expect(withMeasuredDefaults(measured)).toBe(measured);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lamp-hub-'));
+  try {
+    const storage = createFileStorage(dir);
+    const first = createHubLamp({ lampIp: '127.0.0.1', socket: createNodeUdpSocket({ port: 0 }), storage });
+    first.store.getState().setCapabilities({ lanPtReal: 'confirmed' });
+    await storage.flush();
+    const second = createHubLamp({ lampIp: '127.0.0.1', socket: createNodeUdpSocket({ port: 0 }), storage: createFileStorage(dir) });
+    expect(second.store.getState().capabilities).toMatchObject({ razer: 'confirmed', icCount: 14, razerMaxHz: 40, lanPtReal: 'unknown' });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('measured or imported capabilities are kept as they are', async () => {
@@ -332,12 +351,28 @@ test('a solid colour right after resuming disarms first', async () => {
   await until(() => hub.lamp.getStatus().connected, 1500);
   const from = fake!.events.length;
   await hub.lamp.setColor({ r: 255, g: 0, b: 0 });
-  // lanPtReal is confirmed on the H8076A, so the solid colour goes as a ptReal frame (DEVICE-CHECK L10)
-  await until(() => fake!.events.slice(from).includes('ptReal'), 1000);
+  await until(() => fake!.events.slice(from).includes('colorwc'), 1000);
   const after = fake!.events.slice(from).filter((e) => e === 'colorwc' || e === 'ptReal' || e.startsWith('razer:'));
-  expect(after.slice(0, 2)).toEqual(['razer:disarm', 'ptReal']);
+  expect(after.slice(0, 2)).toEqual(['razer:disarm', 'colorwc']);
   expect(fake!.armed).toBe(false);
   expect(ofKind(fake!.razer, 'arm')).toHaveLength(1);
+});
+
+test('on the defaults a solid colour and white leave the stream as colorwc, never ptReal (ptReal lights 7 of 14 zones)', async () => {
+  fake = await startFakeLamp();
+  const hub = hubOn(fake);
+  await hub.start();
+  await hub.playById(ANIMATED);
+  await until(() => ofKind(fake!.razer, 'colors').length > 5, 1000);
+  hub.player.stop();
+  const from = fake.events.length;
+  await hub.lamp.setColor({ r: 255, g: 0, b: 0 });
+  await until(() => fake!.events.slice(from).includes('colorwc'), 1000);
+  await hub.lamp.setWhite(4000);
+  await until(() => fake!.events.slice(from).filter((e) => e === 'colorwc').length >= 2, 1000);
+  const after = fake.events.slice(from).filter((e) => e === 'colorwc' || e === 'ptReal' || e.startsWith('razer:'));
+  expect(after).toEqual(['razer:disarm', 'colorwc', 'colorwc']);
+  expect(fake.armed).toBe(false);
 });
 
 test('resumeArm is cleared by the first frame: the transport\'s own re-arm after a rest is sent', async () => {

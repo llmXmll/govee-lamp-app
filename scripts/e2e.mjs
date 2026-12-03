@@ -11,7 +11,7 @@
  * A spec exports `default async (t) => {}` and may export `options`:
  * - `state`: the hub's persisted store data to start from (otherwise the app's initial data; the
  *   hub itself lays the real H8076A's measured capabilities over unmeasured ones: razer confirmed,
- *   14 ICs, 40/s, ptReal over LAN, hub/src/lampCore.ts withMeasuredDefaults);
+ *   14 ICs, 40/s, ptReal left unknown, hub/src/lampCore.ts withMeasuredDefaults);
  * - `fakeLamp`: startFakeLamp options;
  * - `page: false`: no page is opened for it (it opens its own with t.newPage);
  * - `name`: what the default page's person is called (default 'Apurv'; null: the name prompt shows).
