@@ -89,4 +89,24 @@ describe('createRemotePlayer', () => {
     player.dispose();
     expect(hub.listenerCount()).toBe(0);
   });
+
+  test('keeps its own program while playById is in flight and 300 ms after; then the next broadcast wins', async () => {
+    let t = 0;
+    const hub = createFakeHubClient();
+    const player = createRemotePlayer(hub, { now: () => t });
+    const done = player.play(builtin);
+    expect(hub.calls[0].method).toBe('player.playById');
+    hub.emit({ t: 'player', state: { ...IDLE_WIRE_PLAYER, fps: 40 } });
+    expect(player.getState().programId).toBe(builtin.id);
+    expect(player.getState().fps).toBe(40);
+    hub.calls[0].resolve(undefined);
+    await done;
+    t += 299;
+    hub.emit({ t: 'player', state: IDLE_WIRE_PLAYER });
+    expect(player.getState().programId).toBe(builtin.id);
+    t += 1;
+    const other = BUILTIN_PROGRAMS.find((p) => p.id !== builtin.id)!;
+    hub.emit({ t: 'player', state: { ...IDLE_WIRE_PLAYER, programId: other.id, programName: other.name } });
+    expect(player.getState().program).toBe(other);
+  });
 });

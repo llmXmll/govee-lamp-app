@@ -114,4 +114,45 @@ describe('createRemoteLamp', () => {
     expect(hub.listenerCount()).toBe(0);
     await flush();
   });
+
+  test('keeps its own value while the call is in flight and 300 ms after; then the next broadcast wins', async () => {
+    let t = 1000;
+    const hub = createFakeHubClient();
+    const lamp = createRemoteLamp(hub, H8076_PROFILE, { now: () => t });
+    hub.emit({ t: 'lamp', state: { ...lamp.getState(), brightness: 30 } });
+    const done = lamp.setBrightness(80);
+    expect(lamp.getState().brightness).toBe(80);
+    // stale 10/s broadcast from before the hub got the call: brightness kept, other fields apply
+    hub.emit({ t: 'lamp', state: { ...lamp.getState(), brightness: 30, gradient: true } });
+    expect(lamp.getState().brightness).toBe(80);
+    expect(lamp.getState().gradient).toBe(true);
+    hub.calls[0].resolve(undefined);
+    await done;
+    t += 299;
+    hub.emit({ t: 'lamp', state: { ...lamp.getState(), brightness: 30 } });
+    expect(lamp.getState().brightness).toBe(80);
+    t += 1;
+    // after the hold another client's change shows
+    hub.emit({ t: 'lamp', state: { ...lamp.getState(), brightness: 55 } });
+    expect(lamp.getState().brightness).toBe(55);
+  });
+
+  test('a held look group keeps colour while power from the hub still applies', () => {
+    const hub = createFakeHubClient();
+    const lamp = createRemoteLamp(hub, H8076_PROFILE, { now: () => 0 });
+    const red = { r: 255, g: 0, b: 0 };
+    void lamp.setColor(red);
+    hub.emit({ t: 'lamp', state: { ...lamp.getState(), color: { r: 0, g: 0, b: 0 }, on: false } });
+    expect(lamp.getState().color).toEqual(red);
+    expect(lamp.getState().on).toBe(false);
+  });
+
+  test('a failed stopStreaming lands in status.error, not an unhandled rejection', async () => {
+    const hub = createFakeHubClient();
+    const lamp = createRemoteLamp(hub, H8076_PROFILE);
+    const done = lamp.getTransport()!.stopStreaming!();
+    hub.calls[0].reject(new Error('Not connected to the lamp hub.'));
+    await expect(done).resolves.toBeUndefined();
+    expect(lamp.getStatus().error).toBe('Not connected to the lamp hub.');
+  });
 });

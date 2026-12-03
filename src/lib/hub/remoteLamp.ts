@@ -8,6 +8,9 @@
  * - A rejected call puts its message in status.error and resolves; nothing throws into the UI. The
  *   next call that succeeds clears an error set this way. `run` resolves the hub's RunOutcome, or
  *   `{ok:false, error}` when the call failed.
+ * - While this client's call of a group (power, brightness, the look: colour/white/segments/scene/
+ *   music, gradient) is in flight, and HOLD_MS after its result (hold.ts), hub `lamp` broadcasts
+ *   leave that group's fields as shown; the other fields still apply. A welcome applies whole.
  * - Takeover (the AI executor stops its turn): an `activity` from another client (the hub sends
  *   activity to everyone but the caller), and, like the local service, this client's own manual
  *   controls other than brightness and gradient, a top-level run of a sequence or runProgram, and
@@ -15,7 +18,7 @@
  * - The profile is the hub's capabilities over `profile` (applyCapabilities), from the welcome and
  *   from `data` patches; setProfile replaces it until the next capabilities arrive.
  * - getTransport() is a stand-in so screens can read capabilities (lanCapabilities of the hub's
- *   capabilities): kind 'lan', `remote: true`, stopStreaming() asks the hub to cancel a sequence,
+ *   capabilities): kind 'lan', `remote: true`, stopStreaming() asks the hub to cancel a sequence (a failure goes to status.error),
  *   isConnected() is the mirrored status; every other method rejects `unsupported`. It has no raw().
  * - Only the hub streams and judges frames: admitFrame returns null, sendFrame, playNative and
  *   cancelNative do nothing (the remote player plays programs on the hub). setTransport does
@@ -33,6 +36,7 @@ import type { Action } from '../lamp/actions';
 import { INITIAL_LAMP_STATE, INITIAL_STATUS, type ConnectionStatus, type LampService, type RunOutcome } from '../lamp/service';
 import { applyChange, type LampChange, type LampLook } from '../lamp/stepModel';
 import type { HubClient } from './client';
+import { createHolds } from './hold';
 import type { HubMethod } from './protocol';
 
 export type RemoteLamp = LampService & { dispose(): void };
@@ -48,7 +52,38 @@ function resized(values: number[], count: number): number[] {
   return Array.from({ length: count }, (_, i) => values[i] ?? 100);
 }
 
-export function createRemoteLamp(c: HubClient, base: LampProfile): RemoteLamp {
+export interface RemoteLampOptions {
+  /** Clock for the hold after a call (tests). */
+  now?(): number;
+}
+
+type Group = 'power' | 'brightness' | 'look' | 'gradient';
+
+/** The state fields each group's controls set; held while this client's call of that group is in flight. */
+const GROUP_FIELDS: Record<Group, (keyof LampState)[]> = {
+  power: ['on'],
+  brightness: ['brightness'],
+  look: ['color', 'kelvin', 'segments', 'scene', 'music'],
+  gradient: ['gradient'],
+};
+
+function groupOf(change: LampChange): Group | null {
+  switch (change.kind) {
+    case 'power':
+      return 'power';
+    case 'brightness':
+      return 'brightness';
+    case 'gradient':
+      return 'gradient';
+    case 'segmentBrightness':
+      return null;
+    default:
+      return 'look';
+  }
+}
+
+export function createRemoteLamp(c: HubClient, base: LampProfile, o: RemoteLampOptions = {}): RemoteLamp {
+  const holds = createHolds<Group>(o.now);
   let caps: LampCapabilities = DEFAULT_CAPABILITIES;
   let profile = applyCapabilities(base, caps);
   let look: LampLook = { state: INITIAL_LAMP_STATE, segmentBrightness: resized([], profile.segments) };
@@ -89,9 +124,10 @@ export function createRemoteLamp(c: HubClient, base: LampProfile): RemoteLamp {
   };
 
   /** Calls the hub; resolves the value, or undefined after putting the error in status. */
-  async function call<T>(method: HubMethod, ...args: unknown[]): Promise<T | undefined> {
+  async function call<T>(method: HubMethod, args: unknown[], group: Group | null = null): Promise<T | undefined> {
     try {
-      const value = await c.call<T>(method, ...args);
+      const sent = c.call<T>(method, ...args);
+      const value = await (group ? holds.track(group, sent) : sent);
       succeeded();
       return value;
     } catch (e) {
@@ -105,7 +141,17 @@ export function createRemoteLamp(c: HubClient, base: LampProfile): RemoteLamp {
     if (change.kind !== 'brightness' && change.kind !== 'gradient') takeOver();
     const next = applyChange(look, change, profile);
     setLook({ ...next, state: { ...next.state, updatedAt: Date.now(), source: 'optimistic' } });
-    await call(method, ...args);
+    await call(method, args, groupOf(change));
+  }
+
+  /** A hub state with the fields of every held group kept as this client shows them. */
+  function unheld(incoming: LampState): LampState {
+    const next = { ...incoming };
+    for (const group of Object.keys(GROUP_FIELDS) as Group[]) {
+      if (!holds.held(group)) continue;
+      for (const field of GROUP_FIELDS[group]) Object.assign(next, { [field]: look.state[field] });
+    }
+    return next;
   }
 
   const unsupported = () => Promise.reject(new LampError(UNSUPPORTED, 'unsupported'));
@@ -128,7 +174,7 @@ export function createRemoteLamp(c: HubClient, base: LampProfile): RemoteLamp {
       music: unsupported,
       gradient: unsupported,
       queryState: unsupported,
-      stopStreaming: () => c.call<void>('lamp.cancelSequence'),
+      stopStreaming: () => call<void>('lamp.cancelSequence', []).then(() => undefined),
     };
     return t as LampTransport;
   }
@@ -137,10 +183,11 @@ export function createRemoteLamp(c: HubClient, base: LampProfile): RemoteLamp {
     c.on('welcome', (m) => {
       setCaps(m.data.capabilities);
       ownError = null;
+      holds.clear();
       setState(m.lamp);
       setStatus(m.status);
     }),
-    c.on('lamp', (m) => setState(m.state)),
+    c.on('lamp', (m) => setState(unheld(m.state))),
     c.on('status', (m) => setStatus(m.status)),
     c.on('data', (m) => {
       if (m.patch.capabilities) setCaps(m.patch.capabilities);
@@ -206,10 +253,10 @@ export function createRemoteLamp(c: HubClient, base: LampProfile): RemoteLamp {
         return { ok: false, error: message(e) };
       }
     },
-    refresh: () => call<void>('lamp.refresh').then(() => undefined),
+    refresh: () => call<void>('lamp.refresh', []).then(() => undefined),
     cancelSequence() {
       takeOver();
-      void call<void>('lamp.cancelSequence');
+      void call<void>('lamp.cancelSequence', []);
     },
     subscribeTakeover(fn) {
       takeoverSubs.add(fn);

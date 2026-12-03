@@ -7,6 +7,8 @@
  *   at once; the hub's `player` broadcasts (and each `welcome`) replace it.
  * - The mirrored state's program is resolved by id: the store's programs (options.findProgram), then
  *   the built-ins, then the last program this client sent whole.
+ * - While this client's play, stop or setParam is in flight, and HOLD_MS after its result (hold.ts),
+ *   `player` broadcasts leave the program, params and playing as shown; a welcome applies whole.
  * - onFrame fires for each `frame` preview message (PREVIEW_FPS a second, not the lamp's rate).
  * - A failed call goes to options.onError (the app shows it in the lamp status); nothing throws.
  * - nativeStart is null: sequences run on the hub, which judges native starts itself.
@@ -18,6 +20,7 @@ import { IDLE_PLAYER_STATE, type Player, type PlayerState } from '../engine/play
 import type { LightProgram } from '../engine/program';
 import type { Frame } from '../govee/types';
 import type { HubClient } from './client';
+import { createHolds } from './hold';
 import type { HubMethod, WirePlayerState } from './protocol';
 
 export type RemotePlayer = Player & { dispose(): void };
@@ -26,11 +29,14 @@ export interface RemotePlayerOptions {
   /** A stored program by id (the synced store). */
   findProgram?(id: string): LightProgram | undefined;
   onError?(message: string): void;
+  /** Clock for the hold after a call (tests). */
+  now?(): number;
 }
 
 const FAILED = 'The lamp hub could not do that.';
 
 export function createRemotePlayer(c: HubClient, o: RemotePlayerOptions = {}): RemotePlayer {
+  const holds = createHolds<'program'>(o.now);
   let state: PlayerState = IDLE_PLAYER_STATE;
   let sentWhole: LightProgram | null = null;
   const stateSubs = new Set<(s: PlayerState) => void>();
@@ -43,17 +49,23 @@ export function createRemotePlayer(c: HubClient, o: RemotePlayerOptions = {}): R
     state = next;
     for (const fn of [...stateSubs]) fn(state);
   };
-  const mirror = (w: WirePlayerState) =>
-    setState({ programId: w.programId, program: resolve(w.programId), playing: w.playing, params: w.params, startedAt: w.startedAt, fps: w.fps });
+  const mirror = (w: WirePlayerState) => {
+    const hub: PlayerState = { programId: w.programId, program: resolve(w.programId), playing: w.playing, params: w.params, startedAt: w.startedAt, fps: w.fps };
+    // this client's program start, stop or param change still in flight (or just answered): keep it on screen
+    setState(holds.held('program') ? { ...hub, programId: state.programId, program: state.program, playing: state.playing, params: state.params } : hub);
+  };
 
   const call = (method: HubMethod, ...args: unknown[]) =>
-    c.call<void>(method, ...args).then(
+    holds.track('program', c.call<void>(method, ...args)).then(
       () => undefined,
       (e: unknown) => o.onError?.(e instanceof Error && e.message ? e.message : FAILED),
     );
 
   const offs = [
-    c.on('welcome', (m) => mirror(m.player)),
+    c.on('welcome', (m) => {
+      holds.clear();
+      mirror(m.player);
+    }),
     c.on('player', (m) => mirror(m.state)),
     c.on('frame', (m) => {
       const frame: Frame = { colors: m.colors.map(([r, g, b]) => ({ r, g, b })), brightness: m.brightness };
