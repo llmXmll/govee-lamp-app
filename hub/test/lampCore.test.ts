@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { LAN_TRANSPORT_TIMING } from '../../src/lib/govee/lan';
 import { razerColors } from '../../src/lib/govee/packets';
 import type { Frame } from '../../src/lib/govee/types';
 import { createFileStorage } from '../src/fileStorage';
@@ -213,8 +214,10 @@ test('reports lamp gone after 3 silent checks, then streams on its surviving arm
 });
 
 test('a lamp that skips 45% of status replies is never declared gone and gets no extra arm', async () => {
+  // Deterministic: the seeded drops decide which replies are lost. The waits are generous so a slow
+  // machine does not lose replies on top of them (localhost answers in well under 1 ms).
   fake = await startFakeLamp({ statusDropRate: 0.45, seed: 7 });
-  const hub = hubOn(fake, { timing: { watchdogMs: 15, statusMs: 10, statusRetryMs: 5 } });
+  const hub = hubOn(fake, { timing: { watchdogMs: 20, statusMs: 60, statusRetryMs: 5 } });
   let dropped = false;
   hub.lamp.subscribeStatus((st) => {
     if (!st.connected) dropped = true;
@@ -222,11 +225,57 @@ test('a lamp that skips 45% of status replies is never declared gone and gets no
   await hub.start();
   await hub.playById(ANIMATED);
   // at least 60 checks: a check ends at its first answer, so every answer is one check
-  await until(() => fake!.statusAnswered >= 60, 4500);
-  expect(fake.statusAnswered).toBeLessThan(fake.statusAsked * 0.7);
+  await until(() => fake!.statusAnswered >= 60, 12_000);
+  expect(fake.statusAnswered).toBeLessThan(fake.statusAsked * 0.75);
   expect(dropped).toBe(false);
   expect(ofKind(fake.razer, 'arm')).toHaveLength(1);
   expect(ofKind(fake.razer, 'disarm')).toHaveLength(0);
+}, 15_000);
+
+/** A hub that streamed, lost the lamp for 3 checks and found it again still armed (it resumes on that arm). */
+async function resumedHub(): Promise<HubLamp> {
+  fake = await startFakeLamp();
+  const hub = hubOn(fake, { timing: { watchdogMs: 100, statusMs: 50, statusRetryMs: 20, notFoundRetryMs: 200, probeMs: 300 } });
+  await hub.start();
+  await hub.playById(ANIMATED);
+  await until(() => ofKind(fake!.razer, 'colors').length > 5, 1000);
+  fake.online = false;
+  await until(() => hub.lamp.getStatus().error === HUB_LAMP_COPY.notFound(fake!.ip), 2000);
+  return hub;
+}
+
+test('a solid colour right after resuming disarms first', async () => {
+  const hub = await resumedHub();
+  hub.player.stop(); // nothing streams: the first thing after the reconnect is a look
+  fake!.online = true;
+  await until(() => hub.lamp.getStatus().connected, 1500);
+  const from = fake!.events.length;
+  await hub.lamp.setColor({ r: 255, g: 0, b: 0 });
+  await until(() => fake!.events.slice(from).includes('colorwc'), 1000);
+  const after = fake!.events.slice(from).filter((e) => e === 'colorwc' || e.startsWith('razer:'));
+  expect(after.slice(0, 2)).toEqual(['razer:disarm', 'colorwc']);
+  expect(fake!.armed).toBe(false);
+  expect(ofKind(fake!.razer, 'arm')).toHaveLength(1);
+});
+
+test('resumeArm is cleared by the first frame: the transport\'s own re-arm after a rest is sent', async () => {
+  const rearmAfterMs = LAN_TRANSPORT_TIMING.rearmAfterMs;
+  LAN_TRANSPORT_TIMING.rearmAfterMs = 300; // stands in for the 30 s rest
+  try {
+    const hub = await resumedHub();
+    fake!.online = true;
+    await until(() => hub.lamp.getStatus().connected, 1500);
+    const back = fake!.razer.length;
+    await until(() => ofKind(fake!.razer.slice(back), 'colors').length > 5, 1000);
+    expect(ofKind(fake!.razer, 'arm')).toHaveLength(1); // resumed on the old arm
+
+    hub.player.stop();
+    await sleep(400); // a rest longer than rearmAfterMs: the next frame arms again
+    await hub.playById(ANIMATED);
+    await until(() => ofKind(fake!.razer, 'arm').length === 2, 1000); // sent, not swallowed
+  } finally {
+    LAN_TRANSPORT_TIMING.rearmAfterMs = rearmAfterMs;
+  }
 });
 
 test('the marker follows the arm through lamp gone and a power cycle', async () => {

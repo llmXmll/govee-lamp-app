@@ -179,10 +179,16 @@ export function createHubLamp(o: HubLampOptions): HubLamp {
   };
   /**
    * The lamp is still armed by this hub from before the transport was rebuilt (it went quiet and
-   * came back): the new transport's arm is not sent, so the lamp does not blank (a second arm turns
-   * it dark until the next colour frame); its colour frames go out on the existing arm.
+   * came back), and the new transport does not know it. While this is set:
+   * - the transport's first arm is not sent, so the lamp does not blank (a second arm turns it dark
+   *   until the next colour frame); its colour frames go out on the existing arm. From that arm on the
+   *   transport's own bookkeeping is right (it believes it armed), so this clears.
+   * - a look sent another way (colorwc, turn, ptReal: colour, white, power, scene, music) first sends a
+   *   disarm, which the transport would not (it never armed), so the lamp does not stay stuck on the
+   *   last frame. Brightness is not such a look: the channel survives it.
    */
   let resumeArm = false;
+  const LOOKS_THAT_END_STREAM: readonly LanDatagram['cmd'][] = ['colorwc', 'turn', 'ptReal'];
   const watched: LanClient = {
     ...client,
     send(to, d, options) {
@@ -194,6 +200,10 @@ export function createHubLamp(o: HubLampOptions): HubLamp {
       if (s) {
         resumeArm = false;
         setArmedByHub(s === 'arm');
+      } else if (resumeArm && LOOKS_THAT_END_STREAM.includes(d.cmd)) {
+        resumeArm = false;
+        setArmedByHub(false);
+        void client.send(to, lan.razer(razerDisarm())).catch(() => undefined); // queued ahead of the look
       }
       return client.send(to, d, options);
     },

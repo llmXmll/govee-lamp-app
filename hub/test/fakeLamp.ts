@@ -34,6 +34,8 @@ export interface FakeLamp {
   readonly razer: RazerRecord[];
   /** Every command that arrived, in order. */
   readonly commands: LanDatagram['cmd'][];
+  /** The same with razer datagrams told apart: 'razer:arm', 'razer:colors', 'colorwc', ... */
+  readonly events: string[];
   close(): Promise<void>;
 }
 
@@ -90,6 +92,7 @@ export async function startFakeLamp(o: { online?: boolean; armed?: boolean; stat
     },
     razer: [],
     commands: [],
+    events: [],
     close: () =>
       Promise.all([scanSocket, commandSocket].map((s) => new Promise<void>((resolve) => s.close(() => resolve())))).then(() => undefined),
   };
@@ -103,6 +106,7 @@ export async function startFakeLamp(o: { online?: boolean; armed?: boolean; stat
     const d = decodeLan(new Uint8Array(msg));
     if (!d) return;
     lamp.commands.push(d.cmd);
+    if (d.cmd !== 'razer') lamp.events.push(d.cmd);
     switch (d.cmd) {
       case 'scan':
         reply(socket, rinfo, { cmd: 'scan', data: { ip: lamp.ip, device: FAKE_DEVICE, sku: 'H8076', wifiVersionSoft: '1.00.01' } });
@@ -125,6 +129,7 @@ export async function startFakeLamp(o: { online?: boolean; armed?: boolean; stat
         if (kind === 'arm') lamp.armed = true;
         if (kind === 'disarm') lamp.armed = false;
         lamp.razer.push({ at: performance.now(), kind, bytes });
+        lamp.events.push(`razer:${kind}`);
         break;
       }
       default:
