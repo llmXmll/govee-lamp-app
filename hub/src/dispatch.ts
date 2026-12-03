@@ -1,6 +1,7 @@
 /**
  * What each hub method does on the hub: `lamp.*` goes to the hub's lamp service, `player.*` to its
- * player, `store.*` to the store action, `hub.pair` makes the caller owner. Every call's arguments
+ * player, `store.*` to the store action, `hub.pair` makes the caller owner, `hub.release` hands the
+ * lamp to the iPhone app (lampCore release()). Every call's arguments
  * are checked first (zod tuples here; the repo's own schemas and store sanitizers where they exist),
  * so a bad call gets an error result and never reaches the lamp. Owner-only methods (OWNER_ONLY)
  * are refused for anyone else. `secrets.*` (the app's SecretName list only) and `ai.ask` go to the
@@ -284,6 +285,10 @@ export function createDispatcher(o: DispatcherOptions): Dispatcher {
       return { ok: true, value: await o.ai({ history: chat, userText, owner: caller.owner, clientId: caller.clientId }) };
     }),
 
+    'hub.release': withArgs(None, async () => {
+      await hub.release();
+      return OK;
+    }),
     'hub.pair': withArgs(Id, ([code], caller) => {
       const tries = wrongCodes.get(caller.address) ?? 0;
       if (tries >= MAX_PAIR_TRIES) return fail(DISPATCH_COPY.tooManyCodes);

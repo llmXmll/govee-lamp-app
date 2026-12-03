@@ -128,6 +128,35 @@ test('waits while the lamp is armed by someone else', async () => {
   expect(ofKind(fake.razer, 'arm')).toHaveLength(1);
 });
 
+test('release(): one disarm, then no arm while the iPhone streams; arms again once the lamp is free', async () => {
+  fake = await startFakeLamp();
+  const hub = hubOn(fake, { timing: { armedRetryMs: 200 } });
+  await hub.start();
+  await hub.playById(ANIMATED);
+  await until(() => ofKind(fake!.razer, 'colors').length > 3, 1000);
+
+  await hub.release();
+  await sleep(50);
+  expect(ofKind(fake.razer, 'arm')).toHaveLength(1);
+  expect(ofKind(fake.razer, 'disarm')).toHaveLength(1);
+  expect(hub.player.getState().programId).toBeNull();
+  expect(hub.lamp.getStatus()).toMatchObject({ connected: false, detail: HUB_LAMP_COPY.armedElsewhere });
+
+  // the iPhone app arms and streams; a friend plays something on the hub meanwhile
+  fake.armed = true;
+  const before = fake.razer.length;
+  await hub.playById(OTHER_ANIMATED);
+  await sleep(700);
+  expect(fake.razer.length).toBe(before);
+  expect(hub.lamp.getStatus()).toMatchObject({ connected: false, detail: HUB_LAMP_COPY.armedElsewhere });
+
+  // the iPhone lets go: the next check connects and the running program streams on one new arm
+  fake.armed = false;
+  await until(() => hub.lamp.getStatus().connected, 1500);
+  await until(() => ofKind(fake!.razer, 'colors').length > 3 + before, 1000);
+  expect(ofKind(fake.razer, 'arm')).toHaveLength(2);
+});
+
 test('retries when the lamp is missing', async () => {
   fake = await startFakeLamp({ online: false });
   const hub = hubOn(fake, { timing: { notFoundRetryMs: 200, probeMs: 300 } });

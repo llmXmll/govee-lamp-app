@@ -221,6 +221,23 @@ export async function enterHub(url: string): Promise<void> {
   publish();
 }
 
+/**
+ * Asks the hub to let go of the lamp (`hub.release`: it stops its player and disarms) before this
+ * phone drives it directly. Waits at most timeoutMs; a hub that is not connected or does not answer
+ * changes nothing. Never rejects.
+ */
+export async function releaseHub(timeoutMs: number): Promise<void> {
+  if (!active || !active.client.getInfo().connected) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    active.client.call<void>('hub.release').catch(() => undefined),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, timeoutMs);
+    }),
+  ]);
+  clearTimeout(timer);
+}
+
 /** Back to direct mode: the local lamp and player are in use again (not connected yet). */
 export function leaveHub(): void {
   if (!active) return;

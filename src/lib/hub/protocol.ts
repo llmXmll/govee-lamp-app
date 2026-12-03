@@ -44,7 +44,8 @@ export type HubMethod =
   | 'secrets.set'
   | 'secrets.has'
   | 'ai.ask'
-  | 'hub.pair';
+  | 'hub.pair'
+  | 'hub.release';
 
 /** Typed so a new store action without an entry here fails the typecheck. */
 const STORE_METHODS: Record<StoreAction, true> = {
@@ -89,6 +90,7 @@ export const HUB_METHODS: readonly HubMethod[] = [
   'secrets.has',
   'ai.ask',
   'hub.pair',
+  'hub.release',
 ];
 
 /** Only the owner (Mac itself or a paired device) may call these. */

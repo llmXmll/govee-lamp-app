@@ -24,6 +24,11 @@
  *   4 in 10 replies), before it counts as unanswered. When the lamp answers again still armed by
  *   this run, the new transport streams on that arm: no disarm, no second arm, no blank.
  * The marker file exists from the moment the hub hands an arm to the socket until it disarms.
+ * `release()` (hub.release: the iPhone app goes direct and drives the lamp itself): stops the player
+ * and any sequence, drops the transport, sends one disarm when the hub armed the lamp (marker
+ * cleared), then waits as if armed by someone else: status detail "The iPhone app is driving the
+ * lamp.", a `status` check every 5 s, and only a lamp that is not armed gets a transport again.
+ * Meanwhile lamp and player calls answer as they do without a lamp: nothing arms.
  * `stop()` stops the player, disconnects, sends one disarm when the hub armed the lamp, removes the
  * marker and closes the socket. It restores nothing else: the lamp keeps the look it goes back to.
  */
@@ -144,6 +149,8 @@ export interface HubLamp {
   /** Resolves after the first connection attempt, connected or not; retries keep running after it. */
   start(): Promise<void>;
   stop(): Promise<void>;
+  /** The iPhone app takes the lamp over (see the header). Resolves once the disarm was sent. */
+  release(): Promise<void>;
   playById(id: string, params?: ParamValues): Promise<RunOutcome>;
   /** Every frame the player shows (the lamp's look, also with no lamp connected). Returns unsubscribe. */
   onFrame(fn: (frame: Frame) => void): () => void;
@@ -390,6 +397,25 @@ export function createHubLamp(o: HubLampOptions): HubLamp {
       setArmedByHub(false);
       resumeArm = false;
       await client.suspend();
+    },
+
+    async release() {
+      if (!running) return;
+      const gen = ++generation; // an attempt in flight gives up
+      if (retryTimer) timers.clearTimeout(retryTimer);
+      retryTimer = null;
+      stopWatchdog();
+      player.stop();
+      lamp.cancelSequence();
+      const wasArmed = armedByHub;
+      transport = null;
+      await lamp.setTransport(null);
+      if (wasArmed) await watched.send(ip, lan.razer(razerDisarm())).catch(() => undefined);
+      setArmedByHub(false);
+      resumeArm = false;
+      if (gen !== generation || !running) return;
+      lamp.setStatus({ kind: null, connected: false, connecting: false, error: null, detail: HUB_LAMP_COPY.armedElsewhere });
+      retryIn(timing.armedRetryMs, gen);
     },
 
     async playById(id, params) {

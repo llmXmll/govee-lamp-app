@@ -209,6 +209,21 @@ test('a call from A is applied, A gets result ok, B gets activity and the new pl
   await b.next('lamp', (m) => m.state.on === false);
 });
 
+test('hub.release from any client: ok, the player stops and the lamp gets one disarm', async () => {
+  const s = await start();
+  const phone = await connect(s.port, { clientId: 'phone', name: 'Apurv' });
+  expect(await phone.call(1, 'player.playById', ANIMATED)).toMatchObject({ ok: true });
+  await sleep(300);
+  expect(fake!.razer.filter((r) => r.kind === 'arm')).toHaveLength(1);
+
+  expect(await phone.call(2, 'hub.release')).toMatchObject({ t: 'result', id: 2, ok: true });
+  await sleep(50);
+  expect(fake!.razer.filter((r) => r.kind === 'disarm')).toHaveLength(1);
+  expect(fake!.razer[fake!.razer.length - 1]!.kind).toBe('disarm');
+  expect(hub!.player.getState().programId).toBeNull();
+  expect(hub!.lamp.getStatus()).toMatchObject({ connected: false, detail: 'The iPhone app is driving the lamp.' });
+});
+
 test('store calls are validated, applied and broadcast as data patches', async () => {
   const s = await start({ isLocal: () => false });
   const a = await connect(s.port, { clientId: 'a', name: 'Rahul' });
