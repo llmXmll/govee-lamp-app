@@ -11,23 +11,34 @@ export type FakeHubClient = HubClient & {
   calls: Call[];
   emit(m: HubMessage): void;
   listenerCount(): number;
+  /** Changes the info and tells its subscribers (a hub that drops or comes back). */
+  setInfo(patch: Partial<HubInfo>): void;
 };
 
 export function createFakeHubClient(): FakeHubClient {
   const listeners = new Map<string, Set<(m: never) => void>>();
   const calls: Call[] = [];
-  const info: HubInfo = { connected: true, everConnected: true, owner: false, people: 1, names: [], hubName: 'mac' };
+  let info: HubInfo = { connected: true, everConnected: true, owner: false, people: 1, names: [], hubName: 'mac' };
+  const infoSubs = new Set<(i: HubInfo) => void>();
   return {
     calls,
     connect() {},
     close() {},
+    reconnectNow() {},
     call<T>(method: HubMethod, ...args: unknown[]) {
       return new Promise<T>((resolve, reject) => {
         calls.push({ method, args, resolve: resolve as (v: unknown) => void, reject });
       });
     },
     getInfo: () => info,
-    subscribeInfo: () => () => {},
+    subscribeInfo(fn) {
+      infoSubs.add(fn);
+      return () => infoSubs.delete(fn);
+    },
+    setInfo(patch) {
+      info = { ...info, ...patch };
+      [...infoSubs].forEach((fn) => fn(info));
+    },
     on(t, fn) {
       let set = listeners.get(t);
       if (!set) listeners.set(t, (set = new Set()));

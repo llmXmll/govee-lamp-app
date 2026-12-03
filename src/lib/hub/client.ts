@@ -18,6 +18,8 @@ export type HubInfo = {
 export type HubClient = {
   connect(): void;
   close(): void;
+  /** While reconnecting: opens again now instead of waiting out the backoff. Otherwise nothing. */
+  reconnectNow(): void;
   call<T>(method: HubMethod, ...args: unknown[]): Promise<T>;
   getInfo(): HubInfo;
   subscribeInfo(fn: (info: HubInfo) => void): () => void;
@@ -149,6 +151,12 @@ export function createHubClient(o: HubClientOptions): HubClient {
       if (wanted) return;
       wanted = true;
       attempt = 0;
+      open();
+    },
+    reconnectNow() {
+      if (!wanted || ws) return;
+      if (retryTimer !== null) clearT(retryTimer);
+      retryTimer = null;
       open();
     },
     close() {

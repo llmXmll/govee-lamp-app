@@ -239,4 +239,22 @@ describe('hub client', () => {
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
   });
+  it('reconnectNow skips the backoff wait while reconnecting; does nothing when connected or closed', () => {
+    const c = setup();
+    c.connect();
+    last().open();
+    last().recv(welcome());
+    c.reconnectNow();
+    expect(FakeWS.instances).toHaveLength(1); // connected: nothing
+    last().drop();
+    // the retry waits 500 ms
+    expect(FakeWS.instances).toHaveLength(1);
+    c.reconnectNow();
+    expect(FakeWS.instances).toHaveLength(2);
+    jest.advanceTimersByTime(500);
+    expect(FakeWS.instances).toHaveLength(2); // the backoff timer was replaced, not doubled
+    c.close();
+    c.reconnectNow();
+    expect(FakeWS.instances).toHaveLength(2);
+  });
 });

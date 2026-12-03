@@ -9,11 +9,17 @@
  *   /24 is swept in the background; a hub found there takes over through enterHub (the phone's
  *   stream stops and its transport disconnects first). The address where the hub answered is saved.
  * - Each foreground decides again (redecideHubMode): a connected hub is kept as it is; otherwise the
- *   same steps run, so a lost hub turns into direct mode only when it no longer answers. A hub lost
- *   while the app is open is never left by itself: the client keeps reconnecting and the banner shows it.
+ *   same steps run, so a lost hub turns into direct mode only when it no longer answers. When the
+ *   app was in hub mode, the saved hub gets SAVED_HUB_RETRY_MS (asked again every
+ *   SAVED_HUB_RETRY_GAP_MS; the client's own reconnect also counts) before direct mode starts, and
+ *   the reconnect banner stays meanwhile: a Wi-Fi still waking must not start a second streamer.
+ *   A hub lost while the app is open is never left by itself: the client keeps reconnecting and
+ *   the banner shows it. Direct mode itself reads the lamp's arm state before it arms (lan.ts
+ *   armCheck), so it never arms over a hub that is still streaming.
  * - setUseHub(on): the "Use the Mac hub" switch; saved in the connection, then decides again.
- *   Switching it off while connected first asks the hub to let go of the lamp (`hub.release`, at
- *   most RELEASE_TIMEOUT_MS): the hub stops streaming before the phone starts.
+ *   Switching it off first asks the hub to let go of the lamp (`hub.release`, at most
+ *   RELEASE_TIMEOUT_MS, reconnecting at once when the hub is not connected right now): the hub
+ *   stops streaming before the phone starts.
  * - One decision at a time: a call while one runs joins it. A background sweep that finds a hub
  *   after a newer decision started is dropped.
  */
@@ -55,6 +61,12 @@ export interface HubModeOptions {
 /** How long the saved hub address gets before direct mode starts. */
 export const SAVED_HUB_TIMEOUT_MS = 500;
 
+/** How long a phone that was in hub mode keeps asking the saved hub before direct mode starts. */
+export const SAVED_HUB_RETRY_MS = 5000;
+
+/** Between two asks of the saved hub during SAVED_HUB_RETRY_MS. */
+export const SAVED_HUB_RETRY_GAP_MS = 500;
+
 /** How long setUseHub(false) waits for the hub to let go of the lamp. */
 export const RELEASE_TIMEOUT_MS = 2000;
 
@@ -94,6 +106,25 @@ function sweepInBackground(id: number, lampIp: string | null): void {
   });
 }
 
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * The saved hub, asked again until SAVED_HUB_RETRY_MS has passed (a phone that was in hub mode).
+ * 'connected' when the hub client's own reconnect got through meanwhile.
+ */
+async function retrySavedHub(saved: string): Promise<string | 'connected' | null> {
+  const end = Date.now() + SAVED_HUB_RETRY_MS;
+  for (;;) {
+    if (isHubConnected()) return 'connected';
+    const found = await findHub({ saved, lampIp: null, fetchImpl: options.fetchImpl, timeoutMs: SAVED_HUB_TIMEOUT_MS });
+    if (found) return found;
+    if (isHubConnected()) return 'connected';
+    const left = end - Date.now();
+    if (left <= 0) return null;
+    await sleep(Math.min(SAVED_HUB_RETRY_GAP_MS, left));
+  }
+}
+
 async function decide(first: boolean): Promise<HubMode> {
   const id = ++decision;
   await hydrated();
@@ -103,7 +134,10 @@ async function decide(first: boolean): Promise<HubMode> {
     if (wasHub && isHubConnected()) return 'hub';
     if (connection.hubAddress) {
       if (first) lamp.setStatus({ connecting: true, error: null });
-      const found = await findHub({ saved: connection.hubAddress, lampIp: null, fetchImpl: options.fetchImpl, timeoutMs: SAVED_HUB_TIMEOUT_MS });
+      const found = wasHub
+        ? await retrySavedHub(connection.hubAddress)
+        : await findHub({ saved: connection.hubAddress, lampIp: null, fetchImpl: options.fetchImpl, timeoutMs: SAVED_HUB_TIMEOUT_MS });
+      if (found === 'connected') return 'hub';
       if (found) {
         await useFoundHub(found);
         return 'hub';

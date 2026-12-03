@@ -284,19 +284,36 @@ export async function enterHub(url: string): Promise<void> {
 
 /**
  * Asks the hub to let go of the lamp (`hub.release`: it stops its player and disarms) before this
- * phone drives it directly. Waits at most timeoutMs; a hub that is not connected or does not answer
- * changes nothing. Never rejects.
+ * phone drives it directly. A hub that is not connected right now is reconnected to at once
+ * (reconnectNow, no backoff wait) so the release can still go out. Waits at most timeoutMs in all;
+ * a hub that cannot be reached or does not answer changes nothing (direct mode's arm check then
+ * keeps the phone from arming over it). Never rejects.
  */
 export async function releaseHub(timeoutMs: number): Promise<void> {
-  if (!active || !active.client.getInfo().connected) return;
+  const a = active;
+  if (!a) return;
+  const client = a.client;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([
-    active.client.call<void>('hub.release').catch(() => undefined),
-    new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, timeoutMs);
-    }),
-  ]);
-  clearTimeout(timer);
+  const timeout = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), timeoutMs);
+  });
+  try {
+    if (!client.getInfo().connected) {
+      let off: () => void = () => {};
+      const connected = new Promise<'connected'>((resolve) => {
+        off = client.subscribeInfo((info) => {
+          if (info.connected) resolve('connected');
+        });
+      });
+      client.reconnectNow();
+      const first = await Promise.race([connected, timeout]);
+      off();
+      if (first === 'timeout' || active !== a) return;
+    }
+    await Promise.race([client.call<void>('hub.release').catch(() => undefined), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Back to direct mode: the local lamp and player are in use again (not connected yet). */

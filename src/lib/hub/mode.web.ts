@@ -43,6 +43,6 @@ export const redecideHubMode = (): Promise<HubMode> => Promise.resolve('hub');
 export const setUseHub = (_on: boolean): Promise<HubMode> => Promise.resolve('hub');
 
 // The same API as mode.ts, which the typecheck resolves `@/lib/hub/mode` to: checked here.
-type NativeApi = Omit<typeof import('./mode'), 'HubModeOptions' | 'hubSweepDone' | 'SAVED_HUB_TIMEOUT_MS' | 'RELEASE_TIMEOUT_MS'>;
+type NativeApi = Omit<typeof import('./mode'), 'HubModeOptions' | 'hubSweepDone' | 'SAVED_HUB_TIMEOUT_MS' | 'SAVED_HUB_RETRY_MS' | 'SAVED_HUB_RETRY_GAP_MS' | 'RELEASE_TIMEOUT_MS'>;
 type WebApi = typeof import('./mode.web');
 void (true satisfies (WebApi extends NativeApi ? true : false));

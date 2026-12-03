@@ -187,12 +187,107 @@ describe('startHubMode (iPhone)', () => {
     await mode.startHubMode({ fetchImpl: hubAt('192.168.1.40') });
     expect(clients).toHaveLength(1);
     expect(connect).not.toHaveBeenCalled();
-    // foreground with no hub anywhere: direct, connected directly
+    // foreground with no hub anywhere: direct (after the saved hub's retries), connected directly
     await expect(mode.redecideHubMode()).resolves.toBe('hub'); // same fetch as last time: still answers
-    await expect(mode.startHubMode({ fetchImpl: hubAt(null), timeoutMs: 5 })).resolves.toBe('direct');
+    jest.useFakeTimers();
+    try {
+      const decided = mode.startHubMode({ fetchImpl: hubAt(null), timeoutMs: 5 });
+      await jest.advanceTimersByTimeAsync(mode.SAVED_HUB_RETRY_MS + 1000);
+      await expect(decided).resolves.toBe('direct');
+    } finally {
+      jest.useRealTimers();
+    }
     expect(client.close).toHaveBeenCalled();
     expect(service.lamp.isRemote()).toBe(false);
     expect(connect).toHaveBeenCalledTimes(1);
+  });
+
+  test('a lost hub on foreground: the saved hub is retried for ~5 s in the reconnect banner before going direct', async () => {
+    setConnection({ hubAddress: '192.168.1.40' });
+    await mode.startHubMode({ fetchImpl: hubAt('192.168.1.40') });
+    const client = clients[0]!.client;
+    client.setInfo({ connected: false });
+    const connect = jest.spyOn(conn, 'connectLamp').mockResolvedValue(service.lamp.getStatus());
+    const fetchImpl = hubAt(null);
+    jest.useFakeTimers();
+    try {
+      let decided: string | null = null;
+      void mode.startHubMode({ fetchImpl, timeoutMs: 5 }).then((m) => (decided = m));
+      await jest.advanceTimersByTimeAsync(mode.SAVED_HUB_RETRY_MS - 500);
+      // still trying: hub mode, banner (not connected), no direct connection
+      expect(decided).toBeNull();
+      expect(session.getHubSnapshot()).toMatchObject({ mode: 'hub', connected: false });
+      expect(connect).not.toHaveBeenCalled();
+      expect(fetchImpl.mock.calls.length).toBeGreaterThan(3); // retried, not asked once
+      await jest.advanceTimersByTimeAsync(1500);
+      expect(decided).toBe('direct');
+      expect(connect).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('a hub that comes back during the retries keeps hub mode; nothing goes direct', async () => {
+    setConnection({ hubAddress: '192.168.1.40' });
+    await mode.startHubMode({ fetchImpl: hubAt('192.168.1.40') });
+    const client = clients[0]!.client;
+    client.setInfo({ connected: false });
+    const connect = jest.spyOn(conn, 'connectLamp').mockResolvedValue(service.lamp.getStatus());
+    jest.useFakeTimers();
+    try {
+      let decided: string | null = null;
+      void mode.startHubMode({ fetchImpl: hubAt(null), timeoutMs: 5 }).then((m) => (decided = m));
+      await jest.advanceTimersByTimeAsync(2000);
+      expect(decided).toBeNull();
+      client.setInfo({ connected: true }); // the client's own reconnect got through
+      await jest.advanceTimersByTimeAsync(1000);
+      expect(decided).toBe('hub');
+      expect(connect).not.toHaveBeenCalled();
+      expect(client.close).not.toHaveBeenCalled();
+      expect(service.lamp.isRemote()).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('setUseHub(false) while the hub is not connected: reconnects briefly to send hub.release, then goes direct', async () => {
+    setConnection({ hubAddress: '192.168.1.40' });
+    await mode.startHubMode({ fetchImpl: hubAt('192.168.1.40') });
+    const client = clients[0]!.client;
+    client.setInfo({ connected: false });
+    client.reconnectNow = jest.fn(() => {
+      setTimeout(() => client.setInfo({ connected: true }), 30);
+    });
+    const connect = jest.spyOn(conn, 'connectLamp').mockResolvedValue(service.lamp.getStatus());
+    const done = mode.setUseHub(false);
+    for (let i = 0; i < 20 && !client.calls.some((c) => c.method === 'hub.release'); i++) await new Promise((r) => setTimeout(r, 10));
+    expect(client.reconnectNow).toHaveBeenCalled();
+    const release = client.calls.find((c) => c.method === 'hub.release');
+    expect(release).toBeDefined();
+    expect(connect).not.toHaveBeenCalled();
+    release!.resolve(undefined);
+    await expect(done).resolves.toBe('direct');
+    expect(connect).toHaveBeenCalledTimes(1);
+  });
+
+  test('setUseHub(false) with a hub that cannot be reached: at most 2 s, then direct (the arm check guards the lamp)', async () => {
+    setConnection({ hubAddress: '192.168.1.40' });
+    await mode.startHubMode({ fetchImpl: hubAt('192.168.1.40') });
+    const client = clients[0]!.client;
+    client.setInfo({ connected: false });
+    jest.spyOn(conn, 'connectLamp').mockResolvedValue(service.lamp.getStatus());
+    jest.useFakeTimers();
+    try {
+      let decided: string | null = null;
+      void mode.setUseHub(false).then((m) => (decided = m));
+      await jest.advanceTimersByTimeAsync(1900);
+      expect(decided).toBeNull();
+      await jest.advanceTimersByTimeAsync(200);
+      expect(decided).toBe('direct');
+      expect(client.calls.some((c) => c.method === 'hub.release')).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test('the hub moved: direct while the sweep runs, then the new address is saved and the hub takes over', async () => {
@@ -200,8 +295,16 @@ describe('startHubMode (iPhone)', () => {
     await mode.startHubMode({ fetchImpl: hubAt('192.168.1.40') });
     (clients[0]!.client.getInfo() as { connected: boolean }).connected = false;
     jest.spyOn(conn, 'connectLamp').mockResolvedValue(service.lamp.getStatus());
-    await expect(mode.startHubMode({ fetchImpl: hubAt('192.168.1.41'), timeoutMs: 5 })).resolves.toBe('direct');
-    await mode.hubSweepDone();
+    jest.useFakeTimers();
+    try {
+      const decided = mode.startHubMode({ fetchImpl: hubAt('192.168.1.41'), timeoutMs: 5 });
+      await jest.advanceTimersByTimeAsync(mode.SAVED_HUB_RETRY_MS + 1000);
+      await expect(decided).resolves.toBe('direct');
+      await jest.advanceTimersByTimeAsync(1000);
+      await mode.hubSweepDone();
+    } finally {
+      jest.useRealTimers();
+    }
     expect(store.useAppStore.getState().connection.hubAddress).toBe('192.168.1.41');
     expect(clients.map((c) => c.options.url)).toEqual(['ws://192.168.1.40:8080/ws', 'ws://192.168.1.41:8080/ws']);
     expect(clients[0]!.client.close).toHaveBeenCalled();
