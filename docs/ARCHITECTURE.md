@@ -316,7 +316,9 @@ frames skipped; a second arm blanks the real lamp).
 hub/src/main.ts        entry: flags, data dir, lamp core, web server, prints link + QR + pairing code
 hub/src/lampCore.ts    the one streamer: LAN client on a Node UDP socket, store, lamp service, player,
                        arm marker <dataDir>/hub-armed, status check before the first arm, 30 s watchdog,
-                       release() (hub.release) and stop() (one disarm)
+                       release() (hub.release) and stop() (one disarm); capabilities never measured
+                       (measuredAt null, razer unknown) start as the real H8076A's: razer confirmed,
+                       14 ICs, razerMaxHz 40, lanPtReal confirmed (measured or imported ones are kept)
 hub/src/server.ts      HTTP (the built web app, /hub.json for discovery) + WebSocket /ws: hello/welcome,
                        call/result, live broadcasts (player, status, lamp and frame at PREVIEW_FPS, data, people, activity)
 hub/src/dispatch.ts    each HubMethod: args checked with zod, OWNER_ONLY refused for non-owners

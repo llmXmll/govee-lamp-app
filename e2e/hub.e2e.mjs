@@ -1,7 +1,7 @@
 /**
  * Two browsers drive one lamp through the hub. The runner starts the fake lamp and the built hub
- * on it (scripts/hub-harness.mjs) with the data dir seeded with the real lamp's capabilities
- * (razer confirmed, 14 ICs: `options.state`), so the hub streams razer frames.
+ * on it (scripts/hub-harness.mjs); the hub starts from the real lamp's measured capabilities
+ * (razer confirmed, 14 ICs: its own default), so it streams razer frames.
  *
  * Apurv waits on Home, Rahul taps the first Red collection program (Plasma Blade): Apurv sees the
  * toast and the same now-playing title within 2 s; the lamp gets exactly one arm and 36-44 razer
@@ -20,7 +20,7 @@ const MAX_FPS = 44;
 const ZONES = 14;
 
 export const options = {
-  state: { capabilities: { razer: 'confirmed', icCount: ZONES }, onboardingDone: true },
+  state: { onboardingDone: true },
   page: false,
 };
 

@@ -4,11 +4,10 @@
  * people chip stands where the status pill is in direct mode.
  */
 /**
- * The hub starts from the real lamp's capabilities (the runner's BASE_STATE: razer confirmed, 14
+ * The hub starts from the real lamp's measured capabilities (its own default: razer confirmed, 14
  * ICs), so the hero and its "N segments" pill both say 14: the profile reaches the screen from the
  * hub's capabilities (useLampProfile), not frozen at the 7 of the first render.
  */
-export const options = { state: { capabilities: { razer: 'confirmed', icCount: 14 } } };
 
 export default async (t) => {
   await t.page.emulateMedia({ reducedMotion: 'reduce' });

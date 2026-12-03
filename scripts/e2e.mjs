@@ -9,8 +9,9 @@
  * has no effect; any other flag is refused.
  *
  * A spec exports `default async (t) => {}` and may export `options`:
- * - `state`: the hub's persisted store data to start from, laid over BASE_STATE (the owner's lamp
- *   as Lamp Lab leaves it: razer confirmed, 14 ICs; otherwise the app's initial data);
+ * - `state`: the hub's persisted store data to start from (otherwise the app's initial data; the
+ *   hub itself lays the real H8076A's measured capabilities over unmeasured ones: razer confirmed,
+ *   14 ICs, 40/s, ptReal over LAN, hub/src/lampCore.ts withMeasuredDefaults);
  * - `fakeLamp`: startFakeLamp options;
  * - `page: false`: no page is opened for it (it opens its own with t.newPage);
  * - `name`: what the default page's person is called (default 'Apurv'; null: the name prompt shows).
@@ -29,9 +30,6 @@ const require = createRequire(import.meta.url);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(root, 'dist-web');
 const shotDir = join(root, 'e2e', 'screenshots');
-
-/** Every spec's hub starts from the real lamp's capabilities, so the fake lamp is driven like the real one. */
-const BASE_STATE = { capabilities: { razer: 'confirmed', icCount: 14 } };
 
 const USAGE = 'Usage: npm run e2e [-- --no-build] [-- --trace <value>] [-- <name filter>]';
 let noBuild = false;
@@ -119,7 +117,7 @@ for (const file of specs) {
   try {
     const mod = await import(pathToFileURL(join(root, 'e2e', file)).href);
     const options = mod.options ?? {};
-    lampHub = await startLampHub({ root, webDir: distDir, state: { ...BASE_STATE, ...options.state }, fakeLamp: options.fakeLamp });
+    lampHub = await startLampHub({ root, webDir: distDir, state: options.state, fakeLamp: options.fakeLamp });
     const name = options.name === undefined ? 'Apurv' : options.name;
     const main = options.page === false ? null : await newPage('page', { name });
     const page = main?.page ?? null;
