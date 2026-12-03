@@ -1,6 +1,7 @@
 /**
  * WebSocket client for the lamp hub on the Mac. Used by the browser build and the iPhone app.
  * Pure TypeScript, no React Native imports: WebSocket is injected (default globalThis.WebSocket).
+ * A listener (on, subscribeInfo) that throws is logged and the others still run.
  */
 import { HubMessageSchema, type ClientMessage, type HubMessage, type HubMethod } from './protocol';
 
@@ -57,9 +58,18 @@ export function createHubClient(o: HubClientOptions): HubClient {
   let retryTimer: unknown = null;
   let nextId = 1;
 
+  /** Runs one subscriber; a throw is logged so the others still run. */
+  const safely = (fn: () => void) => {
+    try {
+      fn();
+    } catch (e) {
+      console.warn('Lamp hub listener failed:', e);
+    }
+  };
+
   const setInfo = (patch: Partial<HubInfo>) => {
     info = { ...info, ...patch };
-    infoSubs.forEach((fn) => fn(info));
+    [...infoSubs].forEach((fn) => safely(() => fn(info)));
   };
 
   const failPending = (message: string) => {
@@ -71,7 +81,8 @@ export function createHubClient(o: HubClientOptions): HubClient {
   };
 
   const emit = (m: HubMessage) => {
-    listeners.get(m.t)?.forEach((fn) => (fn as (m: HubMessage) => void)(m));
+    const set = listeners.get(m.t);
+    if (set) [...set].forEach((fn) => safely(() => (fn as (m: HubMessage) => void)(m)));
   };
 
   const send = (m: ClientMessage) => ws?.send(JSON.stringify(m));

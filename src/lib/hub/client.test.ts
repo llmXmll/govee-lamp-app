@@ -218,4 +218,25 @@ describe('hub client', () => {
     expect(FakeWS.instances).toHaveLength(1);
     expect(c.getInfo().connected).toBe(false);
   });
+  it('a listener that throws does not stop the later listeners (or info subscribers)', () => {
+    const c = setup();
+    const spy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const later = jest.fn();
+    const info = jest.fn();
+    c.subscribeInfo(() => {
+      throw new Error('bad info sub');
+    });
+    c.subscribeInfo(info);
+    c.on('welcome', () => {
+      throw new Error('bad listener');
+    });
+    c.on('welcome', later);
+    c.connect();
+    last().open();
+    expect(() => last().recv(welcome())).not.toThrow();
+    expect(later).toHaveBeenCalledTimes(1);
+    expect(info).toHaveBeenCalled();
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+  });
 });
