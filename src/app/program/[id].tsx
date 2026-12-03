@@ -29,6 +29,7 @@ import { newId } from '@/lib/ids';
 import { lamp } from '@/lib/lamp/service';
 import { shareProgram, specOf } from '@/lib/share';
 import { useAppStore } from '@/lib/store/store';
+import { scrollPulse } from '@/lib/viewport';
 
 const DOT = 8;
 /** A setlist card in the horizontal row. */
@@ -184,7 +185,7 @@ function ProgramDetail({ program, isUser }: { program: LightProgram; isUser: boo
 
       <View style={styles.section}>
         <AppText variant="h2">Setlist</AppText>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -g }} contentContainerStyle={[styles.row, { paddingHorizontal: g }]} testID="program-setlist">
+        <ScrollView horizontal onScroll={scrollPulse.emit} onMomentumScrollEnd={scrollPulse.emit} scrollEventThrottle={100} showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -g }} contentContainerStyle={[styles.row, { paddingHorizontal: g }]} testID="program-setlist">
           {setlist.programs.map((p) => (
             <SetlistCard
               key={p.id}
