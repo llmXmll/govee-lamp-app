@@ -46,7 +46,7 @@ import { defaultParamValues } from '../../src/lib/engine/normalize';
 import { createPlayer, createProgramRunner, findProgram, type Player } from '../../src/lib/engine/playerCore';
 import type { ParamValues } from '../../src/lib/engine/program';
 import { renderFrame } from '../../src/lib/engine/render';
-import { applyCapabilities, type LampCapabilities } from '../../src/lib/govee/capabilities';
+import { applyCapabilities, RAZER_SMOOTH_MAX_HZ, type LampCapabilities } from '../../src/lib/govee/capabilities';
 import { probeLamp } from '../../src/lib/govee/discovery';
 import { createLanTransport, LAN_TRANSPORT_TIMING, type LanTransport } from '../../src/lib/govee/lan';
 import { createLanClient, LAN_PORTS, type LanClient, type LanPorts } from '../../src/lib/govee/lanClient';
@@ -158,6 +158,28 @@ export interface HubLamp {
   onFrame(fn: (frame: Frame) => void): () => void;
 }
 
+/**
+ * What the owner's real H8076A showed (Lamp Lab and the 60/120 fps videos): ptReal over LAN works,
+ * DreamView razer paints its 14 ICs, and 40 frames a second on one clock looks best
+ * (RAZER_SMOOTH_MAX_HZ). The hub drives that one lamp, so it starts from these rather than refusing
+ * to animate until someone runs Lamp Lab or imports data.
+ */
+export const H8076A_MEASURED_CAPABILITIES = {
+  razer: 'confirmed',
+  icCount: 14,
+  razerMaxHz: RAZER_SMOOTH_MAX_HZ,
+  lanPtReal: 'confirmed',
+} as const satisfies Partial<LampCapabilities>;
+
+/**
+ * Capabilities never measured (no Lamp Lab run, razer still unknown) take the H8076A's measured
+ * values; anything measured or imported is returned as it is (the same object).
+ */
+export function withMeasuredDefaults(caps: LampCapabilities): LampCapabilities {
+  if (caps.measuredAt !== null || caps.razer !== 'unknown') return caps;
+  return { ...caps, ...H8076A_MEASURED_CAPABILITIES };
+}
+
 const NODE_TIMERS: HubTimers = { setTimeout, clearTimeout, setInterval, clearInterval };
 
 /** 'arm', 'disarm' or null for a datagram that is not a razer arm or disarm. */
@@ -174,6 +196,9 @@ export function createHubLamp(o: HubLampOptions): HubLamp {
   const timing = { ...HUB_LAMP_TIMING, ...o.timing };
   const store: UseBoundStore<StoreApi<AppStore>> = o.storage ? createAppStore(o.storage) : createAppStore(null);
   const client = createLanClient(() => o.socket, o.ports ?? LAN_PORTS);
+  // The file storage is synchronous, so the saved data is already loaded here.
+  const startCaps = store.getState().capabilities;
+  if (withMeasuredDefaults(startCaps) !== startCaps) store.getState().setCapabilities(H8076A_MEASURED_CAPABILITIES);
 
   const marker = o.marker ?? (o.dataDir ? fileArmMarker(o.dataDir) : memoryArmMarker());
   /**

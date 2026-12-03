@@ -9,11 +9,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+import { DEFAULT_CAPABILITIES } from '../../src/lib/govee/capabilities';
 import { LAN_TRANSPORT_TIMING } from '../../src/lib/govee/lan';
 import { razerColors } from '../../src/lib/govee/packets';
 import type { Frame } from '../../src/lib/govee/types';
 import { createFileStorage } from '../src/fileStorage';
-import { ARM_MARKER_FILE, createHubLamp, HUB_LAMP_COPY, memoryArmMarker, type HubLamp, type HubLampOptions } from '../src/lampCore';
+import { ARM_MARKER_FILE, createHubLamp, H8076A_MEASURED_CAPABILITIES, HUB_LAMP_COPY, withMeasuredDefaults, memoryArmMarker, type HubLamp, type HubLampOptions } from '../src/lampCore';
 import { createNodeUdpSocket } from '../src/udpNode';
 import { startFakeLamp, type FakeLamp, type RazerRecord } from './fakeLamp';
 
@@ -42,7 +43,7 @@ afterEach(async () => {
   fake = null;
 });
 
-/** A hub on the fake lamp, its capabilities as Lamp Lab leaves them: razer confirmed, 14 ICs. */
+/** A hub on the fake lamp, on the H8076A's measured capabilities (the hub's own defaults): razer confirmed, 14 ICs, ptReal over LAN. */
 function hubOn(lamp: FakeLamp, o: Partial<HubLampOptions> = {}): HubLamp {
   const hub = createHubLamp({
     lampIp: lamp.ip,
@@ -51,7 +52,6 @@ function hubOn(lamp: FakeLamp, o: Partial<HubLampOptions> = {}): HubLamp {
     ports: lamp.ports,
     ...o,
   });
-  hub.store.getState().setCapabilities({ razer: 'confirmed', icCount: 14 });
   hubs.push(hub);
   return hub;
 }
@@ -229,6 +229,31 @@ test('store persists to the data dir and reloads', async () => {
   }
 });
 
+test('a hub whose capabilities were never measured starts from the real H8076A values', () => {
+  const hub = createHubLamp({ lampIp: '127.0.0.1', socket: createNodeUdpSocket({ port: 0 }), storage: null });
+  expect(hub.store.getState().capabilities).toMatchObject({ razer: 'confirmed', icCount: 14, razerMaxHz: 40, lanPtReal: 'confirmed' });
+  expect(hub.store.getState().capabilities).toMatchObject(H8076A_MEASURED_CAPABILITIES);
+});
+
+test('measured or imported capabilities are kept as they are', async () => {
+  const measured = { ...DEFAULT_CAPABILITIES, razer: 'unknown' as const, icCount: 7, measuredAt: 1234 };
+  expect(withMeasuredDefaults(measured)).toBe(measured);
+  const imported = { ...DEFAULT_CAPABILITIES, razer: 'unlikely' as const };
+  expect(withMeasuredDefaults(imported)).toBe(imported);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lamp-hub-'));
+  try {
+    const storage = createFileStorage(dir);
+    const first = createHubLamp({ lampIp: '127.0.0.1', socket: createNodeUdpSocket({ port: 0 }), storage });
+    first.store.getState().setCapabilities({ razer: 'unlikely', icCount: null, razerMaxHz: 25 });
+    await storage.flush();
+    const second = createHubLamp({ lampIp: '127.0.0.1', socket: createNodeUdpSocket({ port: 0 }), storage: createFileStorage(dir) });
+    expect(second.store.getState().capabilities).toMatchObject({ razer: 'unlikely', icCount: null, razerMaxHz: 25 });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('re-arms after the lamp loses its stream', async () => {
   fake = await startFakeLamp();
   const hub = hubOn(fake, { timing: { watchdogMs: 200 } });
@@ -307,9 +332,10 @@ test('a solid colour right after resuming disarms first', async () => {
   await until(() => hub.lamp.getStatus().connected, 1500);
   const from = fake!.events.length;
   await hub.lamp.setColor({ r: 255, g: 0, b: 0 });
-  await until(() => fake!.events.slice(from).includes('colorwc'), 1000);
-  const after = fake!.events.slice(from).filter((e) => e === 'colorwc' || e.startsWith('razer:'));
-  expect(after.slice(0, 2)).toEqual(['razer:disarm', 'colorwc']);
+  // lanPtReal is confirmed on the H8076A, so the solid colour goes as a ptReal frame (DEVICE-CHECK L10)
+  await until(() => fake!.events.slice(from).includes('ptReal'), 1000);
+  const after = fake!.events.slice(from).filter((e) => e === 'colorwc' || e === 'ptReal' || e.startsWith('razer:'));
+  expect(after.slice(0, 2)).toEqual(['razer:disarm', 'ptReal']);
   expect(fake!.armed).toBe(false);
   expect(ofKind(fake!.razer, 'arm')).toHaveLength(1);
 });
