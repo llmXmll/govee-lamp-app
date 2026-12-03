@@ -1477,13 +1477,27 @@ describe('razer streaming (caps.razer confirmed)', () => {
       expect(razers(b.sent).map(pt)).toEqual([ARM]);
     });
 
-    test('no answer to status (unknown on this lamp): it arms after the wait', async () => {
+    test('no answer to status (unknown on this lamp, or a reply skipped mid-stream): asked 3 times, then it arms', async () => {
       const { c, armCheck } = check();
       const b = await open({}, { armCheck });
       void b.t.frame!(frameOf(solid(BLUE, 14), 80));
-      await jest.advanceTimersByTimeAsync(LAN_TRANSPORT_TIMING.verifyReplyMs);
+      const waited = 3 * LAN_TRANSPORT_TIMING.verifyReplyMs + 2 * LAN_TRANSPORT_TIMING.armCheckGapMs;
+      await jest.advanceTimersByTimeAsync(waited - 1);
+      expect(razers(b.sent)).toEqual([]);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(b.requests.map((r) => r.d.cmd)).toEqual(['status', 'status', 'status']);
       expect(razers(b.sent).map(pt)).toEqual([ARM]);
       expect(c.refused).toBe(0);
+    });
+
+    test('a skipped reply then "armed": still refused (the second ask answers)', async () => {
+      const { c, armCheck } = check();
+      const client = fakeClient({ status: [null, statusPt(true)] });
+      const b = await open({}, { client, armCheck });
+      void b.t.frame!(frameOf(solid(BLUE, 14), 80));
+      await jest.advanceTimersByTimeAsync(2000);
+      expect(razers(b.sent)).toEqual([]);
+      expect(c.refused).toBe(1);
     });
   });
 

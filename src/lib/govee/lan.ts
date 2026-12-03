@@ -22,8 +22,8 @@
  * - With `armCheck` (the iPhone app in direct mode), the lamp's `status` is read before this
  *   transport's first arm (unless this app armed it, `armCheck.armedHere()`): a lamp armed by
  *   someone else (the Mac hub) is not armed again (a second arm blanks it). Nothing razer is sent,
- *   `onArmedElsewhere` fires and `status` is asked again only after armCheckRetryMs. No reply
- *   (unknown on the H8076, DEVICE-CHECK L7) arms as before.
+ *   `onArmedElsewhere` fires and `status` is asked again only after armCheckRetryMs. No reply to
+ *   armCheckAttempts asks (unknown on the H8076, DEVICE-CHECK L7) arms as before.
  * - The cadence timer keeps the rate against a timeline (a late timer does not push the frames
  *   after it), and the paced queue's floor is half a period, so a late tick is sent, not queued.
  * - Every call settles or rejects within LAN_TIMING.callTimeoutMs (5000 ms).
@@ -143,6 +143,9 @@ export const LAN_TRANSPORT_TIMING = {
   armSettleMs: 120,
   /** armCheck: after the lamp was found armed elsewhere, `status` is asked again after this long. */
   armCheckRetryMs: 5000,
+  /** armCheck: `status` is asked this many times (a streaming lamp skips about 4 in 10 replies), this far apart, before no reply counts as free. */
+  armCheckAttempts: 3,
+  armCheckGapMs: 300,
   /** Between two warnings from frame(). */
   warnEveryMs: 10_000,
   /** The frame path's floor and ceiling when the gate is closed: the service's tick with and without the cloud. */
@@ -462,7 +465,11 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
     const c = o.armCheck;
     if (!c || armChecked || c.armedHere()) return;
     if (armRefusedAt !== null && now() - armRefusedAt < LAN_TRANSPORT_TIMING.armCheckRetryMs) throw new LampError(ARMED_ELSEWHERE, 'unknown');
-    const reply = await client.request(ip, lan.status(), LAN_TRANSPORT_TIMING.verifyReplyMs).catch(() => null);
+    let reply: LanDatagram | null = null;
+    for (let i = 0; i < LAN_TRANSPORT_TIMING.armCheckAttempts && !reply; i++) {
+      if (i > 0) await delay(LAN_TRANSPORT_TIMING.armCheckGapMs);
+      reply = await client.request(ip, lan.status(), LAN_TRANSPORT_TIMING.verifyReplyMs).catch(() => null);
+    }
     if (reply && parseStatusArmed(reply) === true && !c.armedHere()) {
       armRefusedAt = now();
       c.onArmedElsewhere();
