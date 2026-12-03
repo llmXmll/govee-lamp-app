@@ -2,13 +2,14 @@
  * The app's player: the singleton wired to the real lamp service, store, renderer,
  * expo-keep-awake and AppState. The rules and `createPlayer(deps)` live in playerCore.ts (no
  * React Native there, so the Mac hub can reuse them); this module re-exports them so app code
- * keeps importing from here. Importing this module registers `player` as the lamp service's
- * ProgramRunner.
+ * keeps importing from here. Importing this module registers `localPlayer` as the local lamp
+ * service's ProgramRunner.
  */
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { AppState } from 'react-native';
 
-import { lamp, registerProgramRunner } from '../lamp/service';
+import { createSwitchablePlayer, type SwitchablePlayer } from '../hub/switchable';
+import { localLamp, registerProgramRunner } from '../lamp/service';
 import { useAppStore } from '../store/store';
 import { BUILTIN_PROGRAMS } from './builtins';
 import { monotonicNow } from './flash';
@@ -35,8 +36,9 @@ export function findProgram(id: string): LightProgram | undefined {
   return findProgramIn(id, [...useAppStore.getState().programs, ...BUILTIN_PROGRAMS]);
 }
 
-export const player: Player = createPlayer({
-  lamp,
+/** The direct-mode player: renders here and streams through the local lamp service. */
+export const localPlayer: Player = createPlayer({
+  lamp: localLamp,
   getMaxFps: () => useAppStore.getState().settings.engine.rateHz,
   onMaxFpsChange: (fn) =>
     useAppStore.subscribe((s, previous) => {
@@ -67,4 +69,11 @@ export function watchAppBackground(fn: () => void): () => void {
   return () => subscription.remove();
 }
 
-registerProgramRunner(createProgramRunner(player, findProgram, lamp));
+/**
+ * The player every screen and hook uses: the local player, or the hub's (hub/switchable.ts, swapped
+ * at runtime by hub mode) behind the same object.
+ */
+export const player: SwitchablePlayer = createSwitchablePlayer(localPlayer);
+
+// The local service runs runProgram steps on the local player (in hub mode the hub runs them).
+registerProgramRunner(createProgramRunner(localPlayer, findProgram, localLamp));

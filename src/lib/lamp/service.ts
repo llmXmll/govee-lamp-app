@@ -41,6 +41,7 @@ import {
   type SegmentColor,
   type TransportKind,
 } from '../govee/types';
+import { createSwitchableLamp, type SwitchableLamp } from '../hub/switchable';
 import type { Action, ParamValue, PrimitiveAction, SequenceAction } from './actions';
 import {
   applyChange,
@@ -1133,4 +1134,11 @@ function errorMessage(e: unknown): string {
   return 'The lamp command failed.';
 }
 
-export const lamp: LampService = createLampService();
+/** The direct-mode service: the iPhone's own transport. The local player drives this one. */
+export const localLamp: LampService = createLampService();
+
+/**
+ * The lamp every screen, hook and the AI use: the local service, or the hub's (hub/switchable.ts,
+ * swapped at runtime by hub mode) behind the same object.
+ */
+export const lamp: SwitchableLamp = createSwitchableLamp(localLamp);

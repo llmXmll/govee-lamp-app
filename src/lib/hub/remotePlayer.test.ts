@@ -1,0 +1,92 @@
+/** @jest-environment node */
+import { BUILTIN_PROGRAMS } from '../engine/builtins';
+import type { LightProgram } from '../engine/program';
+import { createRemotePlayer } from './remotePlayer';
+import { createFakeHubClient, IDLE_WIRE_PLAYER, welcomeMessage } from './testing/fakeHubClient';
+
+const builtin = BUILTIN_PROGRAMS.find((p) => p.kind === 'animated')!;
+const custom: LightProgram = { ...builtin, id: 'draft-1', name: 'Draft' };
+
+describe('createRemotePlayer', () => {
+  test('state follows player messages and resolves a builtin program', () => {
+    const hub = createFakeHubClient();
+    const player = createRemotePlayer(hub);
+    const seen = jest.fn();
+    player.subscribe(seen);
+    hub.emit({
+      t: 'player',
+      state: { ...IDLE_WIRE_PLAYER, programId: builtin.id, programName: builtin.name, playing: true, params: { speed: 2 }, startedAt: 5, fps: 40, startedBy: 'Rahul' },
+    });
+    const s = player.getState();
+    expect(s.programId).toBe(builtin.id);
+    expect(s.program).toBe(builtin);
+    expect(s.playing).toBe(true);
+    expect(s.params).toEqual({ speed: 2 });
+    expect(s.fps).toBe(40);
+    expect(seen).toHaveBeenLastCalledWith(s);
+
+    hub.emit({ t: 'player', state: IDLE_WIRE_PLAYER });
+    expect(player.getState().program).toBeNull();
+  });
+
+  test('the welcome snapshot sets the state and stored programs resolve through findProgram', () => {
+    const hub = createFakeHubClient();
+    const stored = { ...custom, id: 'mine' };
+    const player = createRemotePlayer(hub, { findProgram: (id) => (id === 'mine' ? stored : undefined) });
+    hub.emit(welcomeMessage({ player: { ...IDLE_WIRE_PLAYER, programId: 'mine', programName: 'Draft' } }));
+    expect(player.getState().program).toBe(stored);
+  });
+
+  test('builtin and stored programs play by id, others whole', async () => {
+    const hub = createFakeHubClient();
+    const stored = { ...custom, id: 'mine' };
+    const player = createRemotePlayer(hub, { findProgram: (id) => (id === 'mine' ? stored : undefined) });
+
+    void player.play(builtin, { speed: 1 });
+    expect(hub.calls[0]).toMatchObject({ method: 'player.playById', args: [builtin.id, { speed: 1 }] });
+    expect(player.getState().programId).toBe(builtin.id);
+
+    void player.play(stored);
+    expect(hub.calls[1]).toMatchObject({ method: 'player.playById', args: ['mine'] });
+
+    // an unsaved edit of a stored program goes whole, so the hub plays what is on screen
+    const edited = { ...stored, name: 'Edited' };
+    void player.play(edited);
+    expect(hub.calls[2]).toMatchObject({ method: 'player.play', args: [edited] });
+
+    void player.play(custom);
+    expect(hub.calls[3]).toMatchObject({ method: 'player.play', args: [custom] });
+    // the hub reports the program it got by id: the one sent whole resolves too
+    hub.emit({ t: 'player', state: { ...IDLE_WIRE_PLAYER, programId: custom.id, programName: custom.name } });
+    expect(player.getState().program).toBe(custom);
+  });
+
+  test('stop and setParam go to the hub; a failure goes to onError', async () => {
+    const hub = createFakeHubClient();
+    const onError = jest.fn();
+    const player = createRemotePlayer(hub, { onError });
+    player.stop();
+    expect(hub.calls[0].method).toBe('player.stop');
+    player.setParam('speed', 3);
+    expect(hub.calls[1]).toMatchObject({ method: 'player.setParam', args: ['speed', 3] });
+    hub.calls[1].reject(new Error('Not connected to the lamp hub.'));
+    await new Promise((r) => setImmediate(r));
+    expect(onError).toHaveBeenCalledWith('Not connected to the lamp hub.');
+  });
+
+  test('onFrame fires from frame messages', () => {
+    const hub = createFakeHubClient();
+    const player = createRemotePlayer(hub);
+    const fn = jest.fn();
+    player.onFrame(fn);
+    hub.emit({ t: 'frame', colors: [[255, 0, 0], [0, 0, 255]], brightness: 60, on: true });
+    expect(fn).toHaveBeenCalledWith({ colors: [{ r: 255, g: 0, b: 0 }, { r: 0, g: 0, b: 255 }], brightness: 60 });
+  });
+
+  test('dispose stops listening', () => {
+    const hub = createFakeHubClient();
+    const player = createRemotePlayer(hub);
+    player.dispose();
+    expect(hub.listenerCount()).toBe(0);
+  });
+});

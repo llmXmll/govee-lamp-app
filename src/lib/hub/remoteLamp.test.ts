@@ -1,0 +1,117 @@
+/** @jest-environment node */
+import { DEFAULT_CAPABILITIES } from '../govee/capabilities';
+import { H8076_PROFILE } from '../govee/profile';
+import { createRemoteLamp } from './remoteLamp';
+import { createFakeHubClient, SHARED_DATA, welcomeMessage } from './testing/fakeHubClient';
+
+const flush = () => new Promise((r) => setImmediate(r));
+
+describe('createRemoteLamp', () => {
+  test('setColor shows the colour before the hub answers', async () => {
+    const hub = createFakeHubClient();
+    const lamp = createRemoteLamp(hub, H8076_PROFILE);
+    const seen = jest.fn();
+    lamp.subscribe(seen);
+    const red = { r: 255, g: 0, b: 0 };
+    const done = lamp.setColor(red);
+    expect(lamp.getState().color).toEqual(red);
+    expect(lamp.getState().on).toBe(true);
+    expect(seen).toHaveBeenCalled();
+    expect(hub.calls).toHaveLength(1);
+    expect(hub.calls[0].method).toBe('lamp.setColor');
+    expect(hub.calls[0].args).toEqual([red]);
+    hub.calls[0].resolve(undefined);
+    await expect(done).resolves.toBeUndefined();
+  });
+
+  test('a hub error lands in status.error and never throws', async () => {
+    const hub = createFakeHubClient();
+    const lamp = createRemoteLamp(hub, H8076_PROFILE);
+    const done = lamp.power(false);
+    hub.calls[0].reject(new Error('Not connected to the lamp hub.'));
+    await expect(done).resolves.toBeUndefined();
+    expect(lamp.getStatus().error).toBe('Not connected to the lamp hub.');
+    // the next call that works clears it
+    const next = lamp.setBrightness(40);
+    hub.calls[1].resolve(undefined);
+    await next;
+    expect(lamp.getStatus().error).toBeNull();
+  });
+
+  test('run resolves the hub outcome', async () => {
+    const hub = createFakeHubClient();
+    const lamp = createRemoteLamp(hub, H8076_PROFILE);
+    const action = { kind: 'runProgram', programId: 'nope' } as const;
+    const done = lamp.run(action as never);
+    expect(hub.calls[0]).toMatchObject({ method: 'lamp.run', args: [action] });
+    hub.calls[0].resolve({ ok: false, error: 'Program not found.' });
+    await expect(done).resolves.toEqual({ ok: false, error: 'Program not found.' });
+
+    const failed = lamp.run(action as never);
+    hub.calls[1].reject(new Error('The lamp hub did not answer.'));
+    await expect(failed).resolves.toEqual({ ok: false, error: 'The lamp hub did not answer.' });
+    expect(lamp.getStatus().error).toBe('The lamp hub did not answer.');
+  });
+
+  test('mirrors lamp and status messages and the welcome snapshot', () => {
+    const hub = createFakeHubClient();
+    const lamp = createRemoteLamp(hub, H8076_PROFILE);
+    hub.emit(welcomeMessage({ lamp: { ...lamp.getState(), brightness: 7 }, status: { kind: 'lan', connected: true, connecting: false, error: null, detail: 'via hub' } }));
+    expect(lamp.getState().brightness).toBe(7);
+    expect(lamp.getStatus().detail).toBe('via hub');
+    hub.emit({ t: 'lamp', state: { ...lamp.getState(), brightness: 9 } });
+    expect(lamp.getState().brightness).toBe(9);
+    hub.emit({ t: 'status', status: { kind: 'lan', connected: false, connecting: true, error: null, detail: null } });
+    expect(lamp.getStatus().connecting).toBe(true);
+  });
+
+  test('profile and transport capabilities come from the hub capabilities', async () => {
+    const hub = createFakeHubClient();
+    const lamp = createRemoteLamp(hub, H8076_PROFILE);
+    const caps = { ...DEFAULT_CAPABILITIES, segments: 14 as const, lanPtReal: 'confirmed' as const };
+    hub.emit(welcomeMessage({ data: { ...SHARED_DATA, capabilities: caps } }));
+    expect(lamp.profile.segments).toBe(14);
+    const t = lamp.getTransport() as unknown as { kind: string; remote: boolean; capabilities: { frameStreaming: boolean } };
+    expect(t.kind).toBe('lan');
+    expect(t.remote).toBe(true);
+    expect(t.capabilities.frameStreaming).toBe(true);
+    await expect(lamp.getTransport()!.color({ r: 1, g: 2, b: 3 })).rejects.toMatchObject({ code: 'unsupported' });
+    lamp.getTransport()!.stopStreaming!();
+    expect(hub.calls.at(-1)?.method).toBe('lamp.cancelSequence');
+
+    hub.emit({ t: 'data', patch: { capabilities: { ...caps, segments: 7 as const } } });
+    expect(lamp.profile.segments).toBe(7);
+  });
+
+  test('subscribeTakeover fires on activity from another client and on own manual controls', () => {
+    const hub = createFakeHubClient();
+    const lamp = createRemoteLamp(hub, H8076_PROFILE);
+    const fn = jest.fn();
+    lamp.subscribeTakeover(fn);
+    hub.emit({ t: 'activity', who: 'Rahul', what: 'turned the lamp off', at: 1 });
+    expect(fn).toHaveBeenCalledTimes(1);
+    void lamp.setBrightness(20);
+    expect(fn).toHaveBeenCalledTimes(1);
+    void lamp.setColor({ r: 0, g: 0, b: 255 });
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+
+  test('frames, native starts and transports stay on the hub', async () => {
+    const hub = createFakeHubClient();
+    const lamp = createRemoteLamp(hub, H8076_PROFILE);
+    expect(lamp.admitFrame({ colors: [], brightness: 50 })).toBeNull();
+    await expect(lamp.sendFrame({ colors: [], brightness: 50 })).resolves.toBeUndefined();
+    await expect(lamp.playNative({})).resolves.toBeUndefined();
+    await expect(lamp.setTransport(null)).resolves.toBeUndefined();
+    expect(hub.calls).toHaveLength(0);
+  });
+
+  test('dispose stops listening', async () => {
+    const hub = createFakeHubClient();
+    const lamp = createRemoteLamp(hub, H8076_PROFILE);
+    expect(hub.listenerCount()).toBeGreaterThan(0);
+    lamp.dispose();
+    expect(hub.listenerCount()).toBe(0);
+    await flush();
+  });
+});
