@@ -60,6 +60,8 @@ export type Stage = {
   W: number;
   H: number;
   n: number;
+  /** The breathe-scaled light, reused by every paint (no allocation per frame). */
+  scaled: Float32Array;
 };
 
 /** The page's radial glow at (x, y), an rx x ry ellipse of colour c and peak alpha a, added with 'lighter'. */
@@ -170,14 +172,16 @@ function drawLamp(s: Stage, L: Float32Array) {
 export function paint(s: Stage, unscaled: Float32Array, k = 1) {
   let lights = unscaled;
   if (k !== 1) {
-    lights = new Float32Array(unscaled.length);
+    if (s.scaled.length !== unscaled.length) s.scaled = new Float32Array(unscaled.length);
+    lights = s.scaled;
     for (let i = 0; i < unscaled.length; i++) lights[i] = unscaled[i] * k;
   }
   shadeRoom(s.room, lights, s.expo, s.img.data);
   s.bctx.putImageData(s.img, 0, 0);
   s.ctx.globalCompositeOperation = 'source-over';
   s.ctx.imageSmoothingEnabled = true;
-  s.ctx.imageSmoothingQuality = 'high';
+  // the buffer is a few dozen pixels a side and already smooth: 'low' costs a fraction of 'high'
+  s.ctx.imageSmoothingQuality = 'low';
   s.ctx.drawImage(s.buf, 0, 0, s.W, s.H);
   drawLamp(s, lights);
 }
@@ -211,5 +215,6 @@ export function makeStage(canvas: HTMLCanvasElement, cssW: number, cssH: number,
     W,
     H,
     n,
+    scaled: new Float32Array(n * 3),
   };
 }
