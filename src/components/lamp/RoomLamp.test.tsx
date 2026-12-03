@@ -48,7 +48,7 @@ describe('RoomLamp', () => {
     expect(screen.getByTestId('lamp-preview')).toBeOnTheScreen();
   });
 
-  it('breathes only while lit: an off lamp schedules no animation, a lit one ticks at 12 fps and stops on unmount', async () => {
+  it('breathes only while lit (a big lamp): an off lamp schedules no animation, a lit one ticks at 12 fps and stops on unmount', async () => {
     jest.useFakeTimers();
     const setInterval = jest.spyOn(global, 'setInterval');
     const clearInterval = jest.spyOn(global, 'clearInterval');
@@ -57,13 +57,25 @@ describe('RoomLamp', () => {
     expect(setInterval).not.toHaveBeenCalled();
     await off.unmount();
     await dark.unmount();
-    const lit = await render(<RoomLamp colors={ramp(15)} brightness={80} on />);
+    const lit = await render(<RoomLamp colors={ramp(15)} brightness={80} on size="lg" />);
     expect(setInterval).toHaveBeenCalledTimes(1);
     expect(setInterval.mock.calls[0][1]).toBe(1000 / 12);
     await lit.unmount();
     expect(clearInterval).toHaveBeenCalled();
     setInterval.mockRestore();
     clearInterval.mockRestore();
+    jest.useRealTimers();
+  });
+
+  it('a card (md, sm) never breathes: only the big lamps tick', async () => {
+    jest.useFakeTimers();
+    const setInterval = jest.spyOn(global, 'setInterval');
+    const md = await render(<RoomLamp colors={ramp(15)} brightness={80} on size="md" />);
+    const sm = await render(<RoomLamp colors={ramp(15)} brightness={80} on size="sm" />);
+    expect(setInterval).not.toHaveBeenCalled();
+    await md.unmount();
+    await sm.unmount();
+    setInterval.mockRestore();
     jest.useRealTimers();
   });
 

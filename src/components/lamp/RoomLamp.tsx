@@ -16,6 +16,7 @@ import { PixelRatio, StyleSheet, View, type LayoutChangeEvent } from 'react-nati
 import { Easing, ReduceMotion, useDerivedValue, useReducedMotion, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import { Colors, Motion, RoomLampArt } from '@/constants/theme';
+import { useScreenFocused } from '@/hooks/useScreenFocused';
 import { clamp, parseHex, toHex, type RGB } from '@/lib/color';
 
 import { breatheAt, camera, exposureFor, glideFrom, lampGeometry, linearLights, MAX_SEGMENTS, segmentTerms, thumbExposure } from './roomLight';
@@ -371,10 +372,14 @@ export function RoomLamp({ colors, brightness, on, size = 'md', animatedFrame, e
   }, [lights, from, to, blend]);
 
   // The mockup's slow breathe, sampled at 12 fps in 1/40 steps, only while lit and motion is allowed;
-  // cleared on unmount (an off or dark lamp never animates).
+  // cleared on unmount (an off or dark lamp never animates). Only the big lamps (lg, stage) breathe,
+  // and only while their screen is on view: a dozen card shaders redrawing 12 times a second each
+  // was what made the iPhone's Library and Home lag. Cards still move with their program's frames.
+  const focused = useScreenFocused();
+  const breathes = size === 'lg' || size === 'stage';
   const breathe = useSharedValue(1);
   useEffect(() => {
-    if (reducedMotion || !lit) {
+    if (reducedMotion || !lit || !breathes || !focused) {
       breathe.value = 1;
       return;
     }
@@ -384,7 +389,7 @@ export function RoomLamp({ colors, brightness, on, size = 'md', animatedFrame, e
       if (k !== breathe.value) breathe.value = k;
     }, 1000 / BREATHE_FPS);
     return () => clearInterval(id);
-  }, [reducedMotion, lit, breathe]);
+  }, [reducedMotion, lit, breathes, focused, breathe]);
 
   const uniforms = useDerivedValue(() => {
     const frame = animatedFrame?.value;

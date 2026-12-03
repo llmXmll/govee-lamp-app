@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, gutter, MaxContentWidth, Spacing, TabBarInset } from '@/constants/theme';
 
 import { AppText } from './AppText';
+import { scrollPulse } from '@/lib/viewport';
 
 export type ScreenProps = {
   children: ReactNode;
@@ -52,7 +53,7 @@ export function Screen({ children, title, subtitle, headerRight, scroll = true, 
   return (
     <SafeAreaView testID={testID} style={styles.root} edges={['top', 'left', 'right']}>
       {scroll ? (
-        <ScrollView contentContainerStyle={inner} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <ScrollView onScroll={scrollPulse.emit} onMomentumScrollEnd={scrollPulse.emit} scrollEventThrottle={100} contentContainerStyle={inner} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           {header}
           {children}
         </ScrollView>

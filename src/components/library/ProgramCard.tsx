@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { RoomLamp } from '@/components/lamp/RoomLamp';
 import { AppText, PressableScale } from '@/components/ui';
 import { Colors, Radius, Spacing, Type } from '@/constants/theme';
+import { useInViewport } from '@/hooks/useInViewport';
 import { useProgramPreview } from '@/hooks/useProgramPreview';
 import type { LightProgram } from '@/lib/engine/program';
 
@@ -37,7 +38,8 @@ const DESCRIPTION_LINES = 2;
  * Tap the card for the program's detail; tap the chip to play or stop it. No emoji.
  */
 export const ProgramCard = memo(function ProgramCard({ program, width, segments, playing, active = true, onPress, onLongPress, onPlay, onStop, testID }: ProgramCardProps) {
-  const preview = useProgramPreview({ program, active, segments });
+  const viewport = useInViewport();
+  const preview = useProgramPreview({ program, active: active && viewport.inView, segments });
   return (
     <PressableScale
       testID={testID}
@@ -46,14 +48,16 @@ export const ProgramCard = memo(function ProgramCard({ program, width, segments,
       onPress={onPress}
       onLongPress={onLongPress}
       style={[styles.card, { width }, playing ? styles.cardPlaying : null]}>
-      <RoomLamp
-        testID={testID ? `${testID}-lamp` : undefined}
-        colors={preview.colors}
-        brightness={preview.brightness}
-        on
-        size="md"
-        animatedFrame={preview.frame}
-      />
+      <View ref={viewport.ref} onLayout={viewport.onLayout} collapsable={false}>
+        <RoomLamp
+          testID={testID ? `${testID}-lamp` : undefined}
+          colors={preview.colors}
+          brightness={preview.brightness}
+          on
+          size="md"
+          animatedFrame={preview.frame}
+        />
+      </View>
       <View style={styles.body}>
         <AppText variant="callout" numberOfLines={1} style={styles.name}>
           {program.name}

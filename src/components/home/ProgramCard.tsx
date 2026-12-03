@@ -8,6 +8,7 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { RoomLamp } from '@/components/lamp/RoomLamp';
 import { AppText, PressableScale, Icon } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/constants/theme';
+import { useInViewport } from '@/hooks/useInViewport';
 import { useProgramPreview } from '@/hooks/useProgramPreview';
 import type { LightProgram } from '@/lib/engine/program';
 
@@ -33,7 +34,8 @@ const BADGE = 20;
 const BADGE_GLYPH = 10;
 
 export function ProgramCard({ program, segments, playing, active, onPress, width, style, testID, lampTestID }: ProgramCardProps) {
-  const { colors, frame } = useProgramPreview({ program, active, segments });
+  const viewport = useInViewport();
+  const { colors, frame } = useProgramPreview({ program, active: active && viewport.inView, segments });
   return (
     <PressableScale
       testID={testID}
@@ -42,7 +44,9 @@ export function ProgramCard({ program, segments, playing, active, onPress, width
       aria-selected={playing}
       onPress={onPress}
       style={[styles.card, { width: width ?? TILE_WIDTH }, playing && styles.playing, style]}>
-      <RoomLamp testID={lampTestID} colors={colors} brightness={100} on size="md" animatedFrame={frame} />
+      <View ref={viewport.ref} onLayout={viewport.onLayout} collapsable={false}>
+        <RoomLamp testID={lampTestID} colors={colors} brightness={100} on size="md" animatedFrame={frame} />
+      </View>
       {playing ? (
         <View style={styles.badge}>
           <Icon name="play.fill" size={BADGE_GLYPH} color={Colors.accentText} />
