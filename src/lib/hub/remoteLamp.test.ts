@@ -155,4 +155,38 @@ describe('createRemoteLamp', () => {
     await expect(done).resolves.toBeUndefined();
     expect(lamp.getStatus().error).toBe('Not connected to the lamp hub.');
   });
+  test('a broadcast held back during its own hold applies when the hold ends (A red, B blue within 350 ms)', async () => {
+    let t = 1000;
+    const timers: { fn: () => void; ms: number }[] = [];
+    const hub = createFakeHubClient();
+    const lamp = createRemoteLamp(hub, H8076_PROFILE, { now: () => t, setTimer: (fn, ms) => timers.push({ fn, ms }), clearTimer: () => {} });
+    const red = { r: 255, g: 0, b: 0 };
+    const blue = { r: 0, g: 0, b: 255 };
+    const done = lamp.setColor(red);
+    hub.calls[0].resolve(undefined);
+    await done;
+    // B taps blue: the hub broadcasts once (only on change), inside A's hold
+    t += 50;
+    hub.emit({ t: 'lamp', state: { ...lamp.getState(), color: blue } });
+    expect(lamp.getState().color).toEqual(red);
+    expect(timers.length).toBeGreaterThan(0);
+    // the hold timer fires 1 ms early: still held, it retries
+    t += 249;
+    timers.at(-1)!.fn();
+    expect(lamp.getState().color).toEqual(red);
+    t += 1;
+    timers.at(-1)!.fn();
+    expect(lamp.getState().color).toEqual(blue);
+  });
+
+  test('dispose clears a pending hold timer', async () => {
+    const cleared: unknown[] = [];
+    const hub = createFakeHubClient();
+    const lamp = createRemoteLamp(hub, H8076_PROFILE, { setTimer: () => 'h1', clearTimer: (h) => cleared.push(h) });
+    const done = lamp.setColor({ r: 1, g: 2, b: 3 });
+    hub.calls[0].resolve(undefined);
+    await done;
+    lamp.dispose();
+    expect(cleared).toContain('h1');
+  });
 });

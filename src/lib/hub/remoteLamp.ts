@@ -11,6 +11,8 @@
  * - While this client's call of a group (power, brightness, the look: colour/white/segments/scene/
  *   music, gradient) is in flight, and HOLD_MS after its result (hold.ts), hub `lamp` broadcasts
  *   leave that group's fields as shown; the other fields still apply. A welcome applies whole.
+ *   The hub sends `lamp` only on change, so the last broadcast is kept and, when the hold ends
+ *   (createHoldTimer, which retries if it fires early), its held-back fields apply.
  * - Takeover (the AI executor stops its turn): an `activity` from another client (the hub sends
  *   activity to everyone but the caller), and, like the local service, this client's own manual
  *   controls other than brightness and gradient, a top-level run of a sequence or runProgram, and
@@ -36,7 +38,7 @@ import type { Action } from '../lamp/actions';
 import { INITIAL_LAMP_STATE, INITIAL_STATUS, type ConnectionStatus, type LampService, type RunOutcome } from '../lamp/service';
 import { applyChange, type LampChange, type LampLook } from '../lamp/stepModel';
 import type { HubClient } from './client';
-import { createHolds } from './hold';
+import { createHolds, createHoldTimer, DEFAULT_TIMERS } from './hold';
 import type { HubMethod } from './protocol';
 
 export type RemoteLamp = LampService & { dispose(): void };
@@ -55,9 +57,14 @@ function resized(values: number[], count: number): number[] {
 export interface RemoteLampOptions {
   /** Clock for the hold after a call (tests). */
   now?(): number;
+  /** Timer for the end of a hold (tests). Default setTimeout. */
+  setTimer?(fn: () => void, ms: number): unknown;
+  /** Clears a timer from setTimer (tests). Default clearTimeout. */
+  clearTimer?(handle: unknown): void;
 }
 
 type Group = 'power' | 'brightness' | 'look' | 'gradient';
+const GROUPS: Group[] = ['power', 'brightness', 'look', 'gradient'];
 
 /** The state fields each group's controls set; held while this client's call of that group is in flight. */
 const GROUP_FIELDS: Record<Group, (keyof LampState)[]> = {
@@ -91,6 +98,9 @@ export function createRemoteLamp(c: HubClient, base: LampProfile, o: RemoteLampO
   /** The error this client put in status (a failed call), cleared by the next call that works. */
   let ownError: string | null = null;
   let transport: LampTransport | null = null;
+  /** The hub's state as last broadcast; some of its fields were held back by a hold when heldBack. */
+  let hubLamp: LampState | null = null;
+  let heldBack = false;
   const stateSubs = new Set<(s: LampState) => void>();
   const statusSubs = new Set<(s: ConnectionStatus) => void>();
   const takeoverSubs = new Set<() => void>();
@@ -133,6 +143,8 @@ export function createRemoteLamp(c: HubClient, base: LampProfile, o: RemoteLampO
     } catch (e) {
       fail(e);
       return undefined;
+    } finally {
+      if (group) holdTimer.schedule();
     }
   }
 
@@ -147,12 +159,28 @@ export function createRemoteLamp(c: HubClient, base: LampProfile, o: RemoteLampO
   /** A hub state with the fields of every held group kept as this client shows them. */
   function unheld(incoming: LampState): LampState {
     const next = { ...incoming };
-    for (const group of Object.keys(GROUP_FIELDS) as Group[]) {
+    for (const group of GROUPS) {
       if (!holds.held(group)) continue;
       for (const field of GROUP_FIELDS[group]) Object.assign(next, { [field]: look.state[field] });
     }
     return next;
   }
+
+  const anyHeld = () => GROUPS.some((g) => holds.held(g));
+  const fromHub = (incoming: LampState) => {
+    hubLamp = incoming;
+    heldBack = anyHeld();
+    setState(unheld(incoming));
+  };
+  /** After a hold: the last broadcast, with the fields of groups no longer held. */
+  const afterHold = () => {
+    if (!heldBack || hubLamp === null) return;
+    fromHub(hubLamp);
+  };
+  const holdTimer = createHoldTimer(() => Math.max(0, ...GROUPS.map((g) => holds.remaining(g))), afterHold, {
+    setTimer: o.setTimer ?? DEFAULT_TIMERS.setTimer,
+    clearTimer: o.clearTimer ?? (o.setTimer ? () => {} : DEFAULT_TIMERS.clearTimer),
+  });
 
   const unsupported = () => Promise.reject(new LampError(UNSUPPORTED, 'unsupported'));
 
@@ -184,10 +212,12 @@ export function createRemoteLamp(c: HubClient, base: LampProfile, o: RemoteLampO
       setCaps(m.data.capabilities);
       ownError = null;
       holds.clear();
+      hubLamp = m.lamp;
+      heldBack = false;
       setState(m.lamp);
       setStatus(m.status);
     }),
-    c.on('lamp', (m) => setState(unheld(m.state))),
+    c.on('lamp', (m) => fromHub(m.state)),
     c.on('status', (m) => setStatus(m.status)),
     c.on('data', (m) => {
       if (m.patch.capabilities) setCaps(m.patch.capabilities);
@@ -265,6 +295,7 @@ export function createRemoteLamp(c: HubClient, base: LampProfile, o: RemoteLampO
       };
     },
     dispose() {
+      holdTimer.dispose();
       offs.forEach((off) => off());
     },
   };
