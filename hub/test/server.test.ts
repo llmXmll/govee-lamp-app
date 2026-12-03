@@ -81,8 +81,12 @@ interface Client {
   call(id: number, method: string, ...args: unknown[]): Promise<Extract<HubMessage, { t: 'result' }>>;
 }
 
-async function connect(port: number, hello: { clientId: string; name: string; pairToken?: string } | null): Promise<Client> {
-  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+async function connect(
+  port: number,
+  hello: { clientId: string; name: string; pairToken?: string } | null,
+  options: WebSocket.ClientOptions = {},
+): Promise<Client> {
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, options);
   sockets.push(ws);
   const messages: HubMessage[] = [];
   ws.on('message', (raw) => messages.push(JSON.parse(String(raw)) as HubMessage));
@@ -316,4 +320,73 @@ test('hub.pair with the right code makes the client owner', async () => {
   expect((await again.next('welcome')).you.owner).toBe(true);
   const stranger = await connect(s.port, { clientId: 'b', name: 'Rahul', pairToken: 'guess' });
   expect((await stranger.next('welcome')).you.owner).toBe(false);
+});
+
+test('a dead socket (no pong) is closed and the people count drops', async () => {
+  const s = await start({ pingEveryMs: 100 });
+  const a = await connect(s.port, { clientId: 'a', name: 'Apurv' });
+  const dead = await connect(s.port, { clientId: 'b', name: 'Sleeping iPhone' }, { autoPong: false });
+  await a.next('people', (m) => m.count === 2);
+  const closed = new Promise<void>((resolve) => dead.ws.once('close', () => resolve()));
+  await a.next('people', (m) => m.count === 1, 1500);
+  await closed;
+  expect(s.clients()).toBe(1);
+  await sleep(350); // the live socket answers its pings and stays
+  expect(a.ws.readyState).toBe(WebSocket.OPEN);
+});
+
+test('a stalled socket skips lamp and frame, then gets the latest lamp state once it drains', async () => {
+  let buffered = 0;
+  const s = await start({
+    onClient(ws, hello) {
+      if (hello.clientId === 'stalled') Object.defineProperty(ws, 'bufferedAmount', { get: () => buffered });
+    },
+  });
+  const a = await connect(s.port, { clientId: 'a', name: 'Apurv' });
+  const stalled = await connect(s.port, { clientId: 'stalled', name: 'Rahul' });
+  buffered = 300_000;
+  const from = stalled.messages.length;
+  await a.call(1, 'player.playById', ANIMATED);
+  await a.call(2, 'lamp.setBrightness', 30);
+  await a.call(3, 'lamp.setBrightness', 55);
+  await sleep(400);
+  const during = stalled.messages.slice(from);
+  expect(during.filter((m) => m.t === 'lamp' || m.t === 'frame')).toHaveLength(0);
+  expect(during.some((m) => m.t === 'activity')).toBe(true); // other messages still go out
+
+  buffered = 0;
+  const lamp = await stalled.next('lamp', (m) => stalled.messages.indexOf(m) >= from, 1000);
+  expect(lamp.state.brightness).toBe(hub!.lamp.getState().brightness);
+});
+
+test('a socket past the hard buffer cap is closed', async () => {
+  let buffered = 0;
+  const s = await start({
+    onClient(ws, hello) {
+      if (hello.clientId === 'stuck') Object.defineProperty(ws, 'bufferedAmount', { get: () => buffered });
+    },
+  });
+  const a = await connect(s.port, { clientId: 'a', name: 'Apurv' });
+  const stuck = await connect(s.port, { clientId: 'stuck', name: 'Rahul' });
+  buffered = 5 * 1024 * 1024;
+  const closed = new Promise<void>((resolve) => stuck.ws.once('close', () => resolve()));
+  await a.call(1, 'lamp.power', false);
+  await closed;
+  await a.next('people', (m) => m.count === 1);
+  expect(s.clients()).toBe(1);
+});
+
+test('loopback with a foreign Origin is not owner; the hub\'s own Origin is', async () => {
+  const s = await start();
+  const evil = await connect(s.port, { clientId: 'e', name: 'Page' }, { origin: 'http://evil.example' });
+  expect((await evil.next('welcome')).you.owner).toBe(false);
+  expect(await evil.call(1, 'store.importData', '{}')).toMatchObject({ ok: false, error: 'Only the Mac can do that.' });
+  expect(evil.ws.readyState).toBe(WebSocket.OPEN);
+
+  const own = await connect(s.port, { clientId: 'o', name: 'Apurv' }, { origin: `http://127.0.0.1:${s.port}` });
+  expect((await own.next('welcome')).you.owner).toBe(true);
+
+  // pairing still makes the foreign-origin client owner
+  expect(await evil.call(2, 'hub.pair', '123456')).toMatchObject({ ok: true });
+  expect((await evil.call(3, 'store.importData', '{}')).error).not.toBe('Only the Mac can do that.');
 });

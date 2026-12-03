@@ -9,7 +9,11 @@
  * - `data`: the changed top-level shared keys, coalesced per 50 ms. Per-device keys (chat,
  *   connection, onboarding, haptics) never leave the hub.
  * - `frame`: the latest frame the player showed, PREVIEW_FPS times a second, skipped for a socket
- *   with more than 256 KB still buffered (a slow link must not slow the lamp or anyone else).
+ *   with more than 256 KB still buffered (a slow link must not slow the lamp or anyone else). Such
+ *   a socket skips `lamp` too and gets the latest lamp state once it drains; one past 4 MB is closed.
+ * - `people` counts live sockets: each is pinged every 15 s and closed when it missed the last pong.
+ * Owner by address (loopback or the Mac's own address) only with no Origin or the hub's own Origin,
+ * so another web page open on the Mac is a normal client; the pairing code makes owner too.
  * - `people` when someone joins or leaves; `activity` (who did what) to everyone but the caller
  *   after a lamp or player call.
  */
@@ -41,6 +45,10 @@ export type { AiHandler } from './dispatch';
 
 /** A socket with more than this still buffered gets no preview frames. */
 export const SLOW_SOCKET_BYTES = 256 * 1024;
+/** A socket with more than this still buffered is closed: it is not reading at all. */
+export const MAX_SOCKET_BYTES = 4 * 1024 * 1024;
+/** Between two pings; a socket that has not answered the previous ping by the next one is closed. */
+export const PING_EVERY_MS = 15_000;
 /** Data patches are coalesced over this window. */
 export const DATA_COALESCE_MS = 50;
 /** Longest name shown in activity lines. */
@@ -73,6 +81,8 @@ export interface HubServerOptions {
   isLocal?: (remoteAddress: string | undefined) => boolean;
   /** Called with the server side of a socket when its hello arrives (tests stub a slow socket here). */
   onClient?: (ws: WebSocket, hello: { clientId: string; name: string }) => void;
+  /** Overrides PING_EVERY_MS (tests). */
+  pingEveryMs?: number;
 }
 
 export interface HubServer {
@@ -87,6 +97,16 @@ interface Client {
   address: string;
   /** Null until hello. */
   caller: Caller | null;
+  /**
+   * The address may make it owner: loopback or the Mac's own address, and no Origin header (the
+   * native app) or one whose host is the request's Host (the hub's own web app). Any other web page
+   * open on the Mac connects as a normal client.
+   */
+  trustedAddress: boolean;
+  /** Answered the last ping. */
+  alive: boolean;
+  /** A lamp state was skipped while the socket was slow: the latest goes out once it drains. */
+  lampSkipped: boolean;
 }
 
 const SHARED_KEYS = ['settings', 'capabilities', 'lampLab', 'favorites', 'programs', 'panels', 'ideas', 'recentColors'] as const;
@@ -171,6 +191,17 @@ function looseCall(raw: string): { id: number; unknownMethod: boolean } {
   }
 }
 
+/** No Origin (the native app, curl) or an Origin whose host is the request's Host (the hub's own pages). */
+export function sameOrigin(req: http.IncomingMessage): boolean {
+  const origin = req.headers.origin;
+  if (origin === undefined) return true;
+  try {
+    return new URL(origin).host.toLowerCase() === (req.headers.host ?? '').toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
 export async function startHubServer(o: HubServerOptions): Promise<HubServer> {
   const { hub } = o;
   const isLocal = o.isLocal ?? ((address) => isLocalAddress(address, o.ownerAddresses));
@@ -179,8 +210,14 @@ export async function startHubServer(o: HubServerOptions): Promise<HubServer> {
   const welcomed = () => [...clients.values()].filter((c) => c.caller !== null);
 
   const send = (ws: WebSocket, msg: HubMessage | string) => {
-    if (ws.readyState === WebSocket.OPEN) ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg));
+    if (ws.readyState !== WebSocket.OPEN) return;
+    if (ws.bufferedAmount > MAX_SOCKET_BYTES) {
+      ws.terminate(); // not reading at all: drop it rather than queue without end
+      return;
+    }
+    ws.send(typeof msg === 'string' ? msg : JSON.stringify(msg));
   };
+  const isSlow = (c: Client) => c.ws.bufferedAmount > SLOW_SOCKET_BYTES;
   const broadcast = (msg: HubMessage, except?: WebSocket) => {
     const raw = JSON.stringify(msg);
     for (const c of welcomed()) if (c.ws !== except) send(c.ws, raw);
@@ -228,7 +265,17 @@ export async function startHubServer(o: HubServerOptions): Promise<HubServer> {
   const lampEveryMs = Math.round(1000 / PREVIEW_FPS);
   let lampTimer: ReturnType<typeof setTimeout> | null = null;
   let lampDirty = false;
-  const flushLamp = () => broadcast({ t: 'lamp', state: hub.lamp.getState() });
+  /** Slow sockets skip lamp states like frames; they get the latest one when they drain. */
+  const flushLamp = () => {
+    const raw = JSON.stringify({ t: 'lamp', state: hub.lamp.getState() } satisfies HubMessage);
+    for (const c of welcomed()) {
+      if (isSlow(c)) c.lampSkipped = true;
+      else {
+        c.lampSkipped = false;
+        send(c.ws, raw);
+      }
+    }
+  };
   unsubscribers.push(
     hub.lamp.subscribe(() => {
       if (lampTimer) {
@@ -277,11 +324,34 @@ export async function startHubServer(o: HubServerOptions): Promise<HubServer> {
     }),
   );
   const frameTimer = setInterval(() => {
+    for (const c of welcomed()) {
+      if (c.ws.bufferedAmount > MAX_SOCKET_BYTES) c.ws.terminate();
+      else if (c.lampSkipped && !isSlow(c)) {
+        c.lampSkipped = false;
+        send(c.ws, { t: 'lamp', state: hub.lamp.getState() });
+      }
+    }
     if (!latestFrame) return;
     const raw = JSON.stringify({ t: 'frame', ...latestFrame, on: hub.lamp.getState().on } satisfies HubMessage);
     latestFrame = null;
-    for (const c of welcomed()) if (c.ws.bufferedAmount <= SLOW_SOCKET_BYTES) send(c.ws, raw);
+    for (const c of welcomed()) if (!isSlow(c)) send(c.ws, raw);
   }, Math.round(1000 / PREVIEW_FPS));
+
+  // --- dead sockets (a sleeping phone leaves a half-open one): ping, close if the last ping went unanswered ---
+  const pingTimer = setInterval(() => {
+    for (const c of clients.values()) {
+      if (!c.alive) {
+        c.ws.terminate(); // 'close' follows: people count drops
+        continue;
+      }
+      c.alive = false;
+      try {
+        c.ws.ping();
+      } catch {
+        c.ws.terminate();
+      }
+    }
+  }, o.pingEveryMs ?? PING_EVERY_MS);
 
   // --- messages ---
   function welcome(c: Client & { caller: Caller }): HubMessage {
@@ -308,7 +378,7 @@ export async function startHubServer(o: HubServerOptions): Promise<HubServer> {
       const first = c.caller === null;
       const name = cleanName(msg.name);
       const paired = msg.pairToken !== undefined && pairTokens.has(msg.pairToken);
-      const caller: Caller = { clientId: msg.clientId, name, address: c.address, owner: (c.caller?.owner ?? false) || isLocal(c.address) || paired };
+      const caller: Caller = { clientId: msg.clientId, name, address: c.address, owner: (c.caller?.owner ?? false) || c.trustedAddress || paired };
       c.caller = caller;
       o.onClient?.(c.ws, { clientId: caller.clientId, name });
       send(c.ws, welcome({ ...c, caller }));
@@ -329,7 +399,18 @@ export async function startHubServer(o: HubServerOptions): Promise<HubServer> {
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD });
   wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
-    const c: Client = { ws, address: req.socket.remoteAddress ?? '', caller: null };
+    const address = req.socket.remoteAddress ?? '';
+    const c: Client = {
+      ws,
+      address,
+      caller: null,
+      trustedAddress: sameOrigin(req) && isLocal(address),
+      alive: true,
+      lampSkipped: false,
+    };
+    ws.on('pong', () => {
+      c.alive = true;
+    });
     clients.set(ws, c);
     ws.on('message', (data, isBinary) => {
       const raw = isBinary ? '' : Buffer.isBuffer(data) ? data.toString('utf8') : Buffer.concat(data as Buffer[]).toString('utf8');
@@ -407,6 +488,7 @@ export async function startHubServer(o: HubServerOptions): Promise<HubServer> {
     clients: () => welcomed().length,
     async close() {
       clearInterval(frameTimer);
+      clearInterval(pingTimer);
       for (const t of timers) clearTimeout(t);
       timers.clear();
       for (const u of unsubscribers.splice(0)) u();
