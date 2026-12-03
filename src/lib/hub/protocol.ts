@@ -16,8 +16,8 @@ export const HUB_WS_PATH = '/ws';
 export const PREVIEW_FPS = 10;
 /** Assistant calls per rolling hour for each non-owner client. */
 export const AI_PER_HOUR = 20;
-/** Raw messages larger than this are dropped before JSON.parse. */
-export const MAX_RAW_BYTES = 64 * 1024;
+/** Raw messages larger than this are dropped before JSON.parse (2 MB: an iPhone export fits store.importData). */
+export const MAX_RAW_BYTES = 2 * 1024 * 1024;
 
 /** Store actions that stay on each device; never valid hub methods. */
 type PerDeviceAction = 'appendChat' | 'updateChat' | 'clearChat' | 'setConnection' | 'setOnboardingDone' | 'exportData';

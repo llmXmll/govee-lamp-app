@@ -3,8 +3,8 @@
  * player, `store.*` to the store action, `hub.pair` makes the caller owner. Every call's arguments
  * are checked first (zod tuples here; the repo's own schemas and store sanitizers where they exist),
  * so a bad call gets an error result and never reaches the lamp. Owner-only methods (OWNER_ONLY)
- * are refused for anyone else. `secrets.*` and `ai.ask` go to the optional handlers the entry point
- * passes in; without them they answer "Not available yet.".
+ * are refused for anyone else. `secrets.*` (the app's SecretName list only) and `ai.ask` go to the
+ * handlers main.ts passes in (secrets.ts, ai.ts); without them they answer "Not available yet.".
  *
  * Free for all: no locks, the latest call wins. The table is a Record over HubMethod, so a new
  * method in protocol.ts without a handler here fails the typecheck.
@@ -19,8 +19,10 @@ import { describeCall, OWNER_ONLY, type HubMethod } from '../../src/lib/hub/prot
 import { ActionSchema, FavoriteSchema } from '../../src/lib/lamp/actions';
 import { PanelSchema } from '../../src/lib/panels/panel';
 import { sanitize } from '../../src/lib/store/storeCore';
+import type { SecretName } from '../../src/lib/store/secrets';
 import type { ChatMessage } from '../../src/lib/store/types';
 import type { HubLamp } from './lampCore';
+import { SECRET_NAMES } from './secrets';
 
 export const DISPATCH_COPY = {
   ownerOnly: 'Only the Mac can do that.',
@@ -39,10 +41,10 @@ export const MAX_PAIR_TRIES = 10;
 
 export type AiHandler = (input: { history: ChatMessage[]; userText: string; owner: boolean; clientId: string }) => Promise<AssistantTurn>;
 
-/** The hub's secrets file (Task 5); owner only. */
+/** The hub's secrets file (secrets.ts); owner only. A value never goes back to a client. */
 export interface HubSecrets {
-  set(name: string, value: string | null): void | Promise<void>;
-  has(name: string): boolean | Promise<boolean>;
+  set(name: SecretName, value: string | null): void | Promise<void>;
+  has(name: SecretName): boolean | Promise<boolean>;
 }
 
 /** Tokens handed out by hub.pair; a hello that presents one is owner. */
@@ -101,6 +103,7 @@ const Music = z.object({ mode: z.number(), sensitivity: z.number(), autoColor: z
 const Id = z.tuple([z.string()]);
 const None = z.tuple([]);
 const HEX = /^#[0-9a-f]{6}$/i;
+const Secret = z.enum(SECRET_NAMES);
 
 const OK: DispatchResult = { ok: true };
 const fail = (error: string): DispatchResult => ({ ok: false, error });
@@ -255,12 +258,12 @@ export function createDispatcher(o: DispatcherOptions): Dispatcher {
       return r.ok ? OK : fail(r.error ?? DISPATCH_COPY.failed);
     }),
 
-    'secrets.set': withArgs(z.tuple([z.string().min(1), z.string().nullable()]), async ([name, value]) => {
+    'secrets.set': withArgs(z.tuple([Secret, z.string().nullable()]), async ([name, value]) => {
       if (!o.secrets) return fail(DISPATCH_COPY.notYet);
       await o.secrets.set(name, value);
       return OK;
     }),
-    'secrets.has': withArgs(Id, async ([name]) => {
+    'secrets.has': withArgs(z.tuple([Secret]), async ([name]) => {
       if (!o.secrets) return fail(DISPATCH_COPY.notYet);
       return { ok: true, value: await o.secrets.has(name) };
     }),

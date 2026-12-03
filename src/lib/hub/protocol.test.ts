@@ -8,12 +8,13 @@ import {
   OWNER_ONLY,
   PREVIEW_FPS,
   describeCall,
+  MAX_RAW_BYTES,
   parseClientMessage,
 } from './protocol';
 
 describe('hub protocol', () => {
   it('exports the constants', () => {
-    expect([HUB_PORT, HUB_WS_PATH, PREVIEW_FPS, AI_PER_HOUR]).toEqual([8080, '/ws', 10, 20]);
+    expect([HUB_PORT, HUB_WS_PATH, PREVIEW_FPS, AI_PER_HOUR, MAX_RAW_BYTES]).toEqual([8080, '/ws', 10, 20, 2 * 1024 * 1024]);
   });
 
   it('parses hello and call', () => {
@@ -36,6 +37,13 @@ describe('hub protocol', () => {
     ).not.toBeNull();
   });
 
+  it('takes a message up to 2 MB (an iPhone export for store.importData)', () => {
+    const json = JSON.stringify({ programs: [], pad: 'p'.repeat(1900 * 1024) });
+    expect(parseClientMessage(JSON.stringify({ t: 'call', id: 5, method: 'store.importData', args: [json] }))).toMatchObject({
+      method: 'store.importData',
+    });
+  });
+
   it('rejects bad input', () => {
     const bad = [
       '{nope',
@@ -47,7 +55,7 @@ describe('hub protocol', () => {
       JSON.stringify({ t: 'call', id: 1, method: 'store.setConnection', args: [] }),
       JSON.stringify({ t: 'hello', name: 'x' }),
       JSON.stringify({ t: 'other' }),
-      JSON.stringify({ t: 'hello', clientId: 'c', name: 'x', pad: 'a'.repeat(70 * 1024) }),
+      JSON.stringify({ t: 'hello', clientId: 'c', name: 'x', pad: 'a'.repeat(2 * 1024 * 1024) }),
     ];
     for (const raw of bad) expect(parseClientMessage(raw)).toBeNull();
   });

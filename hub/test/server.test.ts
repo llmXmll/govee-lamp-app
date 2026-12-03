@@ -13,6 +13,7 @@ import WebSocket from 'ws';
 
 import type { HubMessage } from '../../src/lib/hub/protocol';
 import { createHubLamp, type HubLamp } from '../src/lampCore';
+import { createSecretsFile, filePairTokens } from '../src/secrets';
 import { startHubServer, type HubServer, type HubServerOptions } from '../src/server';
 import { createNodeUdpSocket } from '../src/udpNode';
 import { startFakeLamp, type FakeLamp } from './fakeLamp';
@@ -252,7 +253,7 @@ test('garbage text and unknown method get error results, socket still open', asy
   expect(await a.call(8, 'lamp.explode')).toMatchObject({ id: 8, ok: false });
   expect(await a.call(9, 'lamp.setBrightness', 'very')).toMatchObject({ id: 9, ok: false });
   expect(await a.call(10, 'player.play', { id: 'x', name: 'Bad' })).toMatchObject({ id: 10, ok: false });
-  a.send('x'.repeat(70 * 1024));
+  a.send('x'.repeat(2 * 1024 * 1024 + 1024)); // over the message limit, under the socket's
   await a.next('result', (m) => m.ok === false && m.id === 0 && a.messages.filter((x) => x.t === 'result' && x.id === 0).length >= 2);
 
   expect(a.ws.readyState).toBe(WebSocket.OPEN);
@@ -267,7 +268,7 @@ test('a call before hello is refused', async () => {
   expect(a.ws.readyState).toBe(WebSocket.OPEN);
 });
 
-test('player.play takes a whole program and secrets/ai are not available yet', async () => {
+test('player.play takes a whole program', async () => {
   const s = await start();
   const a = await connect(s.port, { clientId: 'a', name: 'Rahul' });
   const b = await connect(s.port, { clientId: 'b', name: 'Apurv' });
@@ -275,9 +276,55 @@ test('player.play takes a whole program and secrets/ai are not available yet', a
   expect(await a.call(1, 'player.play', program)).toMatchObject({ ok: true });
   expect(hub!.player.getState().programId).toBe('mine');
   await b.next('activity', (m) => m.what === 'played Mine');
+});
 
-  expect(await a.call(2, 'secrets.set', 'anthropic', 'k')).toMatchObject({ ok: false, error: 'Not available yet.' });
-  expect(await a.call(3, 'ai.ask', [], 'hi')).toMatchObject({ ok: false, error: 'Not available yet.' });
+test('secrets go to the secrets file (owner only, value never sent back); ai.ask goes to the AI handler', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lamp-hub-data-'));
+  dirs.push(dir);
+  const secrets = createSecretsFile(dir);
+  const asked: { userText: string; owner: boolean; clientId: string }[] = [];
+  const s = await start({
+    secrets,
+    ai: async ({ userText, owner, clientId }) => {
+      asked.push({ userText, owner, clientId });
+      if (!secrets.has('anthropicApiKey')) throw new Error("The AI needs Apurv's key on the Mac.");
+      return { reply: 'Hi.', actions: [] };
+    },
+  });
+  const mac = await connect(s.port, { clientId: 'mac', name: 'Apurv' });
+  expect(await mac.call(1, 'secrets.has', 'anthropicApiKey')).toMatchObject({ ok: true, value: false });
+  expect(await mac.call(2, 'ai.ask', [], 'hi')).toMatchObject({ ok: false, error: "The AI needs Apurv's key on the Mac." });
+  expect(await mac.call(3, 'secrets.set', 'anthropicApiKey', 'sk-ant-1')).toEqual({ t: 'result', id: 3, ok: true });
+  expect(await mac.call(4, 'secrets.has', 'anthropicApiKey')).toMatchObject({ ok: true, value: true });
+  expect(secrets.get('anthropicApiKey')).toBe('sk-ant-1');
+  expect(await mac.call(5, 'secrets.set', 'password', 'x')).toMatchObject({ ok: false, error: 'The hub cannot use those values.' });
+  expect(await mac.call(6, 'secrets.has', 'password')).toMatchObject({ ok: false });
+  expect(await mac.call(7, 'ai.ask', [], 'make it red')).toMatchObject({ ok: true, value: { reply: 'Hi.', actions: [] } });
+  expect(asked.at(-1)).toEqual({ userText: 'make it red', owner: true, clientId: 'mac' });
+
+  await server!.close();
+  server = await startHubServer({ hub: hub!, port: 0, webDir: null, hubName: 'Test Mac', pairCode: '123456', ownerAddresses: () => [], secrets, isLocal: () => false, ai: async ({ owner, clientId }) => {
+    asked.push({ userText: '', owner, clientId });
+    return { reply: 'Hi.', actions: [] };
+  } });
+  const friend = await connect(server.port, { clientId: 'f', name: 'Rahul' });
+  expect(await friend.call(1, 'secrets.set', 'anthropicApiKey', 'mine')).toMatchObject({ ok: false, error: 'Only the Mac can do that.' });
+  expect(await friend.call(2, 'ai.ask', [], 'hi')).toMatchObject({ ok: true });
+  expect(asked.at(-1)).toEqual({ userText: '', owner: false, clientId: 'f' });
+  expect(secrets.get('anthropicApiKey')).toBe('sk-ant-1');
+});
+
+test('a paired phone stays owner after a hub restart (tokens in the data dir)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lamp-hub-data-'));
+  dirs.push(dir);
+  const s = await start({ isLocal: () => false, pairTokens: filePairTokens(dir) });
+  const phone = await connect(s.port, { clientId: 'p', name: 'iPhone' });
+  const { token } = (await phone.call(1, 'hub.pair', '123456')).value as { token: string };
+
+  await server!.close();
+  server = await startHubServer({ hub: hub!, port: 0, webDir: null, hubName: 'Test Mac', pairCode: '654321', ownerAddresses: () => [], isLocal: () => false, pairTokens: filePairTokens(dir) });
+  const back = await connect(server.port, { clientId: 'p', name: 'iPhone', pairToken: token });
+  expect((await back.next('welcome')).you.owner).toBe(true);
 });
 
 test('slow client is skipped for frames', async () => {
@@ -385,6 +432,14 @@ test('loopback with a foreign Origin is not owner; the hub\'s own Origin is', as
 
   const own = await connect(s.port, { clientId: 'o', name: 'Apurv' }, { origin: `http://127.0.0.1:${s.port}` });
   expect((await own.next('welcome')).you.owner).toBe(true);
+
+  // a page on another name for this Mac (DNS rebinding): loopback address, Origin matches Host, still not owner
+  const rebound = await connect(s.port, { clientId: 'r', name: 'Page' }, { origin: 'http://evil.com', headers: { host: 'evil.com' } });
+  expect((await rebound.next('welcome')).you.owner).toBe(false);
+  const local = await connect(s.port, { clientId: 'l', name: 'Apurv' }, { origin: `http://apurvs-mac.local:${s.port}`, headers: { host: `apurvs-mac.local:${s.port}` } });
+  expect((await local.next('welcome')).you.owner).toBe(true);
+  const named = await connect(s.port, { clientId: 'n', name: 'Apurv' }, { origin: `http://localhost:${s.port}`, headers: { host: `localhost:${s.port}` } });
+  expect((await named.next('welcome')).you.owner).toBe(true);
 
   // pairing still makes the foreign-origin client owner
   expect(await evil.call(2, 'hub.pair', '123456')).toMatchObject({ ok: true });

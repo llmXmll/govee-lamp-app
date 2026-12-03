@@ -29,3 +29,21 @@ export function isLocalAddress(address: string | undefined, own: () => string[] 
   const a = normalizeAddress(address);
   return a !== '' && own().map(normalizeAddress).includes(a);
 }
+
+/**
+ * The request's Host names this Mac: loopback (localhost, 127.x, ::1), one of `own()`, or a
+ * `.local` name. A web page on any other name that resolves to this Mac (DNS rebinding) is not
+ * owner even from a loopback address.
+ */
+export function isLocalHost(host: string | undefined, own: () => string[] = interfaceAddresses): boolean {
+  if (!host) return false;
+  let hostname: string;
+  try {
+    hostname = new URL(`http://${host}`).hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  hostname = hostname.replace(/^\[(.*)\]$/, '$1').replace(/\.$/, '');
+  if (hostname === 'localhost' || hostname.endsWith('.local')) return true;
+  return isLocalAddress(hostname, own);
+}

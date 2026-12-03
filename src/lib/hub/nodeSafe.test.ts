@@ -32,10 +32,14 @@ const MODULES: Record<string, () => unknown> = {
   'engine/builtins': () => require('../engine/builtins'),
   'ai/assistant': () => require('../ai/assistant'),
   'ai/executor': () => require('../ai/executor'),
+  'ai/snapshotCore': () => require('../ai/snapshotCore'),
   ip: () => require('../ip'),
   'hub/src/udpNode': () => require('../../../hub/src/udpNode'),
   'hub/src/fileStorage': () => require('../../../hub/src/fileStorage'),
   'hub/src/lampCore': () => require('../../../hub/src/lampCore'),
+  'hub/src/ai': () => require('../../../hub/src/ai'),
+  'hub/src/secrets': () => require('../../../hub/src/secrets'),
+  'hub/src/server': () => require('../../../hub/src/server'),
 };
 
 describe('hub modules load in plain Node', () => {

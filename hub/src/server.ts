@@ -13,7 +13,8 @@
  *   a socket skips `lamp` too and gets the latest lamp state once it drains; one past 4 MB is closed.
  * - `people` counts live sockets: each is pinged every 15 s and closed when it missed the last pong.
  * Owner by address (loopback or the Mac's own address) only with no Origin or the hub's own Origin,
- * so another web page open on the Mac is a normal client; the pairing code makes owner too.
+ * so another web page open on the Mac is a normal client, and only when the Host names this Mac
+ * (loopback, an own address or a .local name: no DNS rebinding); the pairing code makes owner too.
  * - `people` when someone joins or leaves; `activity` (who did what) to everyone but the caller
  *   after a lamp or player call.
  */
@@ -39,7 +40,7 @@ import {
 import type { AppStore } from '../../src/lib/store/storeCore';
 import { createDispatcher, DISPATCH_COPY, memoryPairTokens, type AiHandler, type Caller, type HubSecrets, type PairTokens } from './dispatch';
 import type { HubLamp } from './lampCore';
-import { isLocalAddress } from './owner';
+import { isLocalAddress, isLocalHost } from './owner';
 
 export type { AiHandler } from './dispatch';
 
@@ -54,7 +55,7 @@ export const DATA_COALESCE_MS = 50;
 /** Longest name shown in activity lines. */
 export const MAX_NAME = 24;
 /** The socket's own limit; messages over MAX_RAW_BYTES but under this get an error result instead of a close. */
-const MAX_PAYLOAD = 1024 * 1024;
+const MAX_PAYLOAD = 2 * MAX_RAW_BYTES;
 
 export const SERVER_COPY = {
   defaultName: 'Someone',
@@ -98,9 +99,9 @@ interface Client {
   /** Null until hello. */
   caller: Caller | null;
   /**
-   * The address may make it owner: loopback or the Mac's own address, and no Origin header (the
-   * native app) or one whose host is the request's Host (the hub's own web app). Any other web page
-   * open on the Mac connects as a normal client.
+   * The address may make it owner: loopback or the Mac's own address, no Origin header (the native
+   * app) or one whose host is the request's Host (the hub's own web app), and a Host that names this
+   * Mac (isLocalHost). Any other web page open on the Mac connects as a normal client.
    */
   trustedAddress: boolean;
   /** Answered the last ping. */
@@ -404,7 +405,7 @@ export async function startHubServer(o: HubServerOptions): Promise<HubServer> {
       ws,
       address,
       caller: null,
-      trustedAddress: sameOrigin(req) && isLocal(address),
+      trustedAddress: sameOrigin(req) && isLocalHost(req.headers.host, o.ownerAddresses) && isLocal(address),
       alive: true,
       lampSkipped: false,
     };
