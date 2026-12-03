@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { QUICK_COLORS } from '@/components/color/palettes';
@@ -11,7 +11,7 @@ import { Chip } from '@/components/ui/Chip';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { Spacing } from '@/constants/theme';
 import { useLampProfile, useLampState } from '@/hooks/useLamp';
-import { usePlayerState, usePreviewFrame } from '@/hooks/usePlayer';
+import { usePlayerState } from '@/hooks/usePlayer';
 import { parseHex, toHex, type RGB } from '@/lib/color';
 import { haptic } from '@/lib/haptics';
 import { previewColorsFromState } from '@/lib/lamp/preview';
@@ -19,7 +19,7 @@ import { lamp } from '@/lib/lamp/service';
 
 import { PainterStrip } from './PainterStrip';
 import { useStudioStore } from './studioStore';
-import { PreviewCard } from './PreviewCard';
+import { LivePreviewCard } from './LivePreviewCard';
 import { WheelSheet } from './WheelSheet';
 import { gradientFill, mirrorBottomToTop } from './studioLogic';
 
@@ -31,7 +31,6 @@ import { gradientFill, mirrorBottomToTop } from './studioLogic';
 export function SegmentsTab() {
   const lampProfile = useLampProfile();
   const state = useLampState();
-  const preview = usePreviewFrame();
   const playerState = usePlayerState();
   const count = lampProfile.segments;
 
@@ -40,11 +39,15 @@ export function SegmentsTab() {
   const [wheel, setWheel] = useState(false);
   const [segmentBrightness, setSegmentBrightness] = useState(state.brightness);
 
-  // Unpainted (or a lamp with another segment count answered): the draft is what the lamp shows.
+  // Unpainted (or a lamp with another segment count answered): the draft is what the lamp shows,
+  // as it was when no program played (a program's frames would repaint the strip at its rate).
+  const idleState = useRef(state);
+  if (!playerState.playing) idleState.current = state;
+  const shown = idleState.current;
   const draft = useMemo(
-    () => (painted && painted.length === count ? painted : previewColorsFromState(state, count)),
+    () => (painted && painted.length === count ? painted : previewColorsFromState(shown, count)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [painted, count, painted ? null : state],
+    [painted, count, painted ? null : shown],
   );
   const setDraft = (next: RGB[]) => setSegments({ colors: next });
   const setBrush = (rgb: RGB) => setSegments({ brush: rgb });
@@ -78,10 +81,7 @@ export function SegmentsTab() {
 
   return (
     <View style={styles.root}>
-      <PreviewCard
-        colors={preview.colors}
-        brightness={preview.brightness}
-        on={preview.on}
+      <LivePreviewCard
         name={name}
         description={description}
         tag={tag}
