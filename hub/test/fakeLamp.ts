@@ -26,6 +26,11 @@ export interface FakeLamp {
   online: boolean;
   /** What `status` reports. An arm sets it, a disarm clears it; a test sets it to play another streamer or a power cycle. */
   armed: boolean;
+  /** Share of `status` requests left unanswered (0-1), drawn from a seeded generator: the real lamp skips about 4 in 10 while it streams. */
+  statusDropRate: number;
+  /** `status` requests that arrived / that got a reply. */
+  readonly statusAsked: number;
+  readonly statusAnswered: number;
   readonly razer: RazerRecord[];
   /** Every command that arrived, in order. */
   readonly commands: LanDatagram['cmd'][];
@@ -51,16 +56,38 @@ function bind(socket: dgram.Socket): Promise<number> {
   });
 }
 
-export async function startFakeLamp(o: { online?: boolean; armed?: boolean } = {}): Promise<FakeLamp> {
+/** mulberry32: a small seeded generator, so a lossy run is the same every time. */
+export function seededRandom(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export async function startFakeLamp(o: { online?: boolean; armed?: boolean; statusDropRate?: number; seed?: number } = {}): Promise<FakeLamp> {
   const scanSocket = dgram.createSocket('udp4');
   const commandSocket = dgram.createSocket('udp4');
   const [scan, command] = await Promise.all([bind(scanSocket), bind(commandSocket)]);
 
+  const random = seededRandom(o.seed ?? 1);
+  let statusAsked = 0;
+  let statusAnswered = 0;
   const lamp: FakeLamp = {
     ip: '127.0.0.1',
     ports: { scan, listen: 0, command },
     online: o.online ?? true,
     armed: o.armed ?? false,
+    statusDropRate: o.statusDropRate ?? 0,
+    get statusAsked() {
+      return statusAsked;
+    },
+    get statusAnswered() {
+      return statusAnswered;
+    },
     razer: [],
     commands: [],
     close: () =>
@@ -84,6 +111,9 @@ export async function startFakeLamp(o: { online?: boolean; armed?: boolean } = {
         reply(socket, rinfo, { cmd: 'devStatus', data: { onOff: 1, brightness: 80, color: { r: 255, g: 181, b: 71 }, colorTemInKelvin: 0 } });
         break;
       case 'status': {
+        statusAsked++;
+        if (random() < lamp.statusDropRate) break;
+        statusAnswered++;
         const flag = lamp.armed ? 1 : 0;
         const pt = Buffer.from([0xbb, 0x00, 0x01, 0xb2, flag, 0xbb ^ 0x01 ^ 0xb2 ^ flag]).toString('base64');
         reply(socket, rinfo, { cmd: 'status', data: { pt } });

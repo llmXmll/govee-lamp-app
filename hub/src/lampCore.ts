@@ -20,7 +20,9 @@
  * - the hub armed the lamp and the lamp says it is not armed (power cycle, unplugged): the stream is
  *   lost and the lamp ignores colour frames, so the transport is rebuilt and the next frame arms once.
  * - 3 checks in a row without a reply: the lamp is gone. Status "Lamp not found at <ip>." and the
- *   10 s reconnect loop.
+ *   10 s reconnect loop. One check asks up to 3 times, 300 ms apart (a streaming lamp skips about
+ *   4 in 10 replies), before it counts as unanswered. When the lamp answers again still armed by
+ *   this run, the new transport streams on that arm: no disarm, no second arm, no blank.
  * The marker file exists from the moment the hub hands an arm to the socket until it disarms.
  * `stop()` stops the player, disconnects, sends one disarm when the hub armed the lamp, removes the
  * marker and closes the socket. It restores nothing else: the lamp keeps the look it goes back to.
@@ -61,6 +63,10 @@ export const HUB_LAMP_TIMING = {
   watchdogMs: 30_000,
   /** Watchdog checks in a row without a reply before the lamp counts as gone. */
   watchdogMisses: 3,
+  /** `status` requests in one check (or connect) before it counts as unanswered: a streaming lamp skips many replies. */
+  statusAttempts: 3,
+  /** Between two of those requests. */
+  statusRetryMs: 300,
 };
 
 /** Where the hub notes that it has the lamp armed, so a restart after a crash knows the arm is its own. */
@@ -161,18 +167,34 @@ export function createHubLamp(o: HubLampOptions): HubLamp {
   const client = createLanClient(() => o.socket, o.ports ?? LAN_PORTS);
 
   const marker = o.marker ?? (o.dataDir ? fileArmMarker(o.dataDir) : memoryArmMarker());
-  /** True from the moment an arm is handed to the client until a disarm is: stop() then disarms. */
+  /**
+   * True from the moment an arm is handed to the client until a disarm is: stop() then disarms.
+   * Only setArmedByHub changes it, and it keeps the marker file in step (the file is compared, not
+   * the flag, so a marker left by an earlier run is cleared too).
+   */
   let armedByHub = false;
   const setArmedByHub = (armed: boolean) => {
-    if (armed === armedByHub) return;
     armedByHub = armed;
-    marker.set(armed);
+    if (marker.exists() !== armed) marker.set(armed);
   };
+  /**
+   * The lamp is still armed by this hub from before the transport was rebuilt (it went quiet and
+   * came back): the new transport's arm is not sent, so the lamp does not blank (a second arm turns
+   * it dark until the next colour frame); its colour frames go out on the existing arm.
+   */
+  let resumeArm = false;
   const watched: LanClient = {
     ...client,
     send(to, d, options) {
       const s = razerSwitch(d);
-      if (s) setArmedByHub(s === 'arm');
+      if (s === 'arm' && resumeArm) {
+        resumeArm = false;
+        return Promise.resolve({ queuedMs: 0 });
+      }
+      if (s) {
+        resumeArm = false;
+        setArmedByHub(s === 'arm');
+      }
       return client.send(to, d, options);
     },
   };
@@ -213,6 +235,16 @@ export function createHubLamp(o: HubLampOptions): HubLamp {
   let transport: LanTransport | null = null;
 
   const sleep = (ms: number) => new Promise<void>((resolve) => timers.setTimeout(() => resolve(), ms));
+
+  /** The lamp's `status` reply, asked up to statusAttempts times; null when none came. */
+  async function askStatus(stale: () => boolean): Promise<LanDatagram | null> {
+    for (let i = 0; i < timing.statusAttempts && !stale(); i++) {
+      if (i > 0) await sleep(timing.statusRetryMs);
+      const reply = await client.request(ip, lan.status(), timing.statusMs).catch(() => null);
+      if (reply) return reply;
+    }
+    return null;
+  }
 
   function retryIn(ms: number, gen: number) {
     if (retryTimer) timers.clearTimeout(retryTimer);
@@ -266,11 +298,14 @@ export function createHubLamp(o: HubLampOptions): HubLamp {
       retryIn(timing.notFoundRetryMs, gen);
       return;
     }
-    const status = await client.request(ip, lan.status(), timing.statusMs).catch(() => null);
+    const status = await askStatus(stale);
     if (stale()) return;
     const armed = status ? parseStatusArmed(status) : null;
-    if (armed === false && marker.exists()) marker.set(false); // stale: the lamp left the channel by itself
-    if (armed === true) {
+    resumeArm = false;
+    if (armed === false) setArmedByHub(false); // not armed (a power cycle, or it left the channel by itself)
+    if (armed === true && armedByHub) {
+      resumeArm = true; // this run's own arm survived the gap: stream on it
+    } else if (armed === true) {
       if (!marker.exists()) {
         lamp.setStatus({ kind: null, connected: false, connecting: false, error: null, detail: HUB_LAMP_COPY.armedElsewhere });
         retryIn(timing.armedRetryMs, gen);
@@ -300,7 +335,7 @@ export function createHubLamp(o: HubLampOptions): HubLamp {
     if (checking || stale()) return;
     checking = true;
     try {
-      const reply = await client.request(ip, lan.status(), timing.statusMs).catch(() => null);
+      const reply = await askStatus(stale);
       if (stale()) return;
       if (!reply) {
         misses++;
@@ -311,6 +346,7 @@ export function createHubLamp(o: HubLampOptions): HubLamp {
       if (armedByHub && parseStatusArmed(reply) === false) {
         // the lamp lost the stream (power cycle): a fresh transport arms again with the next frame
         setArmedByHub(false);
+        resumeArm = false;
         await attach(gen, stale);
       }
     } finally {
@@ -342,7 +378,7 @@ export function createHubLamp(o: HubLampOptions): HubLamp {
       await lamp.setTransport(null);
       if (wasArmed) await watched.send(ip, lan.razer(razerDisarm())).catch(() => undefined);
       setArmedByHub(false);
-      if (marker.exists()) marker.set(false);
+      resumeArm = false;
       await client.suspend();
     },
 

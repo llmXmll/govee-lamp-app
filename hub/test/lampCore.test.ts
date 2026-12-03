@@ -190,22 +190,60 @@ test('re-arms after the lamp loses its stream', async () => {
   expect(hub.lamp.getStatus().connected).toBe(true);
 });
 
-test('reports lamp gone after 3 silent checks', async () => {
+test('reports lamp gone after 3 silent checks, then streams on its surviving arm', async () => {
   fake = await startFakeLamp();
-  const hub = hubOn(fake, { timing: { watchdogMs: 200, statusMs: 100, notFoundRetryMs: 200, probeMs: 300 } });
+  const hub = hubOn(fake, { timing: { watchdogMs: 100, statusMs: 50, statusRetryMs: 20, notFoundRetryMs: 200, probeMs: 300 } });
   await hub.start();
   await hub.playById(ANIMATED);
   await sleep(300);
 
   fake.online = false;
-  await sleep(450); // at most two silent checks
+  await sleep(250); // at most one silent check (each asks 3 times, about 200 ms)
   expect(hub.lamp.getStatus().connected).toBe(true);
-  await until(() => hub.lamp.getStatus().error === HUB_LAMP_COPY.notFound(fake!.ip), 1500);
+  await until(() => hub.lamp.getStatus().error === HUB_LAMP_COPY.notFound(fake!.ip), 2000);
   expect(hub.lamp.getStatus().connected).toBe(false);
 
-  // the 10 s loop (200 ms here) finds it again
+  // the 10 s loop (200 ms here) finds it again, still armed by this hub: no disarm, no second arm
   fake.online = true;
   await until(() => hub.lamp.getStatus().connected, 1500);
+  const back = fake.razer.length;
+  await until(() => ofKind(fake!.razer.slice(back), 'colors').length > 5, 1000);
+  expect(ofKind(fake.razer, 'arm')).toHaveLength(1);
+  expect(ofKind(fake.razer, 'disarm')).toHaveLength(0);
+});
+
+test('a lamp that skips 45% of status replies is never declared gone and gets no extra arm', async () => {
+  fake = await startFakeLamp({ statusDropRate: 0.45, seed: 7 });
+  const hub = hubOn(fake, { timing: { watchdogMs: 15, statusMs: 10, statusRetryMs: 5 } });
+  let dropped = false;
+  hub.lamp.subscribeStatus((st) => {
+    if (!st.connected) dropped = true;
+  });
+  await hub.start();
+  await hub.playById(ANIMATED);
+  // at least 60 checks: a check ends at its first answer, so every answer is one check
+  await until(() => fake!.statusAnswered >= 60, 4500);
+  expect(fake.statusAnswered).toBeLessThan(fake.statusAsked * 0.7);
+  expect(dropped).toBe(false);
+  expect(ofKind(fake.razer, 'arm')).toHaveLength(1);
+  expect(ofKind(fake.razer, 'disarm')).toHaveLength(0);
+});
+
+test('the marker follows the arm through lamp gone and a power cycle', async () => {
+  fake = await startFakeLamp();
+  const marker = memoryArmMarker();
+  const hub = hubOn(fake, { marker, timing: { watchdogMs: 100, statusMs: 50, statusRetryMs: 20, notFoundRetryMs: 200, probeMs: 300 } });
+  await hub.start();
+  await hub.playById(ANIMATED);
+  await until(() => ofKind(fake!.razer, 'colors').length > 5, 1000);
+  expect(marker.exists()).toBe(true);
+
+  fake.online = false;
+  await until(() => hub.lamp.getStatus().error === HUB_LAMP_COPY.notFound(fake!.ip), 2000);
+  fake.armed = false; // power cycled while away
+  fake.online = true;
+  await until(() => ofKind(fake!.razer, 'arm').length === 2, 2000);
+  expect(marker.exists()).toBe(true); // a crash now would still be recognised as this hub's arm
 });
 
 test('recovers the stream after its own restart', async () => {
