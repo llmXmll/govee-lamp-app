@@ -420,7 +420,10 @@ signatures; `docs/superpowers/plans/2026-12-01-lamp-studio-v1.md` says which tas
   brightness when `program.brightness` is unset ("leave as is").
 - **Hooks** (`src/hooks`): `useLampState(svc?)`, `useConnectionStatus(svc?)`, `useLampProfile(svc?)`, `usePlayerState(p?)`,
   `usePreviewFrame(opts?)` -> `{ colors, brightness, on }`, `useSecret(name)` ->
-  `{ value, loading, save }`, `useStoreHydrated()`.
+  `{ value, loading, save }`, `useStoreHydrated()`, `useScreenFocused()` (useIsFocused, true outside the route tree).
 - **Tests for UI** use `@testing-library/react-native` 14 (async `render`/`fireEvent`/`renderHook`) and
   web end-to-end checks (`npm run e2e`: Playwright against `expo export -p web` output, served by
-  the built hub on a fake lamp, one fresh hub per spec: scripts/hub-harness.mjs).
+  the built hub on a fake lamp, one fresh hub per spec: scripts/hub-harness.mjs). `npm run perf:web`
+  prints fps per screen (phone viewport, 4x CPU throttle, a program playing; target 45+); it is a
+  check to run by hand, not a CI test. Web RoomLamps paint only while in the viewport and on the
+  focused screen; the hub sends no `lamp` for frame-only changes while a program plays.

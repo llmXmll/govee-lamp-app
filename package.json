@@ -64,7 +64,8 @@
     "e2e": "node scripts/e2e.mjs",
     "hub": "node hub/build.mjs && node hub/dist/lamp-hub.mjs",
     "hub:build": "node hub/build.mjs",
-    "hub:package": "npm run web:build && npm run hub:build && bash scripts/package-hub.sh"
+    "hub:package": "npm run web:build && npm run hub:build && bash scripts/package-hub.sh",
+    "perf:web": "node scripts/perf-web.mjs"
   },
   "private": true,
   "jest": {
