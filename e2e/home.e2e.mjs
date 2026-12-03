@@ -1,5 +1,5 @@
 /**
- * Home: the lamp hero, power, brightness, the Red collection row, colours, white, scenes.
+ * Home: the lamp hero, power, brightness, the Red collection row, colours, white; no AI or Govee scenes.
  * Runs in hub mode against the e2e hub and its fake lamp: with the hub's lamp connected, the
  * people chip stands where the status pill is in direct mode.
  */
@@ -134,11 +134,8 @@ export default async (t) => {
     await t.page.waitForTimeout(300);
   });
 
-  await t.step('six quick scenes and a scene plays', async () => {
-    const scenes = await t.page.locator('[data-testid^="home-scene-"]').count();
-    if (scenes !== 6) throw new Error(`${scenes} quick scenes`);
-    await t.page.locator('[data-testid^="home-scene-"]').first().click();
-    await t.page.waitForTimeout(150);
+  await t.step('no Lamp scenes section (Govee scenes are gone)', async () => {
+    if ((await t.page.locator('[data-testid^="home-scene"]').count()) !== 0) throw new Error('Lamp scenes still on Home');
   });
 
   await t.step('See all opens the Red collection', async () => {

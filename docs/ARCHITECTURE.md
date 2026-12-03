@@ -260,13 +260,16 @@ feedback (the lamp preview updates immediately), no walls of text, defaults that
 progressive disclosure (simple Home; everything else in Studio).
 
 - **Home**: big glowing lamp preview (7 segments), power button, brightness slider, color swatches +
-  "more colors" sheet, white-temperature slider, favorites grid, a few quick scenes and built-in
+  "more colors" sheet, white-temperature slider, favorites grid and built-in
   programs. Connection banner when not connected (tap -> /connect).
 - **Studio** (segmented control): Segments (tap/drag to paint 7 segments, gradient fill, mirror,
   per-segment brightness), Effects (pick effect + palette + speed/intensity with live preview -> save
-  as program), Scenes (searchable lamp scene catalog), Music (6 modes, sensitivity, auto color),
+  as program), Music (6 modes, sensitivity, auto color),
   Advanced (gradient toggle, raw packet console in developer mode, state JSON). No DreamView switch
   (PROTOCOL.md §5.1); "Streaming" is shown only once `razerStreaming` is confirmed by Lamp Lab (§5.3).
+  Govee's own scene catalog has no browser any more (Studio's Scenes pill and Home's "Lamp scenes"
+  chips were removed on 2026-12-03); `govee/scenes.ts` stays for the scene steps saved programs,
+  panels and favorites still play, and for naming the scene that is on.
 - **Library**: segmented Programs / Panels / Favorites / Ideas, tap to run/open, long-press to delete.
 - **Settings**: Lamp (status, IP, rescan, transport preference), Govee cloud API key (optional), GitHub repo + token for ideas (optional), max FPS, haptics,
   developer mode, export/import JSON, version.

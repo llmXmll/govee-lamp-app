@@ -1,10 +1,9 @@
 /**
  * Pure helpers behind the Studio screen (no React Native imports): segment fills, the Effects
- * draft as a ProgramSpec, scene search and grouping, and the knob labels.
+ * draft as a ProgramSpec and the knob labels.
  */
 import { clamp, mix, type RGB } from '@/lib/color';
 import { EFFECT_TYPES, type EffectType, type ParamValues, type ProgramSpec } from '@/lib/engine/program';
-import type { SceneInfo } from '@/lib/govee/scenes';
 
 export type Direction = 'up' | 'down' | 'bounce';
 
@@ -135,73 +134,6 @@ export function describeDraft(opts: DraftOptions): string {
   }
   if (DIRECTIONAL.has(opts.effect)) parts.push(opts.direction);
   return parts.join(' · ');
-}
-
-/** Scenes whose name or category contains the query (case-insensitive, trimmed); all for an empty query. */
-export function filterScenes(query: string, scenes: SceneInfo[]): SceneInfo[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return scenes;
-  return scenes.filter((s) => s.name.toLowerCase().includes(q) || (s.category ?? 'other').includes(q));
-}
-
-export type SceneCategory = NonNullable<SceneInfo['category']>;
-export type SceneGroup = { category: SceneCategory; label: string; scenes: SceneInfo[] };
-
-const CATEGORY_ORDER: { category: SceneCategory; label: string }[] = [
-  { category: 'calm', label: 'Calm' },
-  { category: 'nature', label: 'Nature' },
-  { category: 'party', label: 'Party' },
-  { category: 'white', label: 'White' },
-  { category: 'other', label: 'Other' },
-];
-
-/** Scenes grouped by category in a fixed order (empty groups left out). */
-export function groupScenes(scenes: SceneInfo[]): SceneGroup[] {
-  return CATEGORY_ORDER.map(({ category, label }) => ({
-    category,
-    label,
-    scenes: scenes.filter((s) => (s.category ?? 'other') === category),
-  })).filter((g) => g.scenes.length > 0);
-}
-
-/** The pills of the grouped Scenes view: Govee's own library groups under short names. */
-export type SceneShelfId = 'nature' | 'life' | 'mood' | 'festival' | 'fun' | 'art';
-export type SceneShelf = { id: SceneShelfId; label: string; scenes: SceneInfo[] };
-
-const SHELF_ORDER: { id: SceneShelfId; label: string }[] = [
-  { id: 'nature', label: 'Nature' },
-  { id: 'life', label: 'Life' },
-  { id: 'mood', label: 'Mood' },
-  { id: 'festival', label: 'Festival' },
-  { id: 'fun', label: 'Fun' },
-  { id: 'art', label: 'Art' },
-];
-
-const SHELF_OF_GROUP: Record<string, SceneShelfId> = {
-  Natural: 'nature',
-  Life: 'life',
-  Emotion: 'mood',
-  Festival: 'festival',
-  Funny: 'fun',
-  'Art Styles': 'art',
-};
-
-/** A scene's shelf: its library group, else Nature (the ungrouped ones are seasons). */
-export const sceneShelf = (scene: SceneInfo): SceneShelfId => (scene.group ? SHELF_OF_GROUP[scene.group] : undefined) ?? 'nature';
-
-/** Scenes on their shelves in a fixed order (empty shelves left out); every scene is on exactly one. */
-export function shelveScenes(scenes: SceneInfo[]): SceneShelf[] {
-  return SHELF_ORDER.map(({ id, label }) => ({ id, label, scenes: scenes.filter((s) => sceneShelf(s) === id) })).filter((g) => g.scenes.length > 0);
-}
-
-/** The scenes of `codes` (most recent first) that the catalog still has. */
-export function recentScenes(codes: number[], scenes: SceneInfo[]): SceneInfo[] {
-  return codes.map((code) => scenes.find((s) => s.code === code)).filter((s): s is SceneInfo => s !== undefined);
-}
-
-/** `code` moved to the front of `codes`, at most `max` kept. */
-export function pushRecent(codes: number[], code: number, max = 8): number[] {
-  return [code, ...codes.filter((c) => c !== code)].slice(0, max);
 }
 
 /** Speed 50 is the engine's 1.0×. */
