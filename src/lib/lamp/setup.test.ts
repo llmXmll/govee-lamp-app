@@ -97,7 +97,7 @@ describe('connectByIp', () => {
     useAppStore.getState().setSettings({ transportPreference: 'demo' });
 
     await expect(connectByIp('192.168.1.42')).resolves.toEqual({ ok: true, status: CONNECTED_LAN, lamp: LAMP, needsGreenCheck: true });
-    expect(useAppStore.getState().connection).toEqual({ ip: LAMP.ip, device: LAMP.device, sku: 'H8076', lastSeenAt: 1_700_000_000_000, useHub: true, hubAddress: null });
+    expect(useAppStore.getState().connection).toEqual({ ip: LAMP.ip, device: LAMP.device, sku: 'H8076', lastSeenAt: 1_700_000_000_000, useHub: true, hubAddress: null, directArmed: false });
     expect(useAppStore.getState().settings.transportPreference).toBe('auto');
     expect(connectLamp).toHaveBeenCalledTimes(1);
 

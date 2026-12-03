@@ -405,9 +405,12 @@ mode.web.ts     browser: always a remote of the hub that served the page; never 
   the background; a hub found later takes over. A phone that was in remote mode keeps asking the saved
   hub for 5 s (the reconnect banner stays) before it goes direct. A hub lost while the app is open is
   never left by itself: the client keeps reconnecting and the banner shows it.
-- **No second streamer**: in direct mode the LAN transport reads the lamp's `status` before its first
-  arm (`armCheck` in `lan.ts`); a lamp armed by someone else is not armed again and the status says
-  "The Mac hub is driving the lamp." The hub does the same in reverse ("The iPhone app is driving the
+- **No second streamer**: in direct mode, only when a hub is known (a saved `connection.hubAddress`;
+  with none, direct mode arms exactly as before the hub), the LAN transport reads the lamp's `status`
+  before its first arm (`armCheck` in `lan.ts`); a lamp armed by someone else is not armed again and
+  the status says "The Mac hub is driving the lamp." The phone's own arm is the persisted, per-device
+  `connection.directArmed` (set on arm, cleared on disarm and on entering remote mode, never synced),
+  so an arm left by an app iOS killed still counts as the phone's own. The hub does the same in reverse ("The iPhone app is driving the
   lamp."). Switching "Use the Mac hub" off sends `hub.release` first (reconnecting at once if needed,
   at most 2 s): the hub stops, disarms and waits until the lamp reads "not armed".
 - Screens read the lamp profile through `useLampProfile()` (never `lamp.profile` in render: the React

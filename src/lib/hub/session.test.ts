@@ -75,6 +75,12 @@ test('the invite link is the hub address over http; none in direct mode', async 
   expect(session.getHubOrigin()).toBeNull();
 });
 
+test("entering hub mode clears the phone's own-arm marker: the hub drives the lamp now", async () => {
+  store.useAppStore.getState().setConnection({ directArmed: true });
+  await session.enterHub('ws://192.168.1.40:8080/ws');
+  expect(store.useAppStore.getState().connection.directArmed).toBe(false);
+});
+
 test('callHub rejects in direct mode', async () => {
   await expect(session.callHub('hub.release')).rejects.toThrow('Not connected to the lamp hub.');
 });

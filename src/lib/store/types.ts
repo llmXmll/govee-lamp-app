@@ -53,6 +53,11 @@ export interface LampConnection {
   useHub: boolean;
   /** Where the hub last answered (host, port HUB_PORT); tried first next time. */
   hubAddress: string | null;
+  /**
+   * iPhone, direct mode: this phone armed the lamp's DreamView channel and has not disarmed it yet.
+   * Survives an app kill, so the phone's own earlier arm is never taken for the hub's. Per device.
+   */
+  directArmed: boolean;
 }
 
 export type TransportPreference = 'auto' | TransportKind;
@@ -138,4 +143,5 @@ export const DEFAULT_CONNECTION: LampConnection = {
   lastSeenAt: null,
   useHub: true,
   hubAddress: null,
+  directArmed: false,
 };

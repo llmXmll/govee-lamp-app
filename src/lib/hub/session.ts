@@ -7,7 +7,8 @@
  *   and the pairing token the hub gave after the pairing code. Each is kept under its own
  *   AsyncStorage key (localStorage in the browser). A new name reconnects so the hub hears it.
  * - enterHub(url): from direct mode, stops the local player, asks the local transport to stop
- *   streaming and disconnects it, so the phone and the hub never both stream; then the remote lamp
+ *   streaming and disconnects it, so the phone and the hub never both stream (and clears the
+ *   phone's own-arm marker, connection.directArmed); then the remote lamp
  *   and player take over. The store is bound to the hub and the socket opened only once the local
  *   store has loaded, so persisted data cannot overwrite the hub's snapshot (Ruling I). A failed
  *   remote player call shows in the remote lamp's status. Called again with another url, the old
@@ -232,6 +233,8 @@ async function stopDirect(): Promise<void> {
     // The lamp may already be gone: it is disconnected next either way.
   }
   await disconnectLamp();
+  // The hub drives the lamp from here on: an arm this phone left is no longer its own (lan.ts armCheck).
+  if (useAppStore.getState().connection.directArmed) useAppStore.getState().setConnection({ directArmed: false });
 }
 
 function closeActive(): void {

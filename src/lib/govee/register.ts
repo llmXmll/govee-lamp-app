@@ -21,8 +21,9 @@
  *   switched off, or Wi-Fi that is still waking, changes nothing). Then the lamp state is refreshed.
  * - A capabilities change re-lays the profile.
  * - Direct mode never arms over another streamer: each LAN transport gets DIRECT_ARM_CHECK (lan.ts
- *   reads the lamp's `status` before its first arm). Whether this app armed the lamp is kept here,
- *   across transports; a lamp armed elsewhere shows ARMED_ELSEWHERE in the status detail.
+ *   reads the lamp's `status` before its first arm, only when a hub is known). Whether this phone
+ *   armed the lamp is persisted in connection.directArmed; a lamp armed elsewhere shows
+ *   ARMED_ELSEWHERE in the status detail.
  */
 import { AppState, type AppStateStatus } from 'react-native';
 
@@ -46,13 +47,17 @@ export const LAN_FACTORY_TIMING = {
   sweepMs: 4000,
 } as const;
 
-/** This app armed the lamp's razer channel (cleared when it disarms); kept across LAN transports. */
-let armedHere = false;
-
+/**
+ * The arm check runs only when a hub is known (a saved hub address: one answered here before); with
+ * none, direct mode arms exactly as it did before the hub existed. Whether this phone armed the
+ * lamp is the persisted, per-device `connection.directArmed`, so an arm left by this phone's own
+ * killed process counts as its own.
+ */
 const DIRECT_ARM_CHECK: ArmCheck = {
-  armedHere: () => armedHere,
+  active: () => useAppStore.getState().connection.hubAddress !== null,
+  armedHere: () => useAppStore.getState().connection.directArmed,
   setArmedHere: (armed) => {
-    armedHere = armed;
+    if (useAppStore.getState().connection.directArmed !== armed) useAppStore.getState().setConnection({ directArmed: armed });
   },
   onArmedElsewhere: () => lamp.setStatus({ detail: ARMED_ELSEWHERE }),
 };

@@ -60,6 +60,19 @@ describe('bindStoreToHub', () => {
     expect(hub.calls[0]).toMatchObject({ method: 'store.setSettings', args: [{ developerMode: true }] });
   });
 
+  test("the phone's own-arm marker (connection.directArmed) is never sent and a welcome keeps it", () => {
+    const store = createAppStore(null);
+    const hub = createFakeHubClient();
+    bindStoreToHub(store, hub);
+    store.getState().setConnection({ directArmed: true });
+    expect(hub.calls).toHaveLength(0);
+    hub.emit(welcomeMessage({ data: SHARED_DATA }));
+    expect(store.getState().connection.directArmed).toBe(true);
+    expect(Object.keys(SHARED_DATA)).not.toContain('connection');
+    store.getState().setConnection({ directArmed: false });
+    expect(hub.calls).toHaveLength(0);
+  });
+
   test('data patches set state without sending anything back', () => {
     const store = createAppStore(null);
     store.getState().setSettings({ haptics: false });

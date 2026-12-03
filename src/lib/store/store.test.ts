@@ -381,7 +381,7 @@ describe('persistence', () => {
       JSON.stringify({ state: { connection: { ip: '192.168.1.66', device: null, sku: 'H8076', lastSeenAt: 5 } }, version: 1 }),
     );
     await useAppStore.persist.rehydrate();
-    expect(s().connection).toEqual({ ip: '192.168.1.66', device: null, sku: 'H8076', lastSeenAt: 5, useHub: true, hubAddress: null });
+    expect(s().connection).toEqual({ ip: '192.168.1.66', device: null, sku: 'H8076', lastSeenAt: 5, useHub: true, hubAddress: null, directArmed: false });
     await AsyncStorage.setItem(
       'lamp-studio',
       JSON.stringify({ state: { connection: { useHub: 'yes', hubAddress: 7 } }, version: 1 }),
@@ -394,6 +394,13 @@ describe('persistence', () => {
     );
     await useAppStore.persist.rehydrate();
     expect(s().connection).toMatchObject({ useHub: false, hubAddress: '192.168.1.40' });
+    // the phone's own-arm marker survives a restart (per device, never synced)
+    await AsyncStorage.setItem('lamp-studio', JSON.stringify({ state: { connection: { directArmed: true } }, version: 1 }));
+    await useAppStore.persist.rehydrate();
+    expect(s().connection.directArmed).toBe(true);
+    await AsyncStorage.setItem('lamp-studio', JSON.stringify({ state: { connection: { directArmed: 'yes' } }, version: 1 }));
+    await useAppStore.persist.rehydrate();
+    expect(s().connection.directArmed).toBe(false);
   });
   it('rehydrate tolerates wrong types', async () => {
     await AsyncStorage.setItem(

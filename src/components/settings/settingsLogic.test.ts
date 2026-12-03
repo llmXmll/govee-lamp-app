@@ -32,7 +32,7 @@ describe('model and effort', () => {
 });
 
 describe('lampSummary', () => {
-  const connection = { ip: '192.168.1.42', device: null, sku: null, lastSeenAt: null, useHub: true, hubAddress: null };
+  const connection = { ip: '192.168.1.42', device: null, sku: null, lastSeenAt: null, useHub: true, hubAddress: null, directArmed: false };
   it('shows the LAN lamp as connected', () => {
     expect(lampSummary({ ...INITIAL_STATUS, kind: 'lan', connected: true }, connection)).toEqual({
       subtitle: 'LAN · 192.168.1.42',

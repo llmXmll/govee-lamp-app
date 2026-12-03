@@ -19,8 +19,9 @@
  *   (arm, 100 ms, stream), a held look is re-sent every 30 s, and any other look (colour, white,
  *   scene, music, raw, power) disarms it first. Brightness goes as the documented `brightness`
  *   command, which the channel survives.  // DEVICE-CHECK L14
- * - With `armCheck` (the iPhone app in direct mode), the lamp's `status` is read before this
- *   transport's first arm (unless this app armed it, `armCheck.armedHere()`): a lamp armed by
+ * - With `armCheck` (the iPhone app in direct mode) and while `armCheck.active()` (a hub is known),
+ *   the lamp's `status` is read before this transport's first arm (unless this app armed it,
+ *   `armCheck.armedHere()`, a marker that survives an app kill): a lamp armed by
  *   someone else (the Mac hub) is not armed again (a second arm blanks it). Nothing razer is sent,
  *   `onArmedElsewhere` fires and `status` is asked again only after armCheckRetryMs. No reply to
  *   armCheckAttempts asks (unknown on the H8076, DEVICE-CHECK L7) arms as before.
@@ -103,6 +104,8 @@ export interface LanTransportOptions {
 
 /** The iPhone app's guard against a second streamer (the Mac hub) when it drives the lamp directly. */
 export interface ArmCheck {
+  /** The check runs only while this is true (a hub is known); otherwise arming is exactly as without a hub. */
+  active(): boolean;
   /** This app armed the lamp's razer channel (kept across transports: a reconnect is still this app). */
   armedHere(): boolean;
   setArmedHere(armed: boolean): void;
@@ -463,7 +466,7 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
   /** armCheck: resolves when this transport may arm; rejects ARMED_ELSEWHERE while someone else has the lamp armed. */
   async function checkArm(): Promise<void> {
     const c = o.armCheck;
-    if (!c || armChecked || c.armedHere()) return;
+    if (!c || !c.active() || armChecked || c.armedHere()) return;
     if (armRefusedAt !== null && now() - armRefusedAt < LAN_TRANSPORT_TIMING.armCheckRetryMs) throw new LampError(ARMED_ELSEWHERE, 'unknown');
     let reply: LanDatagram | null = null;
     for (let i = 0; i < LAN_TRANSPORT_TIMING.armCheckAttempts && !reply; i++) {

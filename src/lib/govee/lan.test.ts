@@ -1408,8 +1408,9 @@ describe('razer streaming (caps.razer confirmed)', () => {
   describe('direct mode reads the arm state before its first arm (armCheck)', () => {
     const statusPt = (armed: boolean) => ({ onOff: 1, brightness: 100, pt: toBase64(Uint8Array.from([0xbb, 0x00, 0x01, 0xb2, armed ? 1 : 0, 0xbb ^ 0x01 ^ 0xb2 ^ (armed ? 1 : 0)])) });
     const check = (armedHere = false) => {
-      const c = { here: armedHere, refused: 0 };
+      const c = { here: armedHere, refused: 0, active: true };
       const armCheck: ArmCheck = {
+        active: () => c.active,
         armedHere: () => c.here,
         setArmedHere: (v) => {
           c.here = v;
@@ -1466,6 +1467,18 @@ describe('razer streaming (caps.razer confirmed)', () => {
       // leaving the channel clears the mark
       await b.t.stopStreaming!();
       expect(c.here).toBe(false);
+    });
+
+    test('no hub known (inactive): a lamp that reports armed is armed at once, no status asked', async () => {
+      const { c, armCheck } = check();
+      c.active = false;
+      const client = fakeClient({ status: [statusPt(true)] });
+      const b = await open({}, { client, armCheck });
+      void b.t.frame!(frameOf(solid(BLUE, 14), 80));
+      await jest.advanceTimersByTimeAsync(0);
+      expect(b.requests).toEqual([]);
+      expect(razers(b.sent).map(pt)).toEqual([ARM]);
+      expect(c.refused).toBe(0);
     });
 
     test('this app armed it (a reconnect inside the app): no status asked, it arms at once', async () => {
