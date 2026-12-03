@@ -157,6 +157,33 @@ test('release(): one disarm, then no arm while the iPhone streams; arms again on
   expect(ofKind(fake.razer, 'arm')).toHaveLength(2);
 });
 
+test('after release(), an unanswered status counts as armed: no arm until the lamp says it is free', async () => {
+  fake = await startFakeLamp();
+  const hub = hubOn(fake, { timing: { armedRetryMs: 100, statusMs: 20, statusRetryMs: 10 } });
+  await hub.start();
+  await hub.playById(ANIMATED);
+  await until(() => ofKind(fake!.razer, 'colors').length > 3, 1000);
+  await hub.release();
+  await sleep(50);
+  const arms = ofKind(fake.razer, 'arm').length;
+  const before = fake.razer.length;
+
+  // the iPhone streams and the lamp skips every status reply for about 10 checks
+  fake.armed = true;
+  fake.statusDropRate = 1;
+  await hub.playById(OTHER_ANIMATED);
+  await sleep(1500);
+  expect(fake.razer.length).toBe(before);
+  expect(hub.lamp.getStatus()).toMatchObject({ connected: false, detail: HUB_LAMP_COPY.armedElsewhere });
+
+  // the lamp answers again, not armed: the hub attaches and streams on exactly one new arm
+  fake.armed = false;
+  fake.statusDropRate = 0;
+  await until(() => hub.lamp.getStatus().connected, 1500);
+  await until(() => ofKind(fake!.razer, 'colors').length > 3 + before, 1000);
+  expect(ofKind(fake.razer, 'arm')).toHaveLength(arms + 1);
+});
+
 test('retries when the lamp is missing', async () => {
   fake = await startFakeLamp({ online: false });
   const hub = hubOn(fake, { timing: { notFoundRetryMs: 200, probeMs: 300 } });

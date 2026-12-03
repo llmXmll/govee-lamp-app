@@ -27,7 +27,9 @@
  * `release()` (hub.release: the iPhone app goes direct and drives the lamp itself): stops the player
  * and any sequence, drops the transport, sends one disarm when the hub armed the lamp (marker
  * cleared), then waits as if armed by someone else: status detail "The iPhone app is driving the
- * lamp.", a `status` check every 5 s, and only a lamp that is not armed gets a transport again.
+ * lamp.", a `status` check every 5 s, and only a lamp that answers "not armed" gets a transport
+ * again: while released, an unanswered `status` counts as armed (a streaming lamp skips many
+ * replies), unlike at start(), where it counts as free.
  * Meanwhile lamp and player calls answer as they do without a lamp: nothing arms.
  * `stop()` stops the player, disconnects, sends one disarm when the hub armed the lamp, removes the
  * marker and closes the socket. It restores nothing else: the lamp keeps the look it goes back to.
@@ -195,6 +197,8 @@ export function createHubLamp(o: HubLampOptions): HubLamp {
    *   last frame. Brightness is not such a look: the channel survives it.
    */
   let resumeArm = false;
+  /** Set by release(): until the lamp answers "not armed", it counts as armed by the iPhone app. */
+  let released = false;
   const LOOKS_THAT_END_STREAM: readonly LanDatagram['cmd'][] = ['colorwc', 'turn', 'ptReal'];
   const watched: LanClient = {
     ...client,
@@ -318,6 +322,14 @@ export function createHubLamp(o: HubLampOptions): HubLamp {
     const status = await askStatus(stale);
     if (stale()) return;
     const armed = status ? parseStatusArmed(status) : null;
+    if (released) {
+      if (armed !== false) {
+        lamp.setStatus({ kind: null, connected: false, connecting: false, error: null, detail: HUB_LAMP_COPY.armedElsewhere });
+        retryIn(timing.armedRetryMs, gen);
+        return;
+      }
+      released = false;
+    }
     resumeArm = false;
     if (armed === false) setArmedByHub(false); // not armed (a power cycle, or it left the channel by itself)
     if (armed === true && armedByHub) {
@@ -379,6 +391,7 @@ export function createHubLamp(o: HubLampOptions): HubLamp {
     async start() {
       if (running) return;
       running = true;
+      released = false;
       generation++;
       await connect(generation);
     },
@@ -402,6 +415,7 @@ export function createHubLamp(o: HubLampOptions): HubLamp {
     async release() {
       if (!running) return;
       const gen = ++generation; // an attempt in flight gives up
+      released = true;
       if (retryTimer) timers.clearTimeout(retryTimer);
       retryTimer = null;
       stopWatchdog();
