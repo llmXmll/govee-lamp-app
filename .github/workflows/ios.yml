@@ -8,6 +8,7 @@ on:
     # A push to a build/* branch also builds once (tags cannot be pushed from the cloud session).
     branches:
       - 'build/**'
+      - '!build/android/**'
 
 permissions:
   contents: write

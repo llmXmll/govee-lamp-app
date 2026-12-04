@@ -1,0 +1,38 @@
+name: Android build
+
+on:
+  workflow_dispatch:
+  push:
+    # A push to a build/android/* branch builds once (tags cannot be pushed from the cloud session).
+    branches:
+      - 'build/android/**'
+
+permissions:
+  contents: write
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - name: Generate the native Android project
+        run: npx expo prebuild -p android --clean
+      - name: Build the APK (signed with the debug key, so it installs by sideload)
+        run: ./gradlew :app:assembleRelease --no-daemon
+        working-directory: android
+      - run: cp android/app/build/outputs/apk/release/app-release.apk LampStudio.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LampStudio-apk
+          path: LampStudio.apk

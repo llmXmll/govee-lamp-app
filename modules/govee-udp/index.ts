@@ -1,5 +1,5 @@
 /**
- * JS entry of the local Expo module `GoveeUdp` (modules/govee-udp/ios, Swift, iOS only).
+ * JS entry of the local Expo module `GoveeUdp` (modules/govee-udp: ios/ in Swift, android/ in Kotlin).
  *
  * `GoveeUdp` is `null` wherever the native module is absent: web, jest, Expo Go. Callers go
  * through src/lib/govee/udp.ts, which adds the unicast guard and the error mapping.

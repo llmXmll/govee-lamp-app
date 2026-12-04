@@ -63,9 +63,14 @@ export function isUnicastTarget(host: string): boolean {
   return first < 224 && last !== 0 && last !== 255;
 }
 
-/** True when this build can talk UDP: iOS with the native module linked. False on web and in jest. */
+/** True when this build can talk UDP: iOS or Android with the native module linked. False on web and in jest. */
 export function isUdpAvailable(): boolean {
-  return Platform.OS === 'ios' && GoveeUdp !== null;
+  return (Platform.OS === 'ios' || Platform.OS === 'android') && GoveeUdp !== null;
+}
+
+/** The datagram bytes as a Uint8Array, whichever shape the native bridge handed over. */
+function toBytes(data: Uint8Array | ArrayLike<number>): Uint8Array {
+  return data instanceof Uint8Array ? data : Uint8Array.from(data);
 }
 
 function toUdpError(e: unknown, fallback: UdpErrorCode): UdpError {
@@ -99,7 +104,7 @@ class NativeUdpSocket implements UdpSocket {
     this.unsubscribe();
     this.subscriptions = [
       this.native.addListener('onMessage', (event) => {
-        const message: UdpMessage = { data: event.data, host: event.host, port: event.port };
+        const message: UdpMessage = { data: toBytes(event.data), host: event.host, port: event.port };
         for (const fn of this.listeners) fn(message);
       }),
       // The native receive loop died and native closed its socket: the next open() rebuilds it.
