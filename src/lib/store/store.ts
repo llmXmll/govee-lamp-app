@@ -15,7 +15,7 @@ import type { ZodType } from 'zod';
 
 import { LightProgramSchema, type LightProgram } from '../engine/program';
 import { cleanEngineProfiles, cleanEngineValues } from '../engine/engineProfile';
-import { DEFAULT_CAPABILITIES, sanitizeCapabilities, type LampCapabilities } from '../govee/capabilities';
+import { INITIAL_CAPABILITIES, sanitizeCapabilities, type LampCapabilities } from '../govee/capabilities';
 import { FavoriteSchema, type Favorite } from '../lamp/actions';
 import { PanelSchema, type Panel } from '../panels/panel';
 import {
@@ -77,7 +77,7 @@ export const MAX_RECENT_COLORS = 12;
 export const INITIAL_DATA: AppData = {
   connection: DEFAULT_CONNECTION,
   settings: DEFAULT_SETTINGS,
-  capabilities: DEFAULT_CAPABILITIES,
+  capabilities: INITIAL_CAPABILITIES,
   lampLab: null,
   favorites: [],
   programs: [],

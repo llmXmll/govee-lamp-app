@@ -13,7 +13,7 @@ import {
   onStoreHydrated,
   useAppStore,
 } from './store';
-import { DEFAULT_CAPABILITIES, type LampCapabilities } from '../govee/capabilities';
+import { DEFAULT_CAPABILITIES, INITIAL_CAPABILITIES, type LampCapabilities } from '../govee/capabilities';
 import { MAX_FPS_RANGE, type ChatMessage, type Idea, type LampLabResult } from './types';
 
 const s = () => useAppStore.getState();
@@ -292,16 +292,17 @@ const labResult = (capabilities: LampCapabilities): LampLabResult => ({
 });
 
 describe('capabilities and Lamp Lab', () => {
-  it('a fresh store has DEFAULT_CAPABILITIES and no Lamp Lab result', () => {
-    expect(s().capabilities).toEqual(DEFAULT_CAPABILITIES);
+  it('a fresh store has INITIAL_CAPABILITIES (the H8076A measured defaults: razer on 14 ICs) and no Lamp Lab result', () => {
+    expect(s().capabilities).toEqual(INITIAL_CAPABILITIES);
+    expect(s().capabilities).toMatchObject({ razer: 'confirmed', icCount: 14, lanPtReal: 'unknown', measuredAt: null });
     expect(s().lampLab).toBeNull();
-    expect(INITIAL_DATA).toMatchObject({ capabilities: DEFAULT_CAPABILITIES, lampLab: null });
+    expect(INITIAL_DATA).toMatchObject({ capabilities: INITIAL_CAPABILITIES, lampLab: null });
   });
   it('setCapabilities patches', () => {
     s().setCapabilities({ segments: 14, lanPtReal: 'confirmed' });
-    expect(s().capabilities).toEqual({ ...DEFAULT_CAPABILITIES, segments: 14, lanPtReal: 'confirmed' });
+    expect(s().capabilities).toEqual({ ...INITIAL_CAPABILITIES, segments: 14, lanPtReal: 'confirmed' });
     s().setCapabilities({ maxFrameHz: 45 });
-    expect(s().capabilities).toEqual({ ...DEFAULT_CAPABILITIES, segments: 14, lanPtReal: 'confirmed', maxFrameHz: 45 });
+    expect(s().capabilities).toEqual({ ...INITIAL_CAPABILITIES, segments: 14, lanPtReal: 'confirmed', maxFrameHz: 45 });
   });
   it('setLampLab(result) stores it and copies result.capabilities into capabilities; setLampLab(null) clears lampLab and keeps capabilities', () => {
     const result = labResult(MEASURED);
@@ -333,12 +334,12 @@ describe('capabilities and Lamp Lab', () => {
   });
   it('setCapabilities sanitizes the merged result', () => {
     s().setCapabilities({ segments: 9 as unknown as 14, maxFrameHz: Infinity, lanPtReal: 'confirmed' });
-    expect(s().capabilities).toEqual({ ...DEFAULT_CAPABILITIES, lanPtReal: 'confirmed' });
+    expect(s().capabilities).toEqual({ ...INITIAL_CAPABILITIES, lanPtReal: 'confirmed' });
   });
-  it('rehydrate without capabilities -> DEFAULT_CAPABILITIES; with segments 14 -> 14; junk -> defaults', async () => {
+  it('rehydrate without capabilities -> INITIAL_CAPABILITIES; with segments 14 -> 14 on the stored defaults; junk -> defaults', async () => {
     await AsyncStorage.setItem('lamp-studio', JSON.stringify({ state: { settings: { haptics: false } }, version: 1 }));
     await useAppStore.persist.rehydrate();
-    expect(s().capabilities).toEqual(DEFAULT_CAPABILITIES);
+    expect(s().capabilities).toEqual(INITIAL_CAPABILITIES);
     expect(s().lampLab).toBeNull();
     await AsyncStorage.setItem('lamp-studio', JSON.stringify({ state: { capabilities: { segments: 14 }, lampLab: labResult(MEASURED) }, version: 1 }));
     await useAppStore.persist.rehydrate();

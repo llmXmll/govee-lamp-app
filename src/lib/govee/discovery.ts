@@ -78,7 +78,7 @@ export function sweepTargets(phoneIp: string): string[] {
   return targets;
 }
 
-/** True when this build can talk UDP (native iOS build). False on web and in tests. */
+/** True when this build can talk UDP (native iOS or Android build). False on web and in tests. */
 export function isLanAvailable(): boolean {
   return isUdpAvailable();
 }

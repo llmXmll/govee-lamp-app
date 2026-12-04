@@ -99,7 +99,7 @@ export interface Settings {
 export interface AppData {
   connection: LampConnection;
   settings: Settings;
-  /** What Lamp Lab measured about the lamp (DEFAULT_CAPABILITIES until a run). */
+  /** What Lamp Lab measured about the lamp (INITIAL_CAPABILITIES until a run). */
   capabilities: LampCapabilities;
   /** The last Lamp Lab run, null before the first. */
   lampLab: LampLabResult | null;

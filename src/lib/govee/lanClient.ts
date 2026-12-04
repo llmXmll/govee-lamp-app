@@ -90,7 +90,7 @@ const MESSAGES = {
   timeout: 'The lamp did not take the command in time.',
   permission_denied:
     'Lamp Studio needs Local Network access. Allow it in Settings > Privacy & Security > Local Network, then try again.',
-  native_module_missing: 'Wi-Fi control needs the iPhone app.',
+  native_module_missing: 'Wi-Fi control needs the phone app, not the browser.',
   unreachable: 'The lamp could not be reached over Wi-Fi.',
   disconnected: 'Disconnected.',
   notUnicast: (ip: string) => `Refusing to send to ${ip}: not a lamp address.`,

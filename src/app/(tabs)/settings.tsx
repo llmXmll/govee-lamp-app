@@ -138,7 +138,7 @@ export default function SettingsScreen() {
         <SettingsRow first testID="settings-anthropic-key-row" icon={ICONS.key} title="Claude API key" subtitle={masked ? 'Key saved' : undefined} value={masked ?? 'Not set'} valueMono={!!masked} onPress={() => toggle('key')} expanded={open === 'key'}>
           <SecretEditor name="anthropicApiKey" label="Claude API key" placeholder="sk-ant-…" testID="settings-anthropic-key" />
           <AppText variant="caption" color="textDim">
-            Stored in the iPhone Keychain, never in exports.
+            Stored in the phone's secure keystore, never in exports.
           </AppText>
         </SettingsRow>
         <SettingsRow testID="settings-model-row" icon={ICONS.model} title="Model" value={modelSummary(settings.aiModel, settings.aiEffort)} onPress={() => toggle('model')} expanded={open === 'model'}>

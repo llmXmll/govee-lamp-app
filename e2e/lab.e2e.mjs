@@ -12,7 +12,7 @@ const ROWS = [
   ['scenes', 'Scenes & music'],
   ['streaming', 'Streaming'],
 ];
-const WEB_ONLY = 'Lamp Lab needs the iPhone app and your lamp on Wi-Fi.';
+const WEB_ONLY = 'Lamp Lab needs the phone app and your lamp on Wi-Fi.';
 
 export default async (t) => {
   await t.page.emulateMedia({ reducedMotion: 'reduce' });

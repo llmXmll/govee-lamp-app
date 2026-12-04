@@ -1,8 +1,10 @@
 import {
   applyCapabilities,
   DEFAULT_CAPABILITIES,
+  INITIAL_CAPABILITIES,
   MIN_RAZER_GAP_MS,
   paintedSegments,
+  RAZER_SMOOTH_MAX_HZ,
   ptRealGapMs,
   razerOpen,
   razerZones,
@@ -42,6 +44,15 @@ describe('DEFAULT_CAPABILITIES', () => {
     expect(DEFAULT_CAPABILITIES.segments).toBe(H8076_PROFILE.segments);
     expect(DEFAULT_CAPABILITIES.kelvin).toEqual(H8076_PROFILE.kelvin);
     expect(DEFAULT_CAPABILITIES.minBrightness).toBe(H8076_PROFILE.brightness.min);
+  });
+});
+
+describe('INITIAL_CAPABILITIES', () => {
+  test('a fresh install starts from what the real H8076A showed: razer open on 14 ICs at 40/s; ptReal still unknown (the green check asks); never counts as measured', () => {
+    expect(INITIAL_CAPABILITIES).toEqual({ ...DEFAULT_CAPABILITIES, razer: 'confirmed', icCount: 14, razerMaxHz: RAZER_SMOOTH_MAX_HZ });
+    expect(INITIAL_CAPABILITIES.lanPtReal).toBe('unknown');
+    expect(INITIAL_CAPABILITIES.measuredAt).toBeNull();
+    expect(paintedSegments(INITIAL_CAPABILITIES)).toBe(14);
   });
 });
 

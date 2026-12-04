@@ -1,6 +1,6 @@
 /**
  * The UDP socket the LAN client uses: a thin wrapper over the local Expo module `GoveeUdp`
- * (modules/govee-udp, Swift, iOS only).
+ * (modules/govee-udp: Swift on iOS, Kotlin on Android).
  *
  * - One socket per app, bound to 0.0.0.0:4002 (`UDP_LISTEN_PORT`); scans go to <ip>:4001 and
  *   commands to <ip>:4003, every reply comes back on 4002.

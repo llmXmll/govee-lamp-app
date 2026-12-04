@@ -3,7 +3,7 @@
  * refused before any network call (SETUP_COPY.badIp / emptyKey), and "Use demo lamp" returns home.
  * The copy is pinned to src/lib/lamp/setup.ts SETUP_COPY.
  */
-const WEB = 'Scanning works in the iPhone app.';
+const WEB = 'Scanning works in the phone app, not in the browser.';
 const BAD_IP = 'That is not an IP address. It looks like 192.168.1.42.';
 const EMPTY_KEY = 'Paste your Govee API key first.';
 
@@ -15,7 +15,7 @@ export default async (t) => {
     if ((await t.page.getByText('next update').count()) !== 0) throw new Error('stale v1 copy: "next update"');
   });
 
-  await t.step('Scan says scanning works in the iPhone app', async () => {
+  await t.step('Scan says scanning works in the phone app', async () => {
     await t.page.getByTestId('connect-scan').click();
     await t.expectVisible('connect-scan-note');
     const text = await t.page.getByTestId('connect-scan-note').innerText();
