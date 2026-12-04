@@ -40,11 +40,11 @@ jobs:
       # overran the runner (its first attempt was shut down mid-build).
       - name: Build the APK (signed with the debug key, so it installs by sideload)
         run: ./gradlew :app:assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a -Dorg.gradle.workers.max=2
+        working-directory: android
         env:
           GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx3g
-      - run: df -h /
+      - run: df -h / && free -m
         if: always()
-        working-directory: android
       - run: cp android/app/build/outputs/apk/release/app-release.apk LampStudio.apk
       - uses: actions/upload-artifact@v4
         with:
