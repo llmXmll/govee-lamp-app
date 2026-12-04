@@ -104,6 +104,17 @@ export const INITIAL_CAPABILITIES: LampCapabilities = {
   razerMaxHz: RAZER_SMOOTH_MAX_HZ,
 };
 
+/**
+ * Stored capabilities that were never measured (no Lamp Lab run, razer and icCount still at
+ * their "unknown" defaults from an older build) are lifted to INITIAL_CAPABILITIES' razer
+ * facts, so a phone that installed before those defaults existed also animates on 14 zones.
+ * Anything measured, or already touched on those fields, is returned as is.
+ */
+export function upgradeUnmeasured(caps: LampCapabilities): LampCapabilities {
+  if (caps.measuredAt !== null || caps.razer !== 'unknown' || caps.icCount !== null) return caps;
+  return { ...caps, razer: 'confirmed', icCount: 14, razerMaxHz: RAZER_SMOOTH_MAX_HZ };
+}
+
 /** The most frames a second on the frame path in use: razer's smooth ceiling when it is open, else ptReal's. */
 export const streamHz = (caps: LampCapabilities): number =>
   Math.max(1, razerOpen(caps) ? RAZER_SMOOTH_MAX_HZ : caps.maxFrameHz);

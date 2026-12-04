@@ -11,6 +11,7 @@ import {
   streamGapMs,
   streamHz,
   sanitizeCapabilities,
+  upgradeUnmeasured,
   wholeLampSegments,
   type LampCapabilities,
 } from './capabilities';
@@ -53,6 +54,19 @@ describe('INITIAL_CAPABILITIES', () => {
     expect(INITIAL_CAPABILITIES.lanPtReal).toBe('unknown');
     expect(INITIAL_CAPABILITIES.measuredAt).toBeNull();
     expect(paintedSegments(INITIAL_CAPABILITIES)).toBe(14);
+  });
+});
+
+describe('upgradeUnmeasured', () => {
+  test('never-measured defaults become INITIAL_CAPABILITIES; anything measured or already decided on razer/icCount is returned as is', () => {
+    expect(upgradeUnmeasured(DEFAULT_CAPABILITIES)).toEqual(INITIAL_CAPABILITIES);
+    expect(upgradeUnmeasured({ ...DEFAULT_CAPABILITIES, lanPtReal: 'confirmed' })).toEqual({ ...INITIAL_CAPABILITIES, lanPtReal: 'confirmed' });
+    const measured = { ...DEFAULT_CAPABILITIES, measuredAt: 1 };
+    expect(upgradeUnmeasured(measured)).toBe(measured);
+    const sevenIcs = { ...DEFAULT_CAPABILITIES, razer: 'confirmed' as const, icCount: 7 };
+    expect(upgradeUnmeasured(sevenIcs)).toBe(sevenIcs);
+    const denied = { ...DEFAULT_CAPABILITIES, razer: 'unlikely' as const };
+    expect(upgradeUnmeasured(denied)).toBe(denied);
   });
 });
 

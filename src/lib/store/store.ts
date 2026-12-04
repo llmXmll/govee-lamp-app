@@ -15,7 +15,7 @@ import type { ZodType } from 'zod';
 
 import { LightProgramSchema, type LightProgram } from '../engine/program';
 import { cleanEngineProfiles, cleanEngineValues } from '../engine/engineProfile';
-import { INITIAL_CAPABILITIES, sanitizeCapabilities, type LampCapabilities } from '../govee/capabilities';
+import { INITIAL_CAPABILITIES, sanitizeCapabilities, upgradeUnmeasured, type LampCapabilities } from '../govee/capabilities';
 import { FavoriteSchema, type Favorite } from '../lamp/actions';
 import { PanelSchema, type Panel } from '../panels/panel';
 import {
@@ -282,8 +282,12 @@ function sanitize(
   };
   if (isObject(raw.connection)) out.connection = cleanConnection(raw.connection, base.connection);
   if (isObject(raw.settings)) out.settings = cleanSettings(raw.settings, base.settings);
-  if ('capabilities' in raw) out.capabilities = sanitizeCapabilities(raw.capabilities);
   if ('lampLab' in raw) out.lampLab = cleanLampLab(raw.lampLab) ?? null;
+  if ('capabilities' in raw) {
+    const caps = sanitizeCapabilities(raw.capabilities);
+    // Data saved by a build before INITIAL_CAPABILITIES, never measured: lift it to the 14-zone defaults.
+    out.capabilities = out.lampLab ? caps : upgradeUnmeasured(caps);
+  }
   const favorites = list('favorites', (v) => validItems(v, FavoriteSchema));
   if (favorites) out.favorites = favorites;
   const programs = list('programs', (v) => validItems(v, LightProgramSchema));

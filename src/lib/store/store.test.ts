@@ -347,8 +347,22 @@ describe('capabilities and Lamp Lab', () => {
     expect(s().lampLab).toEqual(labResult(MEASURED));
     await AsyncStorage.setItem('lamp-studio', JSON.stringify({ state: { capabilities: { segments: 9, maxFrameHz: 'fast' }, lampLab: 'x' }, version: 1 }));
     await useAppStore.persist.rehydrate();
-    expect(s().capabilities).toEqual(DEFAULT_CAPABILITIES);
+    expect(s().capabilities).toEqual(INITIAL_CAPABILITIES);
     expect(s().lampLab).toBeNull();
+  });
+  it('rehydrate lifts never-measured capabilities saved by an older build (razer unknown, no Lamp Lab run) to the 14-zone defaults', async () => {
+    await AsyncStorage.setItem('lamp-studio', JSON.stringify({ state: { capabilities: DEFAULT_CAPABILITIES, lampLab: null }, version: 1 }));
+    await useAppStore.persist.rehydrate();
+    expect(s().capabilities).toEqual(INITIAL_CAPABILITIES);
+    // The same stored data with the green check answered keeps that answer.
+    await AsyncStorage.setItem('lamp-studio', JSON.stringify({ state: { capabilities: { ...DEFAULT_CAPABILITIES, lanPtReal: 'confirmed' }, lampLab: null }, version: 1 }));
+    await useAppStore.persist.rehydrate();
+    expect(s().capabilities).toEqual({ ...INITIAL_CAPABILITIES, lanPtReal: 'confirmed' });
+    // A measured run is never touched, even when it found 7 ICs.
+    const seven = { ...MEASURED, razer: 'confirmed' as const, icCount: 7 };
+    await AsyncStorage.setItem('lamp-studio', JSON.stringify({ state: { capabilities: seven, lampLab: labResult(seven) }, version: 1 }));
+    await useAppStore.persist.rehydrate();
+    expect(s().capabilities).toEqual(seven);
   });
   it('a rehydrated lampLab gets its capabilities sanitized too', async () => {
     const raw = { ...labResult(MEASURED), capabilities: { segments: 14, lanPtReal: 'maybe' } };
