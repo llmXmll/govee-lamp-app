@@ -23,7 +23,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
+      # ubuntu-latest ships the Android SDK at $ANDROID_HOME; Gradle fetches the exact platform and build tools.
       - uses: gradle/actions/setup-gradle@v4
       - run: npm ci
       - name: Generate the native Android project
