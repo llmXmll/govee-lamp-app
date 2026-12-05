@@ -13,6 +13,7 @@ import { DEFAULT_CONNECTION, type LampLabProbeId, type LampLabResult } from '@/l
 import { useLampLab } from './useLampLab';
 
 const mockStopStreaming = jest.fn(async () => undefined);
+const mockRest = jest.fn();
 
 jest.mock('@/lib/govee/lanShared', () => ({ getLanClient: jest.fn(), holdSuspend: jest.fn() }));
 jest.mock('@/lib/govee/discovery', () => ({ isLanAvailable: jest.fn(() => true) }));
@@ -27,7 +28,7 @@ jest.mock('@/lib/lamp/service', () => {
   return {
     lamp: {
       profile: { marker: 'lamp.profile' },
-      getTransport: jest.fn(() => ({ stopStreaming: mockStopStreaming })),
+      getTransport: jest.fn(() => ({ kind: 'lan', stopStreaming: mockStopStreaming, rest: mockRest })),
       getStatus: jest.fn(() => status),
       subscribeStatus: (fn: () => void) => {
         statusListeners.add(fn);
@@ -184,6 +185,8 @@ test('runAll: cancelSequence called, startLampLab called with ip from the store,
   expect(mockLamp.run).toHaveBeenCalledTimes(1);
   expect(mockLamp.run).toHaveBeenCalledWith({ kind: 'stopProgram' });
   expect(mockStopStreaming).toHaveBeenCalledTimes(1); // out of the DreamView channel before the probes talk to the lamp
+  expect(mockRest).toHaveBeenCalledTimes(1); // and no keep-fresh frame of the old program lands mid-probe
+  expect(mockRest.mock.invocationCallOrder[0]).toBeLessThan(mockStart.mock.invocationCallOrder[0]);
   expect(mockStart).toHaveBeenCalledTimes(1);
   const run = runs[0];
   expect(run.probes).toBeUndefined();

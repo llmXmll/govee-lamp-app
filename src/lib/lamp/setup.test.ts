@@ -213,11 +213,12 @@ describe('saveCloudKey', () => {
 });
 
 describe('the green check', () => {
-  function lanTransport(ip: string): LampTransport & { ip: string } {
+  function lanTransport(ip: string): LampTransport & { ip: string; rest: jest.Mock } {
     const noop = async () => undefined;
     return {
       kind: 'lan',
       ip,
+      rest: jest.fn(),
       capabilities: {
         power: true,
         brightness: true,
@@ -283,6 +284,16 @@ describe('the green check', () => {
     expect(items).toHaveLength(1);
     expect(toHex(fromBase64(items[0]!))).toBe(vecHex('frame.color.green.all7'));
     expect(useAppStore.getState().capabilities.lanPtReal).toBe('unknown'); // the check stores nothing by itself
+  });
+
+  test('sendGreenCheck rests the LAN transport (keep-fresh and stream ended) before its two datagrams', async () => {
+    const client = fakeClient();
+    const transport = lanTransport(LAMP.ip);
+    await lamp.setTransport(transport, 'lan');
+    await expect(sendGreenCheck()).resolves.toBe(true);
+    expect(transport.rest).toHaveBeenCalledTimes(1);
+    expect(client.send).toHaveBeenCalledTimes(2);
+    expect(transport.rest.mock.invocationCallOrder[0]).toBeLessThan(client.send.mock.invocationCallOrder[0]);
   });
 
   test('sendGreenCheck is false with no LAN transport, and false (nothing stored) when a send fails', async () => {
