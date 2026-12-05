@@ -60,6 +60,35 @@ describe('Sheet', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('dismissable={false}: no swipe on iOS, an inert backdrop on web; the close button still closes', async () => {
+    const onClose = jest.fn();
+    await render(
+      <Sheet testID="sheet" visible onClose={onClose} dismissable={false}>
+        <Text>Body</Text>
+      </Sheet>,
+    );
+    const modal = withProp(screen.getByTestId('sheet'), 'presentationStyle');
+    expect(modal?.props.allowSwipeDismissal).toBe(false);
+    await fireEvent.press(screen.getByRole('button', { name: 'Close' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    try {
+      onClose.mockClear();
+      await render(
+        <Sheet testID="web" visible onClose={onClose} dismissable={false}>
+          <Text>Body</Text>
+        </Sheet>,
+      );
+      await fireEvent.press(screen.getByTestId('web-backdrop'));
+      expect(onClose).not.toHaveBeenCalled();
+      await fireEvent.press(screen.getByTestId('web-close'));
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      os.restore();
+    }
+  });
+
   it('on web, fades in over a dark backdrop that closes it when tapped', async () => {
     const os = jest.replaceProperty(Platform, 'OS', 'web');
     try {
