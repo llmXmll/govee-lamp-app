@@ -877,11 +877,25 @@ export function startLampLab(deps: LampLabDeps, probes: LampLabProbeId[] = LAB_O
     if (!first.on) await quiet(deps.client.send(ip, lan.turn(false)));
   };
 
+  /**
+   * A run without the latency probe (a row tapped on its own) still needs the lamp's first look for
+   * the restore: one devStatus read, bounded by readTimeoutMs, before the first probe. It is not a
+   * silence-counter read (`shared.touched` is still false), and an unanswered one leaves `first`
+   * null, as a silent latency probe would.
+   */
+  const snapshot = async () => {
+    if (probes.includes('latency') || root.signal.aborted) return;
+    publish({ step: 'Reading the lamp' });
+    const reply = await deps.client.request(deps.ip, lan.devStatus(), LAB_TIMING.readTimeoutMs).catch(() => null);
+    shared.first = reply ? parseDevStatus(reply) : null;
+  };
+
   const run = async (): Promise<LampLabResult | null> => {
     const startedAt = deps.now();
     const done: LampLabProbeResult[] = [];
     let stopped = false;
     try {
+      await snapshot();
       for (const id of probes) {
         const r = await runProbe(id);
         if (r === null) {

@@ -59,6 +59,8 @@ interface FakeLampOptions {
   statusReplies?: boolean;
   /** Hand-off delay reported in every send receipt. Default 0. */
   queuedMs?: number;
+  /** The first N devStatus requests get no reply. Default 0. */
+  silentDevStatusCount?: number;
 }
 
 function fakeLamp(opts: FakeLampOptions = {}) {
@@ -73,7 +75,7 @@ function fakeLamp(opts: FakeLampOptions = {}) {
     /** devStatus requests get no reply while true. */
     silentDevStatus: false,
     /** The next N devStatus requests get no reply. */
-    silentDevStatusCount: 0,
+    silentDevStatusCount: opts.silentDevStatusCount ?? 0,
     /** every request (any cmd) gets no reply while true. */
     silentAll: false,
     queuedMs: opts.queuedMs ?? 0,
@@ -936,6 +938,64 @@ describe('interruption', () => {
 // ---------------------------------------------------------------------------
 // mergeCapabilities and the whole run
 // ---------------------------------------------------------------------------
+
+describe('single-row runs (no latency probe)', () => {
+  /** The gate open and the lock ruled out: the restore is the documented colorwc either way. */
+  const CAPS = { lanPtReal: 'confirmed', colorwcLocksPtReal: 'unlikely' } as const;
+
+  it('runOne(segments): one devStatus snapshot goes out before the first datagram and the first look is restored at the end', async () => {
+    const t0 = Date.now();
+    const h = start({ probes: ['segments'], caps: CAPS });
+    const result = await finish(h.run);
+    expect(result).not.toBeNull();
+    expect(result!.probes.map((p) => p.id)).toEqual(['segments']);
+    expect(h.sent[0]).toMatchObject({ kind: 'request', d: { cmd: 'devStatus' } });
+    expect(h.sent[0].at).toBe(t0);
+    const sends = h.sent.filter((s) => s.kind === 'send').map((s) => s.d);
+    expect(sends.slice(-3)).toEqual([
+      { cmd: 'turn', data: { value: 1 } },
+      { cmd: 'brightness', data: { value: 60 } },
+      { cmd: 'colorwc', data: { color: INITIAL, colorTemInKelvin: 0 } },
+    ]);
+    expect(h.lamp.color).toEqual(INITIAL);
+    expect(h.lamp.brightness).toBe(60);
+  });
+
+  it('Stop mid single-row run restores the first look too', async () => {
+    const h = start({ probes: ['segments'], caps: CAPS, answers: { 'How many red blocks lit up, one after another?': 'HANG' } });
+    void finish(h.run, 60_000).catch(() => undefined);
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(h.asked.some((q) => q.text === 'How many red blocks lit up, one after another?')).toBe(true);
+    const before = h.sent.length;
+    h.run.stop();
+    await jest.advanceTimersByTimeAsync(100);
+    expect(await h.run.result).toBeNull();
+    const after = h.sent.slice(before).filter((s) => s.kind === 'send').map((s) => s.d);
+    expect(after).toEqual([
+      { cmd: 'turn', data: { value: 1 } },
+      { cmd: 'brightness', data: { value: 60 } },
+      { cmd: 'colorwc', data: { color: INITIAL, colorTemInKelvin: 0 } },
+    ]);
+  });
+
+  it('an unanswered snapshot is bounded by readTimeoutMs, does not count towards the silence limit, and the run goes on', async () => {
+    const t0 = Date.now();
+    const h = start({ probes: ['color'], lamp: { silentDevStatusCount: 1 } });
+    const result = await finish(h.run);
+    expect(result).not.toBeNull();
+    expect(h.sent[0]).toMatchObject({ kind: 'request', d: { cmd: 'devStatus' } });
+    expect(h.sent[1].at - t0).toBe(LAB_TIMING.readTimeoutMs);
+    expect(h.run.progress().step).not.toBe('Lamp stopped answering');
+  });
+
+  it('a run that starts with latency takes no extra snapshot', async () => {
+    const t0 = Date.now();
+    const h = start({ probes: ['latency', 'color'] });
+    await finish(h.run);
+    const reads = h.sent.filter((s) => s.kind === 'request' && s.d.cmd === 'devStatus' && s.at - t0 < 1000);
+    expect(reads).toHaveLength(5);
+  });
+});
 
 describe('mergeCapabilities', () => {
   const probe = (id: LampLabProbeId, status: LampLabProbeResult['status'], data: LampLabProbeResult['data']): LampLabProbeResult => ({
