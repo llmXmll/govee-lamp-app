@@ -15,7 +15,7 @@ import {
   type LampLabRun,
 } from './lampLab';
 import type { LanClient, SendOptions } from './lanClient';
-import { encodeLan, fromBase64, razerColors, toBase64, toHex, type LanDatagram } from './packets';
+import { encodeLan, fromBase64, razerColors, segColor, toBase64, toHex, white as whiteFrame, type LanDatagram } from './packets';
 import { H8076_PROFILE } from './profile';
 import type { LampLabProbeId, LampLabProbeResult } from '../store/types';
 import type { DiscoveredLamp, Frame } from './types';
@@ -994,6 +994,52 @@ describe('single-row runs (no latency probe)', () => {
     await finish(h.run);
     const reads = h.sent.filter((s) => s.kind === 'request' && s.d.cmd === 'devStatus' && s.at - t0 < 1000);
     expect(reads).toHaveLength(5);
+  });
+});
+
+describe('the restore and the colorwc lock (PROTOCOL.md §5.4, §10.2 L10)', () => {
+  const ALL7 = [0, 1, 2, 3, 4, 5, 6];
+  const tail = (h: ReturnType<typeof start>, n: number) => h.sent.filter((s) => s.kind === 'send').map((s) => s.d).slice(-n);
+
+  it('gate confirmed and the lock not ruled out: the colour comes back as one whole-lamp ptReal segColor frame, never colorwc', async () => {
+    const h = start({ probes: ['color'], caps: { lanPtReal: 'confirmed', colorwcLocksPtReal: 'unknown' } });
+    const result = await finish(h.run);
+    expect(result).not.toBeNull();
+    expect(tail(h, 3)).toEqual([
+      { cmd: 'turn', data: { value: 1 } },
+      { cmd: 'brightness', data: { value: 60 } },
+      { cmd: 'ptReal', data: { command: [toBase64(segColor(INITIAL, ALL7))] } },
+    ]);
+  });
+
+  it('gate confirmed and the lock confirmed by this very run: the restore is ptReal too', async () => {
+    const h = start({ probes: ['latency', 'frameRate'], answers: { 'Is the lamp blue now?': 'No, still red' } });
+    const result = await finish(h.run);
+    expect(result!.capabilities).toMatchObject({ lanPtReal: 'confirmed', colorwcLocksPtReal: 'confirmed' });
+    expect(tail(h, 1)).toEqual([{ cmd: 'ptReal', data: { command: [toBase64(segColor(INITIAL, ALL7))] } }]);
+  });
+
+  it('a white first look comes back as the ptReal white frame of its Kelvin', async () => {
+    const h = start({ probes: ['latency', 'color'], caps: { lanPtReal: 'confirmed' } });
+    h.lamp.kelvin = 4000; // before the first devStatus (the scan reply takes 20 ms)
+    const result = await finish(h.run);
+    expect(result).not.toBeNull();
+    expect(tail(h, 1)).toEqual([{ cmd: 'ptReal', data: { command: [toBase64(whiteFrame(4000, ALL7))] } }]);
+  });
+
+  it('the lock ruled out, or the gate not confirmed: the documented colorwc as before', async () => {
+    const ruledOut = start({ probes: ['color'], caps: { lanPtReal: 'confirmed', colorwcLocksPtReal: 'unlikely' } });
+    await finish(ruledOut.run);
+    expect(tail(ruledOut, 1)).toEqual([{ cmd: 'colorwc', data: { color: INITIAL, colorTemInKelvin: 0 } }]);
+
+    const gateUnknown = start({ probes: ['color'], caps: { lanPtReal: 'unknown', colorwcLocksPtReal: 'confirmed' } });
+    await finish(gateUnknown.run);
+    expect(tail(gateUnknown, 1)).toEqual([{ cmd: 'colorwc', data: { color: INITIAL, colorTemInKelvin: 0 } }]);
+
+    const white = start({ probes: ['latency', 'color'], caps: { lanPtReal: 'confirmed', colorwcLocksPtReal: 'unlikely' } });
+    white.lamp.kelvin = 3000;
+    await finish(white.run);
+    expect(tail(white, 1)).toEqual([{ cmd: 'colorwc', data: { color: { r: 0, g: 0, b: 0 }, colorTemInKelvin: 3000 } }]);
   });
 });
 
