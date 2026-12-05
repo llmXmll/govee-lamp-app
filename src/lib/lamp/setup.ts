@@ -16,6 +16,7 @@
 import { wholeLampSegments } from '../govee/capabilities';
 import { createCloudClient } from '../govee/cloudClient';
 import { discoverLamps, isLanAvailable, isValidIpv4, probeLamp } from '../govee/discovery';
+import type { LanTransport } from '../govee/lan';
 import { getLanClient } from '../govee/lanShared';
 import { lan, segColor } from '../govee/packets';
 import { isSupportedSku } from '../govee/profile';
@@ -167,6 +168,8 @@ export async function sendGreenCheck(): Promise<boolean> {
   if (!ip) return false;
   // The named probe is the all7 vector alone; a 14-segment profile (Lamp Lab already measured) sends nothing.
   if (lamp.profile.segments !== GREEN_CHECK_SEGMENTS) return false;
+  // No keep-fresh frame of an earlier program may land between the turn and the green frame.
+  (transport as LanTransport).rest();
   const client = getLanClient();
   try {
     await client.send(ip, lan.turn(true), { pacing: { afterTurnOnMs: useAppStore.getState().capabilities.wakeMs } });

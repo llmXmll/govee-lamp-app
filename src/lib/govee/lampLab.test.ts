@@ -15,7 +15,7 @@ import {
   type LampLabRun,
 } from './lampLab';
 import type { LanClient, SendOptions } from './lanClient';
-import { encodeLan, fromBase64, razerColors, toBase64, toHex, type LanDatagram } from './packets';
+import { encodeLan, fromBase64, razerColors, segColor, toBase64, toHex, white as whiteFrame, type LanDatagram } from './packets';
 import { H8076_PROFILE } from './profile';
 import type { LampLabProbeId, LampLabProbeResult } from '../store/types';
 import type { DiscoveredLamp, Frame } from './types';
@@ -59,6 +59,8 @@ interface FakeLampOptions {
   statusReplies?: boolean;
   /** Hand-off delay reported in every send receipt. Default 0. */
   queuedMs?: number;
+  /** The first N devStatus requests get no reply. Default 0. */
+  silentDevStatusCount?: number;
 }
 
 function fakeLamp(opts: FakeLampOptions = {}) {
@@ -73,7 +75,7 @@ function fakeLamp(opts: FakeLampOptions = {}) {
     /** devStatus requests get no reply while true. */
     silentDevStatus: false,
     /** The next N devStatus requests get no reply. */
-    silentDevStatusCount: 0,
+    silentDevStatusCount: opts.silentDevStatusCount ?? 0,
     /** every request (any cmd) gets no reply while true. */
     silentAll: false,
     queuedMs: opts.queuedMs ?? 0,
@@ -936,6 +938,110 @@ describe('interruption', () => {
 // ---------------------------------------------------------------------------
 // mergeCapabilities and the whole run
 // ---------------------------------------------------------------------------
+
+describe('single-row runs (no latency probe)', () => {
+  /** The gate open and the lock ruled out: the restore is the documented colorwc either way. */
+  const CAPS = { lanPtReal: 'confirmed', colorwcLocksPtReal: 'unlikely' } as const;
+
+  it('runOne(segments): one devStatus snapshot goes out before the first datagram and the first look is restored at the end', async () => {
+    const t0 = Date.now();
+    const h = start({ probes: ['segments'], caps: CAPS });
+    const result = await finish(h.run);
+    expect(result).not.toBeNull();
+    expect(result!.probes.map((p) => p.id)).toEqual(['segments']);
+    expect(h.sent[0]).toMatchObject({ kind: 'request', d: { cmd: 'devStatus' } });
+    expect(h.sent[0].at).toBe(t0);
+    const sends = h.sent.filter((s) => s.kind === 'send').map((s) => s.d);
+    expect(sends.slice(-3)).toEqual([
+      { cmd: 'turn', data: { value: 1 } },
+      { cmd: 'brightness', data: { value: 60 } },
+      { cmd: 'colorwc', data: { color: INITIAL, colorTemInKelvin: 0 } },
+    ]);
+    expect(h.lamp.color).toEqual(INITIAL);
+    expect(h.lamp.brightness).toBe(60);
+  });
+
+  it('Stop mid single-row run restores the first look too', async () => {
+    const h = start({ probes: ['segments'], caps: CAPS, answers: { 'How many red blocks lit up, one after another?': 'HANG' } });
+    void finish(h.run, 60_000).catch(() => undefined);
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(h.asked.some((q) => q.text === 'How many red blocks lit up, one after another?')).toBe(true);
+    const before = h.sent.length;
+    h.run.stop();
+    await jest.advanceTimersByTimeAsync(100);
+    expect(await h.run.result).toBeNull();
+    const after = h.sent.slice(before).filter((s) => s.kind === 'send').map((s) => s.d);
+    expect(after).toEqual([
+      { cmd: 'turn', data: { value: 1 } },
+      { cmd: 'brightness', data: { value: 60 } },
+      { cmd: 'colorwc', data: { color: INITIAL, colorTemInKelvin: 0 } },
+    ]);
+  });
+
+  it('an unanswered snapshot is bounded by readTimeoutMs, does not count towards the silence limit, and the run goes on', async () => {
+    const t0 = Date.now();
+    const h = start({ probes: ['color'], lamp: { silentDevStatusCount: 1 } });
+    const result = await finish(h.run);
+    expect(result).not.toBeNull();
+    expect(h.sent[0]).toMatchObject({ kind: 'request', d: { cmd: 'devStatus' } });
+    expect(h.sent[1].at - t0).toBe(LAB_TIMING.readTimeoutMs);
+    expect(h.run.progress().step).not.toBe('Lamp stopped answering');
+  });
+
+  it('a run that starts with latency takes no extra snapshot', async () => {
+    const t0 = Date.now();
+    const h = start({ probes: ['latency', 'color'] });
+    await finish(h.run);
+    const reads = h.sent.filter((s) => s.kind === 'request' && s.d.cmd === 'devStatus' && s.at - t0 < 1000);
+    expect(reads).toHaveLength(5);
+  });
+});
+
+describe('the restore and the colorwc lock (PROTOCOL.md §5.4, §10.2 L10)', () => {
+  const ALL7 = [0, 1, 2, 3, 4, 5, 6];
+  const tail = (h: ReturnType<typeof start>, n: number) => h.sent.filter((s) => s.kind === 'send').map((s) => s.d).slice(-n);
+
+  it('gate confirmed and the lock not ruled out: the colour comes back as one whole-lamp ptReal segColor frame, never colorwc', async () => {
+    const h = start({ probes: ['color'], caps: { lanPtReal: 'confirmed', colorwcLocksPtReal: 'unknown' } });
+    const result = await finish(h.run);
+    expect(result).not.toBeNull();
+    expect(tail(h, 3)).toEqual([
+      { cmd: 'turn', data: { value: 1 } },
+      { cmd: 'brightness', data: { value: 60 } },
+      { cmd: 'ptReal', data: { command: [toBase64(segColor(INITIAL, ALL7))] } },
+    ]);
+  });
+
+  it('gate confirmed and the lock confirmed by this very run: the restore is ptReal too', async () => {
+    const h = start({ probes: ['latency', 'frameRate'], answers: { 'Is the lamp blue now?': 'No, still red' } });
+    const result = await finish(h.run);
+    expect(result!.capabilities).toMatchObject({ lanPtReal: 'confirmed', colorwcLocksPtReal: 'confirmed' });
+    expect(tail(h, 1)).toEqual([{ cmd: 'ptReal', data: { command: [toBase64(segColor(INITIAL, ALL7))] } }]);
+  });
+
+  it('a white first look comes back as the ptReal white frame of its Kelvin', async () => {
+    const h = start({ probes: ['latency', 'color'], caps: { lanPtReal: 'confirmed' } });
+    h.lamp.kelvin = 4000; // before the first devStatus (the scan reply takes 20 ms)
+    const result = await finish(h.run);
+    expect(result).not.toBeNull();
+    expect(tail(h, 1)).toEqual([{ cmd: 'ptReal', data: { command: [toBase64(whiteFrame(4000, ALL7))] } }]);
+  });
+
+  it('the lock ruled out, or the gate not confirmed: the documented colorwc as before', async () => {
+    const ruledOut = start({ probes: ['color'], caps: { lanPtReal: 'confirmed', colorwcLocksPtReal: 'unlikely' } });
+    await finish(ruledOut.run);
+    expect(tail(ruledOut, 1)).toEqual([{ cmd: 'colorwc', data: { color: INITIAL, colorTemInKelvin: 0 } }]);
+
+    const gateUnknown = start({ probes: ['color'], caps: { lanPtReal: 'unknown', colorwcLocksPtReal: 'confirmed' } });
+    await finish(gateUnknown.run);
+    expect(tail(gateUnknown, 1)).toEqual([{ cmd: 'colorwc', data: { color: INITIAL, colorTemInKelvin: 0 } }]);
+
+    const white = start({ probes: ['latency', 'color'], caps: { lanPtReal: 'confirmed', colorwcLocksPtReal: 'unlikely' } });
+    white.lamp.kelvin = 3000;
+    await finish(white.run);
+    expect(tail(white, 1)).toEqual([{ cmd: 'colorwc', data: { color: { r: 0, g: 0, b: 0 }, colorTemInKelvin: 3000 } }]);
+  });
+});
 
 describe('mergeCapabilities', () => {
   const probe = (id: LampLabProbeId, status: LampLabProbeResult['status'], data: LampLabProbeResult['data']): LampLabProbeResult => ({

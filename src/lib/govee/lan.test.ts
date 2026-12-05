@@ -702,6 +702,25 @@ describe('frame cadence', () => {
     expect(items(b.sent[0].d)[0]).toBe(toBase64(brightnessFrame(55)));
   });
 
+  test('rest() ends the keep-fresh timer and the cadence without closing the socket, and is a no-op when idle', async () => {
+    const b = await streaming();
+    b.t.rest();
+    expect(b.sent).toHaveLength(0);
+    expect(b.cancelled).toEqual([]);
+    await b.t.frame!(frameOf(solid(RED)));
+    expect(b.sent).toHaveLength(1);
+    await jest.advanceTimersByTimeAsync(1000);
+    b.t.rest(); // Lamp Lab or the green check is about to talk to the lamp
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(b.sent).toHaveLength(1); // the 30 s keep-fresh resend scheduled before the rest never fires
+    expect(b.t.isConnected()).toBe(true);
+    expect(b.cancelled).toEqual([]);
+    // the next frame starts a fresh stream: the whole lamp, not a diff against the rested frame
+    await b.t.frame!(frameOf(solid(BLUE)));
+    expect(b.sent).toHaveLength(2);
+    expect(items(b.sent[1].d)).toEqual(fullLamp(BLUE));
+  });
+
   test('the keep-fresh resend of a white frame is a white frame', async () => {
     const b = await streaming();
     await b.t.frame!(frameOf(solid({ r: 255, g: 213, b: 161 }), 100, 4000));
@@ -1238,6 +1257,21 @@ describe('razer streaming (caps.razer confirmed)', () => {
     expect(pt(b.sent[2])).toBe(b0(colors));
     expect(b.sent[2].o.pacing).toEqual({ razerGapMs: 13 }); // half the 25 ms period
     expect(ptReals(b.sent)).toEqual([]);
+  });
+
+  test('rest() mid-stream: no keep-fresh resend, and the first frame after a long rest sends no second arm', async () => {
+    const b = await open();
+    await b.t.frame!(frameOf(ramp(), 80));
+    await jest.advanceTimersByTimeAsync(1120);
+    expect(razers(b.sent).map(pt)).toEqual([ARM, b0(ramp())]);
+    b.t.rest();
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(razers(b.sent)).toHaveLength(2); // no 30 s keep-fresh of the rested frame
+    const n = b.sent.length;
+    await b.t.frame!(frameOf(solid(RED, 14), 80));
+    await jest.advanceTimersByTimeAsync(200);
+    // a second arm would turn the real lamp dark: the channel is still armed, so only the colour goes out
+    expect(razers(b.sent.slice(n)).map(pt)).toEqual([b0(solid(RED, 14))]);
   });
 
   test('later frames are one datagram each, 20 ms apart like the player hands them over; the brightness goes again only when it moves', async () => {

@@ -55,7 +55,7 @@ export interface AppActions {
   setSettings(patch: Partial<Settings>): void;
   /** The merged result is sanitized (out-of-range fields take their defaults). */
   setCapabilities(patch: Partial<LampCapabilities>): void;
-  /** Stores the run; when non-null its capabilities become the store's. null clears the run only. */
+  /** Stores the run (a row re-run is merged into the stored one: mergeLampLab); its capabilities become the store's. null clears the run only. */
   setLampLab(result: LampLabResult | null): void;
   /** Most recent first, lowercase hex, unique, at most MAX_RECENT_COLORS. */
   addRecentColor(hex: string): void;
@@ -69,6 +69,29 @@ export interface AppActions {
 export type AppStore = AppData & AppActions;
 
 export const MAX_CHAT_MESSAGES = 200;
+
+/**
+ * A run that leaves some stored probe untouched (a row re-run) is merged into the stored run: its
+ * probes replace the stored entries of the same id (new ids are appended), its capabilities and
+ * finishedAt become the run's, and the stored scan facts (ip, sku, firmware) stay unless the re-run
+ * brought its own. A run that covers every stored probe, or the first run, replaces the run whole.
+ */
+export function mergeLampLab(prev: LampLabResult | null, result: LampLabResult): LampLabResult {
+  if (!prev) return result;
+  const ids = new Set(result.probes.map((p) => p.id));
+  if (prev.probes.every((p) => ids.has(p.id))) return result;
+  const probes = prev.probes.map((p) => result.probes.find((r) => r.id === p.id) ?? p);
+  for (const r of result.probes) if (!prev.probes.some((p) => p.id === r.id)) probes.push(r);
+  return {
+    ...prev,
+    finishedAt: result.finishedAt,
+    ip: result.ip || prev.ip,
+    sku: result.sku ?? prev.sku,
+    firmware: result.firmware ?? prev.firmware,
+    probes,
+    capabilities: result.capabilities,
+  };
+}
 /** MAX_FPS_RANGE (types.ts) as the two numbers the Settings slider takes. */
 export const MIN_FPS: number = MAX_FPS_RANGE.min;
 export const MAX_FPS: number = MAX_FPS_RANGE.max;
@@ -349,7 +372,10 @@ export const useAppStore = create<AppStore>()(
         }),
       setCapabilities: (patch) => set((s) => ({ capabilities: sanitizeCapabilities({ ...s.capabilities, ...patch }) })),
       setLampLab: (result) =>
-        set((s) => ({ lampLab: result, capabilities: result ? result.capabilities : s.capabilities })),
+        set((s) => {
+          if (!result) return { lampLab: null };
+          return { lampLab: mergeLampLab(s.lampLab, result), capabilities: result.capabilities };
+        }),
       addRecentColor: (hex) =>
         set((s) => {
           const c = hex.toLowerCase();

@@ -17,16 +17,22 @@ export type SheetProps = {
   children: ReactNode;
   /** Set on the panel; the close button gets `${testID}-close` (and the web backdrop `${testID}-backdrop`). */
   testID?: string;
+  /**
+   * false keeps the sheet up until a button closes it: no swipe down on iOS and an inert backdrop on
+   * web (the close button, VoiceOver's escape, Escape and Android back still call onClose). For a
+   * sheet whose dismissal would do something the person did not mean, like stopping a run. Default true.
+   */
+  dismissable?: boolean;
 };
 
 /**
  * A sheet for a short task. On iOS it is the native page sheet (`Modal presentationStyle="pageSheet"`):
  * a card that slides up while iOS dims and shrinks the screen behind it, and closes with a swipe down.
  * On web it fades in over a dark backdrop that closes it when tapped. Both close from the ✕ button,
- * VoiceOver's escape gesture, Escape on web and Android back. Children are not scrolled: wrap long
- * content in a ScrollView.
+ * VoiceOver's escape gesture, Escape on web and Android back. `dismissable={false}` turns the swipe
+ * and the backdrop off. Children are not scrolled: wrap long content in a ScrollView.
  */
-export function Sheet({ visible, onClose, title, children, testID }: SheetProps) {
+export function Sheet({ visible, onClose, title, children, testID, dismissable = true }: SheetProps) {
   const prefix = testID ?? 'sheet';
   const header = (
     <View style={styles.header}>
@@ -57,7 +63,7 @@ export function Sheet({ visible, onClose, title, children, testID }: SheetProps)
         visible={visible}
         animationType="slide"
         presentationStyle="pageSheet"
-        allowSwipeDismissal
+        allowSwipeDismissal={dismissable}
         backdropColor={Colors.surface}
         onRequestClose={onClose}>
         <SafeAreaView testID={prefix} edges={['bottom']} onAccessibilityEscape={onClose} style={styles.page}>
@@ -78,7 +84,7 @@ export function Sheet({ visible, onClose, title, children, testID }: SheetProps)
           tabIndex={-1}
           scaleTo={1}
           haptic={false}
-          onPress={onClose}
+          onPress={dismissable ? onClose : undefined}
           style={StyleSheet.absoluteFill}
         />
         <SafeAreaView testID={prefix} edges={['bottom']} style={styles.panel}>

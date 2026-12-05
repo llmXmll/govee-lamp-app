@@ -22,6 +22,7 @@ import { AppState, type AppStateStatus } from 'react-native';
 
 import vectors from '../../docs/research/test_vectors.json';
 import { isLanAvailable } from '@/lib/govee/discovery';
+import type { LanTransport } from '@/lib/govee/lan';
 import { startLampLab, type LabProgress, type LampLabDeps, type LampLabRun } from '@/lib/govee/lampLab';
 import { getLanClient, holdSuspend } from '@/lib/govee/lanShared';
 import type { Frame } from '@/lib/govee/types';
@@ -138,8 +139,12 @@ export function useLampLab(): {
       void lamp.run({ kind: 'stopProgram' });
       lamp.cancelSequence();
       // The probes talk to the lamp directly: it has to be out of the DreamView channel first (an
-      // armed lamp may not answer devStatus). The disarm is queued ahead of the first probe.
-      void lamp.getTransport()?.stopStreaming?.();
+      // armed lamp may not answer devStatus). The disarm is queued ahead of the first probe. The LAN
+      // transport's stream and keep-fresh timer end too, or the last program's frame could be
+      // re-sent in the middle of a question.
+      const transport = lamp.getTransport();
+      void transport?.stopStreaming?.();
+      if (transport?.kind === 'lan') (transport as LanTransport).rest();
       const deps: LampLabDeps = {
         client: getLanClient(),
         ip,

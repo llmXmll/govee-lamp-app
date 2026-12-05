@@ -4,6 +4,7 @@
  * that runs only while the screen is focused.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import type { TestInstance } from 'test-renderer';
 
 import LabScreen from '@/app/lab';
 import { DEFAULT_CAPABILITIES } from '@/lib/govee/capabilities';
@@ -51,6 +52,13 @@ const LAST: LampLabResult = {
 };
 
 const set = (patch: Partial<Lab>) => Object.assign(mockLab, patch);
+
+/** The nearest element at or above `element` that has the prop `name` (here: the sheet's Modal). */
+const withProp = (element: TestInstance, name: string) => {
+  let node: TestInstance | null = element;
+  while (node && node.props[name] === undefined) node = node.parent;
+  return node;
+};
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -142,6 +150,28 @@ describe('Lamp Lab screen', () => {
     // Closing the sheet without an answer is a Stop.
     await fireEvent.press(screen.getByTestId('lab-sheet-close'));
     expect(mockLab.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('a question sheet cannot be swiped away: a swipe would stop the run silently (answer, or tap Stop)', async () => {
+    const answer = jest.fn();
+    const question: LabSheet = { kind: 'question', text: 'Is the whole lamp green?', answers: ['Yes', 'No'], answer };
+    set({ available: true, progress: { probe: 'frameRate', step: 'Green test frame', done: [], running: true }, sheet: question });
+    await render(<LabScreen />);
+    const modal = withProp(screen.getByTestId('lab-sheet'), 'presentationStyle');
+    expect(modal?.props.allowSwipeDismissal).toBe(false);
+    expect(answer).not.toHaveBeenCalled();
+    expect(mockLab.stop).not.toHaveBeenCalled();
+  });
+
+  it('the confirm sheet can be swiped away, and that answers No', async () => {
+    const confirm = jest.fn();
+    set({ available: true, progress: { probe: 'streaming', step: '', done: [], running: true }, sheet: { kind: 'confirm', text: LAB_COPY.confirmStreaming, answer: confirm } });
+    await render(<LabScreen />);
+    const modal = withProp(screen.getByTestId('lab-sheet'), 'presentationStyle');
+    expect(modal?.props.allowSwipeDismissal).toBe(true);
+    await fireEvent(modal!, 'requestClose'); // swipe down
+    expect(confirm).toHaveBeenCalledWith(false);
+    expect(mockLab.stop).not.toHaveBeenCalled();
   });
 
   it('the streaming confirmation: Run streaming test, Not now', async () => {

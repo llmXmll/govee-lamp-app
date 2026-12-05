@@ -121,6 +121,9 @@ export default function LabScreen() {
     if (sheet?.kind === 'confirm') sheet.answer(false);
     else stop();
   };
+  // A question cannot be swiped away: that would stop a five-minute run with no word (answering or
+  // the Stop button are the ways out). Swiping the streaming confirmation away answers "Not now".
+  const dismissable = sheet?.kind !== 'question';
 
   return (
     <Screen
@@ -181,7 +184,7 @@ export default function LabScreen() {
         </AppText>
       </View>
 
-      <Sheet testID="lab-sheet" visible={sheet !== null} onClose={closeSheet}>
+      <Sheet testID="lab-sheet" visible={sheet !== null} onClose={closeSheet} dismissable={dismissable}>
         {sheet ? (
           <View style={styles.sheet}>
             <AppText variant="h3">{sheet.text}</AppText>

@@ -99,6 +99,14 @@ export type LanTransport = LampTransport & {
   readonly sendHz: number;
   /** Cadence ticks dropped because the previous cadence send was still queued (§5.4 "drop, don't queue"). */
   readonly droppedTicks: number;
+  /**
+   * Ends the frame stream and its 30 s keep-fresh timer without touching the socket or the
+   * DreamView channel: Lamp Lab and the green check call it before they talk to the lamp through
+   * the shared client, so no stale frame of the last program lands mid-probe. A no-op when idle.
+   * The next frame() starts a fresh stream (sent in full); it does not re-arm razer, because the
+   * channel was never left (a second arm turns the real lamp dark, see rearmAfterMs).
+   */
+  rest(): void;
 };
 
 export const LAN_TRANSPORT_TIMING = {
@@ -764,7 +772,7 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
     capabilities: { get: () => lanCapabilities(caps(), fallback), enumerable: true },
   });
 
-  const methods: Omit<LampTransport, 'kind' | 'capabilities'> = {
+  const methods: Omit<LampTransport, 'kind' | 'capabilities'> & Pick<LanTransport, 'rest'> = {
     async connect() {
       const lamp = await client.probe(ip, LAN_TIMING.probeTimeoutMs);
       if (!lamp) throw new LampError(MESSAGES.noAnswer(ip), 'unreachable');
@@ -918,6 +926,10 @@ export function createLanTransport(o: LanTransportOptions): LanTransport {
     /** Leaves the DreamView channel: the lamp goes back to the look it had before. Lamp Lab calls it before its run. */
     async stopStreaming() {
       leaveStream();
+    },
+
+    rest() {
+      endStream();
     },
 
     raw: (packets) =>

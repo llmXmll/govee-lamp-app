@@ -15,7 +15,9 @@
  * - Stop, an abandoned question or a lamp that stops answering (`LAB_SILENCE_LIMIT` unanswered
  *   devStatus reads in a row) ends the run with `result` null: nothing half-measured is kept, and
  *   a probe's fallback values are never written over stored measurements.
- *   The run's finally restores the look the first `devStatus` reported (on, brightness, colour or Kelvin).
+ *   The run's finally restores the look the first `devStatus` reported (on, brightness, colour or Kelvin);
+ *   the colour goes as a ptReal frame when the gate is confirmed and the colorwc lock-out (L10) is
+ *   not ruled out, else as colorwc (§5.4).
  * - Unicast only: everything goes to `deps.ip` through the paced client.
  */
 import { BLACK, equalRGB, kelvinToRgb, type RGB } from '../color';
@@ -34,6 +36,7 @@ import {
   sceneFrames,
   segColor,
   segLevel,
+  white as whiteFrame,
   fromBase64,
   type DevStatus,
   type LanDatagram,
@@ -863,8 +866,25 @@ export function startLampLab(deps: LampLabDeps, probes: LampLabProbeId[] = LAB_O
     }
   };
 
+  /**
+   * The colour (or Kelvin) of the first devStatus as one datagram. With the ptReal gate confirmed
+   * and the colorwc lock-out not ruled out (§5.4 "never mix in colorwc", §10.2 L10), it is one
+   * whole-lamp ptReal frame (the segColor or segment-white frame of packets.ts, the 7 base
+   * segments), as the LAN transport's color()/white() send it; otherwise the documented colorwc.
+   * `merged` is what the run will store: the finished probes laid over the stored capabilities.
+   */
+  const restoreColor = (first: DevStatus, merged: LampCapabilities): LanDatagram => {
+    const colorwc = first.kelvin > 0 ? lan.white(first.kelvin) : lan.color(first.color);
+    if (merged.lanPtReal !== 'confirmed' || merged.colorwcLocksPtReal === 'unlikely') return colorwc;
+    try {
+      return lan.ptReal([first.kelvin > 0 ? whiteFrame(first.kelvin, all) : segColor(first.color, all)]);
+    } catch {
+      return colorwc; // no white companion for that Kelvin: the documented command rather than nothing
+    }
+  };
+
   /** The look of the first devStatus (on, brightness, colour or Kelvin); off again when the lamp was off. Never throws. */
-  const restore = async () => {
+  const restore = async (done: LampLabProbeResult[]) => {
     const first = shared.first;
     if (!first || !shared.touched) return;
     const ip = deps.ip;
@@ -873,8 +893,21 @@ export function startLampLab(deps: LampLabDeps, probes: LampLabProbeId[] = LAB_O
     const brightness = first.brightness >= 1 && first.brightness <= 100 ? first.brightness : 100;
     if (first.on) await quiet(deps.client.send(ip, lan.turn(true), { pacing: { afterTurnOnMs: shared.wakeMs } }));
     await quiet(deps.client.send(ip, lan.brightness(brightness)));
-    await quiet(deps.client.send(ip, first.kelvin > 0 ? lan.white(first.kelvin) : lan.color(first.color)));
+    await quiet(deps.client.send(ip, restoreColor(first, mergeCapabilities(deps.caps, done, deps.now()))));
     if (!first.on) await quiet(deps.client.send(ip, lan.turn(false)));
+  };
+
+  /**
+   * A run without the latency probe (a row tapped on its own) still needs the lamp's first look for
+   * the restore: one devStatus read, bounded by readTimeoutMs, before the first probe. It is not a
+   * silence-counter read (`shared.touched` is still false), and an unanswered one leaves `first`
+   * null, as a silent latency probe would.
+   */
+  const snapshot = async () => {
+    if (probes.includes('latency') || root.signal.aborted) return;
+    publish({ step: 'Reading the lamp' });
+    const reply = await deps.client.request(deps.ip, lan.devStatus(), LAB_TIMING.readTimeoutMs).catch(() => null);
+    shared.first = reply ? parseDevStatus(reply) : null;
   };
 
   const run = async (): Promise<LampLabResult | null> => {
@@ -882,6 +915,7 @@ export function startLampLab(deps: LampLabDeps, probes: LampLabProbeId[] = LAB_O
     const done: LampLabProbeResult[] = [];
     let stopped = false;
     try {
+      await snapshot();
       for (const id of probes) {
         const r = await runProbe(id);
         if (r === null) {
@@ -894,7 +928,7 @@ export function startLampLab(deps: LampLabDeps, probes: LampLabProbeId[] = LAB_O
       }
     } finally {
       deps.onFrame?.(null);
-      await restore();
+      await restore(done);
       publish({ probe: null, step: gone ? 'Lamp stopped answering' : '', running: false });
     }
     if (stopped) return null;
