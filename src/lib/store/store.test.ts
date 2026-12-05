@@ -312,6 +312,50 @@ describe('capabilities and Lamp Lab', () => {
     expect(s().lampLab).toBeNull();
     expect(s().capabilities).toEqual(MEASURED);
   });
+  it('setLampLab with a single-probe result merges it into the stored run: that probe replaced, the others kept, capabilities and finishedAt updated', () => {
+    const full: LampLabResult = {
+      ...labResult(MEASURED),
+      probes: [
+        { id: 'latency', status: 'ok', summary: 'Answers in 40 ms', detail: '', data: { medianMs: 40 } },
+        { id: 'color', status: 'ok', summary: '16.7M colours', detail: '', data: { minBrightness: 1 } },
+        { id: 'segments', status: 'warn', summary: 'Fewer', detail: '', data: {} },
+      ],
+    };
+    s().setLampLab(full);
+    const again: LampLabResult = {
+      startedAt: 1_700_000_100_000,
+      finishedAt: 1_700_000_130_000,
+      ip: '192.168.1.42',
+      sku: 'H8076',
+      firmware: null,
+      probes: [{ id: 'segments', status: 'ok', summary: '14 addressable', detail: 'All seven lit.', data: { segments: 14 } }],
+      capabilities: { ...MEASURED, segments: 14 },
+    };
+    s().setLampLab(again);
+    const stored = s().lampLab!;
+    expect(stored.probes.map((p) => p.id)).toEqual(['latency', 'color', 'segments']);
+    expect(stored.probes[0]).toEqual(full.probes[0]);
+    expect(stored.probes[1]).toEqual(full.probes[1]);
+    expect(stored.probes[2]).toEqual(again.probes[0]);
+    expect(stored.finishedAt).toBe(again.finishedAt);
+    expect(stored.capabilities).toEqual({ ...MEASURED, segments: 14 });
+    expect(stored.firmware).toEqual(full.firmware); // a row re-run does not scan: the stored firmware stays
+    expect(s().capabilities).toEqual({ ...MEASURED, segments: 14 });
+
+    // a probe the stored run never had is added
+    s().setLampLab({ ...again, probes: [{ id: 'white', status: 'ok', summary: '2700-6500 K', detail: '', data: {} }] });
+    expect(s().lampLab!.probes.map((p) => p.id)).toEqual(['latency', 'color', 'segments', 'white']);
+
+    // a run that covers every stored probe replaces the run whole
+    const replaced: LampLabResult = { ...full, startedAt: 5, finishedAt: 6, firmware: null, probes: [...full.probes, { id: 'white', status: 'skipped', summary: '', detail: '', data: {} }] };
+    s().setLampLab(replaced);
+    expect(s().lampLab).toEqual(replaced);
+  });
+  it('setLampLab with a single-probe result and no stored run stores it as it is', () => {
+    const one: LampLabResult = { ...labResult(MEASURED), probes: [{ id: 'white', status: 'ok', summary: '', detail: '', data: {} }] };
+    s().setLampLab(one);
+    expect(s().lampLab).toEqual(one);
+  });
   it('capabilities and lampLab are persisted and exported; an import restores them, sanitized', () => {
     s().setLampLab(labResult(MEASURED));
     const json = s().exportData();
