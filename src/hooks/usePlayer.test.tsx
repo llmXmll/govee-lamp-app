@@ -5,7 +5,7 @@ import { createPlayer, IDLE_PLAYER_STATE, type Player } from '@/lib/engine/playe
 import type { LightProgram } from '@/lib/engine/program';
 import { H8076_PROFILE } from '@/lib/govee/profile';
 import type { Frame, LampState } from '@/lib/govee/types';
-import { INITIAL_LAMP_STATE } from '@/lib/lamp/service';
+import { createLampService, INITIAL_LAMP_STATE } from '@/lib/lamp/service';
 
 import { PREVIEW_FPS, usePlayerState, usePreviewFrame } from './usePlayer';
 
@@ -198,4 +198,13 @@ test('usePreviewFrame takes at most PREVIEW_FPS frames a second from the player 
   } finally {
     jest.useRealTimers();
   }
+});
+
+test('usePreviewFrame follows a profile change (14 segments after the hub or Lamp Lab says so)', async () => {
+  const lamp = createLampService();
+  const p = redPlayer(lamp as unknown as ReturnType<typeof fakeLamp>);
+  const { result } = await renderHook(() => usePreviewFrame({ lamp, player: p }));
+  expect(result.current.colors).toHaveLength(7);
+  await act(async () => lamp.setProfile({ ...H8076_PROFILE, segments: 14 }));
+  expect(result.current.colors).toHaveLength(14);
 });

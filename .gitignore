@@ -43,3 +43,10 @@ example
 # generated native folders
 /ios
 /android
+
+# Mac hub package
+dist-hub/
+
+# Mac app
+dist-mac/
+mac/.cache/

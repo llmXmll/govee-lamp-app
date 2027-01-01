@@ -1,5 +1,6 @@
 /**
- * Custom panel: a panel seeded into the persisted store (localStorage, the web AsyncStorage) opens
+ * Custom panel: a panel seeded into the hub's persisted store (its data.json: the browser is a
+ * remote of the hub, whose store is the one that counts) opens
  * at /panel/<id>, shows its name (never its emoji) and its widgets, and a button widget runs
  * without errors. Edit JSON renames it; the panel then lists in the Library.
  */
@@ -26,14 +27,11 @@ const PANEL = {
   ],
 };
 
+export const options = { state: { panels: [PANEL] } };
+
 export default async (t) => {
   await t.page.emulateMedia({ reducedMotion: 'reduce' });
   await t.step('seed the panel', async () => {
-    await t.page.addInitScript((panel) => {
-      if (!localStorage.getItem('lamp-studio')) {
-        localStorage.setItem('lamp-studio', JSON.stringify({ state: { panels: [panel] }, version: 1 }));
-      }
-    }, PANEL);
     await t.goto(`/panel/${PANEL.id}`);
     await t.expectVisible('panel-screen');
     await t.expectVisible('Movie Night');

@@ -74,8 +74,12 @@ export function describeTransport(kind: TransportKind, connection: LampConnectio
   }
 }
 
-/** Concurrent calls share one attempt. Never rejects: failures are in the returned status. */
+/**
+ * Concurrent calls share one attempt. Never rejects: failures are in the returned status.
+ * In hub mode (lamp.isRemote()) nothing connects: the hub owns the lamp, and only it streams.
+ */
 export async function connectLamp(): Promise<ConnectionStatus> {
+  if (lamp.isRemote()) return lamp.getStatus();
   if (!current) {
     const attempt: Attempt = { abandoned: false };
     const status = tryTransports(attempt).finally(() => {

@@ -3,7 +3,6 @@
  * AsyncStorage). Secrets (API keys, tokens) are NOT here: they live in expo-secure-store
  * (src/lib/store/secrets.ts).
  */
-import type { AssistantAction } from '../ai/schema';
 import type { LightProgram } from '../engine/program';
 import { DEFAULT_ENGINE, type EngineProfile, type EngineValues } from '../engine/engineProfile';
 import type { LampCapabilities } from '../govee/capabilities';
@@ -11,33 +10,13 @@ import type { TransportKind } from '../govee/types';
 import type { Favorite } from '../lamp/actions';
 import type { Panel } from '../panels/panel';
 
-export interface ChatActionResult {
-  type: AssistantAction['type'];
-  label: string;
-  ok: boolean;
-  error?: string;
-  /** id of the program / panel / favorite / idea that was created or changed */
-  refId?: string;
-  /** The UI should open this item right away (savePanel with openNow). */
-  autoOpen?: boolean;
-}
-
-export interface ChatMessage {
-  id: string;
-  role: 'user' | 'assistant';
-  text: string;
-  createdAt: number;
-  actions?: ChatActionResult[];
-  suggestions?: string[];
-  error?: string;
-}
-
 export interface Idea {
   id: string;
   title: string;
   details: string;
   createdAt: number;
   status: 'new' | 'shared' | 'done';
+  /** 'ai': made by the in-app assistant, which is gone; old ideas keep the value. */
   source: 'ai' | 'user';
   githubIssueUrl?: string;
 }
@@ -49,6 +28,15 @@ export interface LampConnection {
   device: string | null;
   sku: string | null;
   lastSeenAt: number | null;
+  /** iPhone app: look for the Mac hub on the home Wi-Fi and drive the lamp through it when found. */
+  useHub: boolean;
+  /** Where the hub last answered (host, port HUB_PORT); tried first next time. */
+  hubAddress: string | null;
+  /**
+   * iPhone, direct mode: this phone armed the lamp's DreamView channel and has not disarmed it yet.
+   * Survives an app kill, so the phone's own earlier arm is never taken for the hub's. Per device.
+   */
+  directArmed: boolean;
 }
 
 export type TransportPreference = 'auto' | TransportKind;
@@ -79,9 +67,6 @@ export interface LampLabResult {
 }
 
 export interface Settings {
-  /** Claude model id used by the in-app assistant. */
-  aiModel: string;
-  aiEffort: 'low' | 'medium' | 'high' | 'xhigh';
   transportPreference: TransportPreference;
   /** Superseded by engine.rateHz (kept so older backups still import); nothing reads it for playback. */
   maxFps: number;
@@ -107,7 +92,6 @@ export interface AppData {
   programs: LightProgram[];
   panels: Panel[];
   ideas: Idea[];
-  chat: ChatMessage[];
   recentColors: string[];
   onboardingDone: boolean;
 }
@@ -116,8 +100,6 @@ export interface AppData {
 export const MAX_FPS_RANGE = { min: 1, max: 60 } as const;
 
 export const DEFAULT_SETTINGS: Settings = {
-  aiModel: 'claude-opus-5-5',
-  aiEffort: 'medium',
   transportPreference: 'auto',
   maxFps: 30,
   engine: DEFAULT_ENGINE,
@@ -132,4 +114,7 @@ export const DEFAULT_CONNECTION: LampConnection = {
   device: null,
   sku: null,
   lastSeenAt: null,
+  useHub: true,
+  hubAddress: null,
+  directArmed: false,
 };

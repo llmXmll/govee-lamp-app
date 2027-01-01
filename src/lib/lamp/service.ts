@@ -41,6 +41,7 @@ import {
   type SegmentColor,
   type TransportKind,
 } from '../govee/types';
+import { createSwitchableLamp, type SwitchableLamp } from '../hub/switchable';
 import type { Action, ParamValue, PrimitiveAction, SequenceAction } from './actions';
 import {
   applyChange,
@@ -100,6 +101,11 @@ export interface LampService {
    * setSegments cut to the new count.
    */
   setProfile(p: LampProfile): void;
+  /**
+   * Called with the new profile whenever it changes (setProfile; a remote backend's hub capabilities;
+   * a switch of backend). Screens read the profile through useLampProfile, which subscribes here.
+   */
+  subscribeProfile(fn: (p: LampProfile) => void): () => void;
   /**
    * The lamp's one flash limiter (engine/flash.ts, FLASH_RULE), on the monotonicNow clock. The player
    * asks it through admitFrame for every frame it hands to sendFrame; the service asks it for a
@@ -337,9 +343,19 @@ class LampServiceImpl implements LampService {
     this.segmentBrightness = Array.from({ length: profile.segments }, () => 100);
   }
 
+  private profileListeners = new Set<(p: LampProfile) => void>();
+
+  subscribeProfile = (fn: (p: LampProfile) => void): (() => void) => {
+    this.profileListeners.add(fn);
+    return () => {
+      this.profileListeners.delete(fn);
+    };
+  };
+
   setProfile = (p: LampProfile): void => {
     const count = p.segments;
     this.profile = p;
+    for (const fn of [...this.profileListeners]) fn(p);
     this.segmentBrightness = Array.from({ length: count }, (_, i) => this.segmentBrightness[i] ?? 100);
     this.lastFrame = null; // the next frame goes out in full
     const segments = this.state.segments;
@@ -1133,4 +1149,11 @@ function errorMessage(e: unknown): string {
   return 'The lamp command failed.';
 }
 
-export const lamp: LampService = createLampService();
+/** The direct-mode service: the iPhone's own transport. The local player drives this one. */
+export const localLamp: LampService = createLampService();
+
+/**
+ * The lamp every screen, hook and the AI use: the local service, or the hub's (hub/switchable.ts,
+ * swapped at runtime by hub mode) behind the same object.
+ */
+export const lamp: SwitchableLamp = createSwitchableLamp(localLamp);

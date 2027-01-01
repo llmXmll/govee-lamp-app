@@ -4,6 +4,7 @@ import { DEFAULT_CAPABILITIES } from './capabilities';
 import type { CloudTransport, CloudTransportOptions } from './cloud';
 import type { LanTransport, LanTransportOptions } from './lan';
 import { LAN_TIMING } from './lanClient';
+import { toBase64 } from './packets';
 import { LampError, type DiscoveredLamp, type LampTransport, type SegmentColor } from './types';
 import { DEFAULT_CONNECTION, DEFAULT_SETTINGS, type LampConnection, type Settings } from '../store/types';
 
@@ -132,6 +133,96 @@ describe('lanFactory', () => {
     expect(o.maxFps?.()).toBe(30);
     store.useAppStore.getState().setSettings({ maxFps: 12 });
     expect(o.maxFps?.()).toBe(12);
+  });
+
+  describe('direct mode arm check (lan.ts armCheck with the store)', () => {
+    const statusPt = (armed: boolean) => ({ cmd: 'status', data: { onOff: 1, brightness: 100, pt: toBase64(Uint8Array.from([0xbb, 0, 1, 0xb2, armed ? 1 : 0, 0])) } });
+    const RAZER_CAPS = { lanPtReal: 'confirmed' as const, razer: 'confirmed' as const, icCount: 14 as const };
+    /** A real LAN transport with register's armCheck, on a fake LAN client whose lamp reports `armed`. */
+    async function direct(armed: boolean) {
+      const { deps, lanOptions } = lanDeps();
+      await reg.lanFactory(deps)(ctx({ ip: LAMP.ip, device: LAMP.device }));
+      const sent: string[] = [];
+      const requests: string[] = [];
+      const client = {
+        send: jest.fn(async (_ip: string, d: { cmd: string }) => {
+          sent.push(d.cmd);
+          return { queuedMs: 0 };
+        }),
+        request: jest.fn(async (_ip: string, d: { cmd: string }) => {
+          requests.push(d.cmd);
+          return d.cmd === 'status' ? statusPt(armed) : null;
+        }),
+        probe: jest.fn(async () => LAMP),
+        listen: () => () => undefined,
+        cancel: () => undefined,
+        pending: () => 0,
+        suspend: async () => undefined,
+      };
+      const lanMod = jest.requireActual<typeof import('./lan')>('./lan');
+      const t = lanMod.createLanTransport({ ...lanOptions[0]!, client: client as never, caps: () => ({ ...DEFAULT_CAPABILITIES, ...RAZER_CAPS }), fallback: null });
+      await t.connect();
+      return { t, sent, requests, armCheck: lanOptions[0]!.armCheck! };
+    }
+    const frame = { colors: Array.from({ length: 14 }, () => ({ r: 255, g: 0, b: 0 })), brightness: 80 };
+    const settle = async () => {
+      for (let i = 0; i < 5; i++) await jest.advanceTimersByTimeAsync(200);
+    };
+
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    test('(a) no hub known: a lamp that reports armed is armed at once, no status asked (direct mode as before the hub)', async () => {
+      load();
+      store.useAppStore.getState().setConnection({ hubAddress: null });
+      const d = await direct(true);
+      void d.t.frame!(frame);
+      await jest.advanceTimersByTimeAsync(0);
+      expect(d.requests.filter((c) => c === 'status')).toEqual([]);
+      expect(d.sent[0]).toBe('razer');
+      await settle();
+      expect(service.lamp.getStatus().detail).not.toBe('The Mac hub is driving the lamp.');
+    });
+
+    test('(b) hub known and this phone armed the lamp in an earlier process (persisted marker): it streams', async () => {
+      load();
+      // a fresh process: the marker comes back from the persisted store (iOS killed the app mid-stream)
+      const mocked = jest.requireMock<{ default?: { setItem(k: string, v: string): Promise<void> } }>('@react-native-async-storage/async-storage');
+      const storage = (mocked.default ?? mocked) as { setItem(k: string, v: string): Promise<void> };
+      await storage.setItem('lamp-studio', JSON.stringify({ state: { connection: { ip: LAMP.ip, hubAddress: '192.168.1.40', directArmed: true } }, version: 1 }));
+      await store.useAppStore.persist.rehydrate();
+      expect(store.useAppStore.getState().connection).toMatchObject({ hubAddress: '192.168.1.40', directArmed: true });
+      const d = await direct(true);
+      void d.t.frame!(frame);
+      await settle();
+      expect(d.sent.filter((c) => c === 'razer').length).toBeGreaterThanOrEqual(2); // arm + frame
+      expect(service.lamp.getStatus().detail).not.toBe('The Mac hub is driving the lamp.');
+    });
+
+    test('(c) hub known, no own marker, lamp armed: refused with the detail, nothing razer sent', async () => {
+      load();
+      store.useAppStore.getState().setConnection({ hubAddress: '192.168.1.40', directArmed: false });
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined); // "a frame was not sent (The Mac hub ...)"
+      const d = await direct(true);
+      void d.t.frame!(frame);
+      await settle();
+      expect(d.requests).toContain('status');
+      expect(d.sent.filter((c) => c === 'razer')).toEqual([]);
+      expect(service.lamp.getStatus().detail).toBe('The Mac hub is driving the lamp.');
+      expect(warn).toHaveBeenCalled();
+    });
+
+    test('the own-arm marker is persisted in the per-device connection: set on arm, cleared on disarm', async () => {
+      load();
+      store.useAppStore.getState().setConnection({ hubAddress: '192.168.1.40', directArmed: false });
+      const d = await direct(false);
+      void d.t.frame!(frame);
+      await settle();
+      expect(store.useAppStore.getState().connection.directArmed).toBe(true);
+      expect(d.armCheck.armedHere()).toBe(true);
+      await d.t.stopStreaming!();
+      expect(store.useAppStore.getState().connection.directArmed).toBe(false);
+    });
   });
 
   test('a Govee key in ctx.secrets -> the LAN transport gets a cloud fallback; no key -> fallback null', async () => {
@@ -407,6 +498,38 @@ describe('onForeground', () => {
     await reg.onForeground({ isLanAvailable: () => true, probeLamp, discoverLamps: async () => [MOVED] });
     expect(probeLamp).not.toHaveBeenCalled();
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  test('the foreground check runs first: in hub mode no probe, no reconnect, no direct refresh', async () => {
+    const { refresh, connect } = connectedOverLan();
+    const order: string[] = [];
+    reg.setForegroundCheck(async () => {
+      order.push('check');
+      return 'hub';
+    });
+    const probeLamp = jest.fn(async () => null);
+    await reg.onForeground({ isLanAvailable: () => true, probeLamp, discoverLamps: async () => [MOVED] });
+    expect(order).toEqual(['check']);
+    expect(probeLamp).not.toHaveBeenCalled();
+    expect(connect).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+
+    // direct (no hub answered): the usual check follows; a failing check counts as direct too
+    reg.setForegroundCheck(async () => {
+      order.push('check');
+      return 'direct';
+    });
+    const answering = jest.fn(async () => {
+      order.push('probe');
+      return LAMP;
+    });
+    await reg.onForeground({ isLanAvailable: () => true, probeLamp: answering, discoverLamps: async () => [] });
+    expect(order).toEqual(['check', 'check', 'probe']);
+    reg.setForegroundCheck(async () => {
+      throw new Error('boom');
+    });
+    await expect(reg.onForeground({ isLanAvailable: () => true, probeLamp: answering, discoverLamps: async () => [] })).resolves.toBeUndefined();
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 
   test('two returns in a row share one check', async () => {

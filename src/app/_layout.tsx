@@ -1,11 +1,12 @@
 /**
  * Root layout: gesture root, the dark navigation theme from the tokens, the store hydration gate,
- * one connectLamp() after hydration (the LAN and cloud transports registered first, from
- * src/lib/govee/register.ts), the player registered as the lamp's program runner, and the
- * root stack: tabs, the connect wizard (modal), Lamp Lab, collection / panel / program detail routes.
+ * one startHubMode() (src/lib/hub/mode.ts on the iPhone: the Mac hub when it answers, else the lamp
+ * directly with the LAN and cloud transports from src/lib/govee/register.ts; mode.web.ts in the
+ * browser: always the hub that served the page, no direct transports), the player registered as
+ * the lamp's program runner, and the root stack: tabs, the connect wizard (modal), Lamp Lab,
+ * collection / panel / program detail routes.
  */
 import '@/lib/engine/player';
-import '@/lib/govee/register';
 
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -15,7 +16,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { Colors, Fonts } from '@/constants/theme';
 import { useStoreHydrated } from '@/hooks/useStoreHydrated';
-import { connectLamp } from '@/lib/lamp/connection';
+import { startHubMode } from '@/lib/hub/mode';
 
 const theme: typeof DarkTheme = {
   ...DarkTheme,
@@ -40,8 +41,8 @@ export default function RootLayout() {
   const hydrated = useStoreHydrated();
 
   useEffect(() => {
-    if (hydrated) void connectLamp();
-  }, [hydrated]);
+    void startHubMode(); // waits for the store itself
+  }, []);
 
   return (
     <GestureHandlerRootView style={styles.root}>

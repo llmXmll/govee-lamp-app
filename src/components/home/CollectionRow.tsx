@@ -7,6 +7,7 @@ import { useIsFocused, useRouter } from 'expo-router';
 import { View } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
+import { useLampProfile } from '@/hooks/useLamp';
 import { usePlayerState } from '@/hooks/usePlayer';
 import type { Collection } from '@/lib/collections';
 import { player } from '@/lib/engine/player';
@@ -25,10 +26,11 @@ export function togglePlay(program: LightProgram, playingId: string | null): voi
 }
 
 export function CollectionRow({ collection }: { collection: Collection }) {
+  const lampProfile = useLampProfile();
   const router = useRouter();
   const focused = useIsFocused();
   const { programId } = usePlayerState();
-  const segments = lamp.profile.segments;
+  const segments = lampProfile.segments;
   return (
     <View style={{ gap: Spacing.sm }}>
       <SectionTitle

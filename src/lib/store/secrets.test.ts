@@ -4,14 +4,14 @@ import { getSecret, onSecretChange, setSecret } from './secrets';
 
 describe('secrets', () => {
   beforeEach(async () => {
-    await setSecret('anthropicApiKey', null);
+    await setSecret('goveeApiKey', null);
     await setSecret('goveeApiKey', null);
     jest.clearAllMocks();
   });
 
   it('set then get returns the trimmed value', async () => {
-    await setSecret('anthropicApiKey', '  sk-123  ');
-    expect(await getSecret('anthropicApiKey')).toBe('sk-123');
+    await setSecret('goveeApiKey', '  sk-123  ');
+    expect(await getSecret('goveeApiKey')).toBe('sk-123');
   });
 
   it('set null deletes', async () => {
@@ -26,9 +26,9 @@ describe('secrets', () => {
     expect(await getSecret('goveeApiKey')).toBeNull();
   });
 
-  it('uses key "lampstudio.anthropicApiKey" in SecureStore', async () => {
-    await setSecret('anthropicApiKey', 'k');
-    expect(SecureStore.setItemAsync).toHaveBeenCalledWith('lampstudio.anthropicApiKey', 'k');
+  it('uses key "lampstudio.goveeApiKey" in SecureStore', async () => {
+    await setSecret('goveeApiKey', 'k');
+    expect(SecureStore.setItemAsync).toHaveBeenCalledWith('lampstudio.goveeApiKey', 'k');
   });
 
   it('onSecretChange is called with the name; unsubscribe stops calls', async () => {

@@ -1,7 +1,6 @@
 import { parseHex, toHex, type RGB } from '@/lib/color';
 import { normalizeProgram } from '@/lib/engine/normalize';
 import { EFFECT_TYPES } from '@/lib/engine/program';
-import { SCENE_CATALOG } from '@/lib/govee/scenes';
 
 import {
   EFFECT_LABELS,
@@ -9,15 +8,9 @@ import {
   describeDraft,
   draftFromProgram,
   draftProgram,
-  filterScenes,
   formatPercent,
   formatSpeed,
   gradientFill,
-  groupScenes,
-  pushRecent,
-  recentScenes,
-  sceneShelf,
-  shelveScenes,
   mirrorBottomToTop,
 } from './studioLogic';
 
@@ -117,34 +110,6 @@ describe('draftProgram', () => {
   });
 });
 
-describe('filterScenes', () => {
-  it('matches names case-insensitively', () => {
-    const found = filterScenes('rain', SCENE_CATALOG);
-    expect(found.map((s) => s.name)).toContain('Rainbow');
-    expect(found.every((s) => s.name.toLowerCase().includes('rain'))).toBe(true);
-    expect(filterScenes('RAIN', SCENE_CATALOG)).toEqual(found);
-  });
-  it('matches the category too, and trims', () => {
-    const party = filterScenes(' party ', SCENE_CATALOG);
-    expect(party.every((s) => s.category === 'party' || s.name.toLowerCase().includes('party'))).toBe(true);
-    expect(party).toEqual(expect.arrayContaining(SCENE_CATALOG.filter((s) => s.category === 'party')));
-    expect(party.length).toBeGreaterThan(1);
-  });
-  it('returns everything for an empty query and nothing for a miss', () => {
-    expect(filterScenes('', SCENE_CATALOG)).toEqual(SCENE_CATALOG);
-    expect(filterScenes('zzz', SCENE_CATALOG)).toEqual([]);
-  });
-});
-
-describe('groupScenes', () => {
-  it('groups by category in a fixed order with labels, skipping empty groups', () => {
-    const groups = groupScenes(SCENE_CATALOG);
-    expect(groups.map((g) => g.label)).toEqual(['Calm', 'Nature', 'Party', 'White', 'Other']);
-    expect(groups.flatMap((g) => g.scenes)).toHaveLength(SCENE_CATALOG.length);
-    expect(groupScenes([{ code: 1, name: 'X' }])[0]).toMatchObject({ label: 'Other', scenes: [{ code: 1 }] });
-  });
-});
-
 describe('labels', () => {
   it('formats speed as a multiplier and intensity as a percent', () => {
     expect(formatSpeed(50)).toBe('1.0×');
@@ -179,30 +144,3 @@ describe('draftFromProgram (seeding the Effects draft from a playing draft)', ()
   });
 });
 
-describe('scene shelves (the grouped Scenes view)', () => {
-  it('every scene sits on exactly one shelf, in the fixed order, and no shelf is empty', () => {
-    const shelves = shelveScenes(SCENE_CATALOG);
-    expect(shelves.map((s) => s.id)).toEqual(['nature', 'life', 'mood', 'festival', 'fun', 'art']);
-    expect(shelves.map((s) => s.label)).toEqual(['Nature', 'Life', 'Mood', 'Festival', 'Fun', 'Art']);
-    expect(shelves.flatMap((s) => s.scenes).length).toBe(SCENE_CATALOG.length);
-    expect(new Set(shelves.flatMap((s) => s.scenes.map((x) => x.code))).size).toBe(SCENE_CATALOG.length);
-    for (const s of shelves) expect(s.scenes.length).toBeGreaterThan(0);
-  });
-
-  it('follows the library group; a scene without one goes to Nature', () => {
-    expect(sceneShelf({ code: 1, name: 'X', group: 'Emotion' })).toBe('mood');
-    expect(sceneShelf({ code: 1, name: 'X', group: 'Art Styles' })).toBe('art');
-    expect(sceneShelf({ code: 1, name: 'X', group: 'Funny' })).toBe('fun');
-    expect(sceneShelf({ code: 1, name: 'X' })).toBe('nature');
-    expect(sceneShelf({ code: 1, name: 'X', group: 'Something new' })).toBe('nature');
-    expect(shelveScenes([{ code: 1, name: 'X', group: 'Festival' }])).toEqual([{ id: 'festival', label: 'Festival', scenes: [{ code: 1, name: 'X', group: 'Festival' }] }]);
-  });
-
-  it('recent: newest first, no doubles, at most 8, and only scenes the catalog still has', () => {
-    expect(pushRecent([1, 2, 3], 2)).toEqual([2, 1, 3]);
-    expect(pushRecent([1, 2, 3, 4, 5, 6, 7, 8], 9)).toEqual([9, 1, 2, 3, 4, 5, 6, 7]);
-    const [a, b] = SCENE_CATALOG;
-    expect(recentScenes([b.code, 999_999, a.code], SCENE_CATALOG)).toEqual([b, a]);
-    expect(recentScenes([], SCENE_CATALOG)).toEqual([]);
-  });
-});

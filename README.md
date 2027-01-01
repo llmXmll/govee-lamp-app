@@ -2,8 +2,6 @@
 
 An iPhone app that controls a Govee H8076 floor lamp over your home Wi-Fi, with a built-in Claude assistant. Built with Expo and React Native. Install it on a phone with [docs/INSTALL.md](docs/INSTALL.md).
 
-Screenshots: _coming soon_
-
 ## Develop
 
 ```bash

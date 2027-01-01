@@ -1,73 +1,39 @@
 /**
- * Lamp Lab on web (no UDP, demo lamp): the screen, the seven probe rows in LAB_ORDER with the
- * LAB_COPY titles, the webOnly caption, Run all disabled, no page errors; and the Settings row opens it.
- * Copy is pinned to src/lib/govee/lampLab.ts LAB_COPY / LAB_ORDER.
+ * Lamp Lab in hub mode (the browser is always a remote of the hub): the Lab is intentionally not
+ * offered (its probes talk to the lamp directly, and the hub holds the lamp; src/app/lab.tsx). /lab
+ * shows only its title, Close and LAB_REMOTE_LINE: no hero, no Run all, no probe rows; and Settings
+ * has no "Check my lamp" row.
  */
-const ROWS = [
-  ['latency', 'Latency'],
-  ['color', 'Colour range'],
-  ['white', 'Warm white'],
-  ['frameRate', 'Frame rate ceiling'],
-  ['segments', 'Segments'],
-  ['scenes', 'Scenes & music'],
-  ['streaming', 'Streaming'],
-];
-const WEB_ONLY = 'Lamp Lab needs the iPhone app and your lamp on Wi-Fi.';
+const REMOTE_LINE = 'Run Lamp Lab from the iPhone app with the hub off.';
 
 export default async (t) => {
   await t.page.emulateMedia({ reducedMotion: 'reduce' });
 
-  await t.step('open /lab', async () => {
+  await t.step('open /lab: the title and the one line that says where it runs', async () => {
     await t.goto('/lab');
     await t.expectVisible('lab-screen');
     await t.page.getByText('Lamp Lab', { exact: true }).first().waitFor({ state: 'visible' });
     await t.page.getByText('What your lamp can really do', { exact: true }).waitFor({ state: 'visible' });
-    await t.expectVisible('lab-hero');
+    // The hub mode decision lands after the first paint: wait for the remote line.
+    await t.page.getByTestId('lab-remote').waitFor({ state: 'visible', timeout: 15000 });
+    const line = await t.page.getByTestId('lab-remote').innerText();
+    if (line.trim() !== REMOTE_LINE) throw new Error(`remote line: ${line}`);
   });
 
-  await t.step('seven rows in LAB_ORDER with the LAB_COPY titles', async () => {
-    let lastY = -1;
-    for (const [id, title] of ROWS) {
-      const row = t.page.getByTestId(`lab-row-${id}`);
-      await row.waitFor({ state: 'visible' });
-      const text = await row.innerText();
-      if (!text.includes(title)) throw new Error(`row ${id} reads "${text}", expected "${title}"`);
-      const box = await row.boundingBox();
-      if (!box || box.y <= lastY) throw new Error(`row ${id} is out of order (y ${box?.y} after ${lastY})`);
-      if (box.height < 44) throw new Error(`row ${id} is ${box.height} pt tall, under 44`);
-      lastY = box.y;
+  await t.step('hidden in hub mode: no hero, no buttons, no probe rows', async () => {
+    for (const id of ['lab-hero', 'lab-run-all', 'lab-stop', 'lab-caption']) {
+      if ((await t.page.getByTestId(id).count()) !== 0) throw new Error(`${id} shown in hub mode`);
     }
-    const count = await t.page.locator('[data-testid^="lab-row-"]:not([data-testid$="-dot"])').count();
-    if (count !== 7) throw new Error(`${count} rows, expected 7`);
-  });
-
-  await t.step('web: the caption and a disabled Run all', async () => {
-    const caption = await t.page.getByTestId('lab-caption').innerText();
-    if (caption.trim() !== WEB_ONLY) throw new Error(`caption: ${caption}`);
-    if (!(await t.page.getByTestId('lab-run-all').isDisabled())) throw new Error('Run all tests is enabled on web');
-    if (!(await t.page.getByTestId('lab-stop').isDisabled())) throw new Error('Stop is enabled while idle');
-    await t.page.getByText('Not run yet', { exact: true }).waitFor({ state: 'visible' });
-  });
-
-  await t.step('the hero is on the gutter and 140 pt tall', async () => {
-    const hero = await t.page.getByTestId('lab-hero').boundingBox();
-    if (Math.abs(hero.x - 16) > 0.5) throw new Error(`hero starts at ${hero.x}`);
-    if (Math.abs(hero.height - 140) > 0.5) throw new Error(`hero is ${hero.height} tall`);
-    const [run, stop] = await Promise.all([t.page.getByTestId('lab-run-all').boundingBox(), t.page.getByTestId('lab-stop').boundingBox()]);
-    if (Math.abs(run.width - stop.width) > 0.5) throw new Error(`buttons differ: ${run.width} vs ${stop.width}`);
+    const rows = await t.page.locator('[data-testid^="lab-row-"]').count();
+    if (rows !== 0) throw new Error(`${rows} probe rows in hub mode`);
+    await t.page.getByTestId('lab-close').waitFor({ state: 'visible' });
   });
   await t.screenshot('lab');
 
-  await t.step('Settings > Check my lamp opens Lamp Lab', async () => {
+  await t.step('Settings has no Check my lamp row in hub mode', async () => {
     await t.goto('/settings');
     await t.expectVisible('settings-screen');
-    const row = t.page.getByTestId('settings-lamp-lab');
-    const text = await row.innerText();
-    if (!text.includes('Check my lamp') || !text.includes('Lamp Lab')) throw new Error(`settings row reads: ${text}`);
-    await row.click();
-    await t.page.waitForURL(/\/lab$/);
-    await t.expectVisible('lab-screen');
-    await t.page.getByTestId('lab-close').click();
-    await t.page.waitForURL(/\/settings$/);
+    await t.expectVisible('settings-lamp-row');
+    if ((await t.page.getByTestId('settings-lamp-lab').count()) !== 0) throw new Error('Check my lamp offered in hub mode');
   });
 };

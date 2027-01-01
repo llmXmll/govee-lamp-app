@@ -52,7 +52,7 @@ describe('PlayerHeader', () => {
   });
 
   it('the loop bar lights every dash when nothing runs, and the elapsed part of the loop once started', async () => {
-    const { props } = header({ startedAt: monotonicNow() - 4900 }); // Rainbow Flow at its default pace loops every 10 s: 0.49 of it
+    const { props } = header({ startedAt: monotonicNow() - 4600 }); // Rainbow Flow at its default pace loops every 10 s: ~0.46 of it, mid-dash so a slow render cannot cross into the next dash
     const { rerender } = await render(<PlayerHeader {...props} />);
     expect(screen.getByTestId('p-progress').props.accessibilityValue).toEqual({ min: 0, max: 12, now: 6 });
     await rerender(<PlayerHeader {...props} startedAt={null} />);

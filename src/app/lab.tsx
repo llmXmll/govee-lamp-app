@@ -5,6 +5,8 @@
  * progress bar. Below: Run all tests / Stop, the seven probe rows in LAB_ORDER (tap one to redo
  * just that probe), the footer and the last run time. Questions and the streaming confirmation
  * open on a Sheet. All lamp work is useLampLab's; this file only shows it.
+ * In hub mode the Lab is not offered (its probes talk to the lamp directly, the hub holds it): no
+ * hero, buttons or rows, only the title, Close and one line that says where it runs.
  */
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -16,7 +18,8 @@ import { ProbeRow } from '@/components/lab/ProbeRow';
 import { RoomLamp } from '@/components/lamp/RoomLamp';
 import { AppText, Button, Glyph, Icon, PressableScale, Screen, Sheet } from '@/components/ui';
 import { Colors, gutter, HitTarget, MaxContentWidth, Motion, Radius, ReducedMotionFadeMs, RoomLampArt, Spacing } from '@/constants/theme';
-import { useLampState } from '@/hooks/useLamp';
+import { useHubInfo } from '@/hooks/useHubInfo';
+import { useLampProfile, useLampState } from '@/hooks/useLamp';
 import { useLampLab } from '@/hooks/useLampLab';
 import type { RGB } from '@/lib/color';
 import { renderFrame } from '@/lib/engine/render';
@@ -44,15 +47,20 @@ const BUTTON_GLYPH = 18;
  */
 const BAR_CENTRE = 0.572;
 
+/** Lamp Lab in hub mode (the plan's Global Constraints). */
+export const LAB_REMOTE_LINE = 'Run Lamp Lab from the iPhone app with the hub off.';
+
 const PILL_DOT: Record<'running' | 'done' | 'idle', string> = { running: Colors.accent, done: Colors.text, idle: Colors.textFaint };
 
 export default function LabScreen() {
+  const lampProfile = useLampProfile();
   const router = useRouter();
   const { width: windowWidth } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const { available, progress, sheet, frame, last, runAll, runOne, stop } = useLampLab();
   const lampState = useLampState();
-  const segments = lamp.profile.segments;
+  const segments = lampProfile.segments;
+  const remote = useHubInfo().mode === 'hub';
   const running = progress.running;
   const busy = running || !available;
 
@@ -125,17 +133,24 @@ export default function LabScreen() {
   // the Stop button are the ways out). Swiping the streaming confirmation away answers "Not now".
   const dismissable = sheet?.kind !== 'question';
 
+  const close = (
+    <PressableScale testID="lab-close" accessibilityLabel="Close" onPress={back} style={styles.close}>
+      <Icon name="xmark" size={CLOSE_GLYPH} color={Colors.textDim} />
+    </PressableScale>
+  );
+
+  if (remote) {
+    return (
+      <Screen testID="lab-screen" title="Lamp Lab" subtitle="What your lamp can really do" tabBar={false} headerRight={close}>
+        <AppText testID="lab-remote" color="textDim">
+          {LAB_REMOTE_LINE}
+        </AppText>
+      </Screen>
+    );
+  }
+
   return (
-    <Screen
-      testID="lab-screen"
-      title="Lamp Lab"
-      subtitle="What your lamp can really do"
-      tabBar={false}
-      headerRight={
-        <PressableScale testID="lab-close" accessibilityLabel="Close" onPress={back} style={styles.close}>
-          <Icon name="xmark" size={CLOSE_GLYPH} color={Colors.textDim} />
-        </PressableScale>
-      }>
+    <Screen testID="lab-screen" title="Lamp Lab" subtitle="What your lamp can really do" tabBar={false} headerRight={close}>
       <View testID="lab-hero" style={styles.hero} onLayout={onHeroLayout}>
         <View style={[styles.render, { top: cropTop }]}>
           <RoomLamp testID="lab-hero-lamp" colors={heroColors} brightness={heroBrightness} on={heroOn} size="lg" exposure="stage" animatedFrame={heroFrame} />

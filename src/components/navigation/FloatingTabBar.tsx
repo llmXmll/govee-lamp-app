@@ -1,6 +1,6 @@
 /**
  * The floating glass tab bar for platforms without NativeTabs (web): a pill above the bottom safe
- * area, five equal items, the active one tinted red (docs/design/mockup.html). iOS uses NativeTabs.
+ * area, four equal items, the active one tinted red (docs/design/mockup.html). iOS uses NativeTabs.
  */
 import { LinearGradient } from 'expo-linear-gradient';
 import { Tabs } from 'expo-router';
@@ -19,7 +19,6 @@ export type TabSpec = { name: string; label: string; icon: IconName };
 export const TABS: TabSpec[] = [
   { name: 'index', label: 'Home', icon: 'lamp.floor.fill' },
   { name: 'studio', label: 'Studio', icon: 'slider.horizontal.3' },
-  { name: 'ai', label: 'AI', icon: 'lightbulb.fill' },
   { name: 'library', label: 'Library', icon: 'square.stack.fill' },
   { name: 'settings', label: 'Settings', icon: 'gearshape.fill' },
 ];

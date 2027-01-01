@@ -32,6 +32,11 @@ type Lab = ReturnType<typeof import('@/hooks/useLampLab').useLampLab>;
 const IDLE: LabProgress = { probe: null, step: '', done: [], running: false };
 const mockLab: Lab = { available: false, progress: IDLE, sheet: null, frame: null, last: null, runAll: jest.fn(), runOne: jest.fn(), stop: jest.fn() };
 jest.mock('@/hooks/useLampLab', () => ({ useLampLab: () => ({ ...mockLab }) }));
+const mockHub = { mode: 'direct' as 'hub' | 'direct' };
+jest.mock('@/hooks/useHubInfo', () => ({
+  ...jest.requireActual<typeof import('@/hooks/useHubInfo')>('@/hooks/useHubInfo'),
+  useHubInfo: () => ({ mode: mockHub.mode, connected: mockHub.mode === 'hub', everConnected: mockHub.mode === 'hub', owner: false, people: 1, names: [], hubName: null }),
+}));
 jest.mock('@/lib/engine/render', () => {
   const actual = jest.requireActual<typeof import('@/lib/engine/render')>('@/lib/engine/render');
   return { ...actual, renderFrame: jest.fn(actual.renderFrame) };
@@ -65,6 +70,7 @@ beforeEach(() => {
   jest.setSystemTime(NOW);
   jest.clearAllMocks();
   mockFocus.focused = true;
+  mockHub.mode = 'direct';
   set({ available: false, progress: IDLE, sheet: null, frame: null, last: null });
 });
 
@@ -73,6 +79,20 @@ afterEach(() => {
 });
 
 describe('Lamp Lab screen', () => {
+  it('hub mode: nothing runs, one line says where Lamp Lab lives', async () => {
+    mockHub.mode = 'hub';
+    set({ available: true });
+    await render(<LabScreen />);
+    expect(screen.getByTestId('lab-remote')).toHaveTextContent('Run Lamp Lab from the iPhone app with the hub off.');
+    expect(screen.getByText('Lamp Lab')).toBeOnTheScreen();
+    expect(screen.getByTestId('lab-close')).toBeOnTheScreen();
+    expect(screen.queryByTestId('lab-run-all')).toBeNull();
+    expect(screen.queryByTestId('lab-stop')).toBeNull();
+    expect(screen.queryByTestId('lab-rows')).toBeNull();
+    for (const id of LAB_ORDER) expect(screen.queryByTestId(`lab-row-${id}`)).toBeNull();
+    expect(screen.queryByTestId('lab-hero')).toBeNull();
+  });
+
   it('on web or without a LAN lamp: the sweep, disabled buttons, the webOnly caption and seven waiting rows', async () => {
     await render(<LabScreen />);
     expect(screen.getByText('Lamp Lab')).toBeOnTheScreen();

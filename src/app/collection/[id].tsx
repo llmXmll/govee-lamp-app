@@ -13,6 +13,7 @@ import { togglePlay } from '@/components/home/CollectionRow';
 import { favoriteFor, HowItsMade, neighbour, PlayerHeader, SetlistCard } from '@/components/player';
 import { AppText, Button, Screen } from '@/components/ui';
 import { gridItemWidth, gutter, MaxContentWidth, Spacing } from '@/constants/theme';
+import { useLampProfile } from '@/hooks/useLamp';
 import { usePlayerState } from '@/hooks/usePlayer';
 import { useProgramPreview } from '@/hooks/useProgramPreview';
 import { findCollection, TOUR_STEP_MS, type Collection } from '@/lib/collections';
@@ -46,6 +47,7 @@ export default function CollectionScreen() {
 }
 
 function CollectionPlayer({ collection, onClose }: { collection: Collection; onClose: () => void }) {
+  const lampProfile = useLampProfile();
   const router = useRouter();
   const focused = useIsFocused();
   const tour = useTour(collection);
@@ -56,7 +58,7 @@ function CollectionPlayer({ collection, onClose }: { collection: Collection; onC
   const { width } = useWindowDimensions();
   const inner = Math.min(width, MaxContentWidth) - 2 * gutter(width);
   const cardWidth = gridItemWidth(inner, 2, Spacing.md);
-  const segments = lamp.profile.segments;
+  const segments = lampProfile.segments;
 
   const onLamp = collection.programs.find((p) => p.id === programId);
   const [pickedId, setPickedId] = useState<string | null>(null);

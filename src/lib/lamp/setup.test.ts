@@ -21,8 +21,8 @@ import {
   setupMessage,
 } from './setup';
 
-jest.mock('../govee/discovery', () => ({
-  ...jest.requireActual('../govee/discovery'),
+jest.mock('../govee/discoveryApp', () => ({
+  ...jest.requireActual('../govee/discoveryApp'),
   isLanAvailable: jest.fn(() => true),
   probeLamp: jest.fn(async () => null),
   discoverLamps: jest.fn(async () => []),
@@ -34,7 +34,7 @@ jest.mock('../govee/cloudClient', () => ({
 jest.mock('../govee/lanShared', () => ({ getLanClient: jest.fn() }));
 
 import { createCloudClient } from '../govee/cloudClient';
-import { discoverLamps, isLanAvailable, probeLamp } from '../govee/discovery';
+import { discoverLamps, isLanAvailable, probeLamp } from '../govee/discoveryApp';
 import { getLanClient } from '../govee/lanShared';
 
 const LAMP: DiscoveredLamp = { ip: '192.168.1.42', device: 'AA:BB:CC:DD:EE:FF:00:11', sku: 'H8076' };
@@ -97,7 +97,7 @@ describe('connectByIp', () => {
     useAppStore.getState().setSettings({ transportPreference: 'demo' });
 
     await expect(connectByIp('192.168.1.42')).resolves.toEqual({ ok: true, status: CONNECTED_LAN, lamp: LAMP, needsGreenCheck: true });
-    expect(useAppStore.getState().connection).toEqual({ ip: LAMP.ip, device: LAMP.device, sku: 'H8076', lastSeenAt: 1_700_000_000_000 });
+    expect(useAppStore.getState().connection).toEqual({ ip: LAMP.ip, device: LAMP.device, sku: 'H8076', lastSeenAt: 1_700_000_000_000, useHub: true, hubAddress: null, directArmed: false });
     expect(useAppStore.getState().settings.transportPreference).toBe('auto');
     expect(connectLamp).toHaveBeenCalledTimes(1);
 

@@ -1,12 +1,7 @@
 import { LAN_PORTS, type LanClient, type SendOptions } from './lanClient';
 import type { LanDatagram } from './packets';
 import { LampError, type DiscoveredLamp } from './types';
-import { discoverLamps, isLanAvailable, isValidIpv4, probeLamp, sweepTargets, type DiscoveryDeps } from './discovery';
-
-jest.mock('expo-network', () => ({ getIpAddressAsync: jest.fn(async () => '0.0.0.0') }));
-jest.mock('./lanShared', () => ({ getLanClient: jest.fn() }));
-
-import { getLanClient } from './lanShared';
+import { discoverLamps, isValidIpv4, probeLamp, sweepTargets, type DiscoveryDeps } from './discovery';
 
 const PHONE = '192.168.1.42';
 
@@ -235,12 +230,6 @@ describe('discoverLamps', () => {
     expect(result.settled).toBe(true);
     expect(f.sent).toHaveLength(34);
   });
-
-  it('isLanAvailable false -> discoverLamps resolves [] and sends nothing', async () => {
-    expect(isLanAvailable()).toBe(false);
-    await expect(discoverLamps()).resolves.toEqual([]);
-    expect(getLanClient).not.toHaveBeenCalled();
-  });
 });
 
 describe('probeLamp', () => {
@@ -267,10 +256,5 @@ describe('probeLamp', () => {
       await expect(probeLamp(ip, 1500, deps(f.client))).resolves.toBeNull();
     }
     expect(f.client.probe).not.toHaveBeenCalled();
-  });
-
-  it('isLanAvailable false -> null without a client', async () => {
-    await expect(probeLamp('192.168.1.42')).resolves.toBeNull();
-    expect(getLanClient).not.toHaveBeenCalled();
   });
 });

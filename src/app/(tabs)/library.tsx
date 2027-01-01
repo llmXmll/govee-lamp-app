@@ -22,6 +22,7 @@ import {
   TextField,
 } from "@/components/ui";
 import { gutter, MaxContentWidth, Spacing } from "@/constants/theme";
+import { useLampProfile } from "@/hooks/useLamp";
 import { usePlayerState } from "@/hooks/usePlayer";
 import type { LightProgram } from "@/lib/engine/program";
 import { haptic } from "@/lib/haptics";
@@ -121,7 +122,7 @@ function PanelsTab({
         <Empty
           icon="grid"
           title="No panels yet"
-          body="Ask the AI for a remote, like a movie-night panel."
+          body="Panels you import in Settings show up here."
         />
       ) : (
         <Card padded={false}>
@@ -160,7 +161,7 @@ function FavoritesTab({
         <Empty
           icon="bolt"
           title="No favorites yet"
-          body="Save a look from Home or ask the AI to remember one."
+          body="Save a look from Home to keep it here."
         />
       ) : (
         <Card padded={false}>
@@ -184,9 +185,10 @@ function FavoritesTab({
 }
 
 function ProgramsTab({ onDelete }: { onDelete: (p: LightProgram) => void }) {
+  const lampProfile = useLampProfile();
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(width, MaxContentWidth) - 2 * gutter(width);
-  const segments = lamp.profile.segments;
+  const segments = lampProfile.segments;
   const programs = useAppStore((s) => s.programs);
   const playing = usePlayerState();
   // Previews only tick while this tab is the one on screen.
@@ -266,7 +268,7 @@ function IdeasTab({
         <Empty
           icon="bulb"
           title="No ideas yet"
-          body="Jot one down above; the AI can turn it into a program later."
+          body="Jot one down above, or send it to GitHub."
         />
       ) : (
         <Card padded={false}>

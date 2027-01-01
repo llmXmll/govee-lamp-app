@@ -13,11 +13,17 @@
  * - A multi-colour paint routed to the cloud keeps at most MAX_CLOUD_GROUPS groups (the cloud's one
  *   request per 6 s cannot complete more inside the 15 s drop): the groups with most segments stay
  *   and every other segment takes the nearest kept colour, so the whole paint changes.
- * - AppState 'active' (`onForeground`): while the lamp is connected over Wi-Fi, the stored IP is
+ * - AppState 'active' (`onForeground`): the foreground check (hub/mode.ts: look for the Mac hub and
+ *   choose hub or direct mode) runs first; in hub mode nothing below runs, the hub owns the lamp.
+ *   Then, while the lamp is connected over Wi-Fi, the stored IP is
  *   probed; when the lamp no longer answers there, one sweep looks for its device id and, only when
  *   it is found at another address, the stored IP follows it and the lamp reconnects (a lamp that is
  *   switched off, or Wi-Fi that is still waking, changes nothing). Then the lamp state is refreshed.
  * - A capabilities change re-lays the profile.
+ * - Direct mode never arms over another streamer: each LAN transport gets DIRECT_ARM_CHECK (lan.ts
+ *   reads the lamp's `status` before its first arm, only when a hub is known). Whether this phone
+ *   armed the lamp is persisted in connection.directArmed; a lamp armed elsewhere shows
+ *   ARMED_ELSEWHERE in the status detail.
  */
 import { AppState, type AppStateStatus } from 'react-native';
 
@@ -27,8 +33,9 @@ import { SETUP_COPY } from '../lamp/setup';
 import { useAppStore } from '../store/store';
 import { applyCapabilities, type LampCapabilities } from './capabilities';
 import { createCloudTransport, type CloudTransport } from './cloud';
-import { discoverLamps, isLanAvailable, probeLamp } from './discovery';
-import { createLanTransport } from './lan';
+import { discoverLamps, isLanAvailable, probeLamp } from './discoveryApp';
+import { ARMED_ELSEWHERE, createLanTransport, type ArmCheck } from './lan';
+import { getLanClient } from './lanShared';
 import { H8076_PROFILE, isSupportedSku } from './profile';
 import { LampError, type DiscoveredLamp, type SegmentColor } from './types';
 import type { RGB } from '../color';
@@ -39,6 +46,21 @@ export const LAN_FACTORY_TIMING = {
   /** The sweep for a known device id after a silent probe. */
   sweepMs: 4000,
 } as const;
+
+/**
+ * The arm check runs only when a hub is known (a saved hub address: one answered here before); with
+ * none, direct mode arms exactly as it did before the hub existed. Whether this phone armed the
+ * lamp is the persisted, per-device `connection.directArmed`, so an arm left by this phone's own
+ * killed process counts as its own.
+ */
+const DIRECT_ARM_CHECK: ArmCheck = {
+  active: () => useAppStore.getState().connection.hubAddress !== null,
+  armedHere: () => useAppStore.getState().connection.directArmed,
+  setArmedHere: (armed) => {
+    if (useAppStore.getState().connection.directArmed !== armed) useAppStore.getState().setConnection({ directArmed: armed });
+  },
+  onArmedElsewhere: () => lamp.setStatus({ detail: ARMED_ELSEWHERE }),
+};
 
 /** Segment-colour groups one cloud paint may carry (Task 5 review: 6 s slot, 15 s drop). */
 export const MAX_CLOUD_GROUPS = 3;
@@ -127,9 +149,11 @@ export function lanFactory(deps: Partial<LanFactoryDeps> = {}): TransportFactory
     return d.createLanTransport({
       ip,
       device,
+      client: getLanClient(),
       caps: () => useAppStore.getState().capabilities,
       maxFps: () => useAppStore.getState().settings.maxFps,
       fallback: key ? buildCloud(d, key, device) : null,
+      armCheck: DIRECT_ARM_CHECK,
     });
   };
 }
@@ -153,6 +177,13 @@ export type ForegroundDeps = Pick<LanFactoryDeps, 'isLanAvailable' | 'probeLamp'
 /** One foreground check at a time: a second 'active' while it runs joins it. */
 let foreground: Promise<void> | null = null;
 
+/** Decides hub or direct mode on each foreground; set by hub/mode.ts. Until then: direct. */
+let foregroundCheck: () => Promise<'hub' | 'direct'> = async () => 'direct';
+
+export function setForegroundCheck(check: () => Promise<'hub' | 'direct'>): void {
+  foregroundCheck = check;
+}
+
 /**
  * The app is in front again (Review Focus 1 and 3). The lamp may have a new address since the app
  * was last used (router restart, DHCP renewal): UDP sends to the old one "succeed" into nothing, so
@@ -160,9 +191,15 @@ let foreground: Promise<void> | null = null;
  */
 export function onForeground(deps: Partial<ForegroundDeps> = {}): Promise<void> {
   if (!foreground) {
-    foreground = followMovedLamp({ ...DEFAULT_LAN_DEPS, ...deps })
-      .catch(() => false)
-      .then((reconnected) => (reconnected ? undefined : lamp.refresh()))
+    foreground = foregroundCheck()
+      .catch(() => (lamp.isRemote() ? 'hub' : 'direct'))
+      .then((mode) =>
+        mode === 'hub'
+          ? undefined
+          : followMovedLamp({ ...DEFAULT_LAN_DEPS, ...deps })
+              .catch(() => false)
+              .then((reconnected) => (reconnected ? undefined : lamp.refresh())),
+      )
       .finally(() => {
         foreground = null;
       });

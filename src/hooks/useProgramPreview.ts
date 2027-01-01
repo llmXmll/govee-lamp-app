@@ -12,13 +12,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 import { useSharedValue, type SharedValue } from 'react-native-reanimated';
 
+import { useLampProfile } from '@/hooks/useLamp';
 import { parseColorValue, type RGB } from '@/lib/color';
 import { defaultParamValues } from '@/lib/engine/normalize';
 import type { ParamValues, ProgramSpec } from '@/lib/engine/program';
 import { renderFrame } from '@/lib/engine/render';
 import type { Frame } from '@/lib/govee/types';
 import { previewColorsFromState } from '@/lib/lamp/preview';
-import { INITIAL_LAMP_STATE, lamp } from '@/lib/lamp/service';
+import { INITIAL_LAMP_STATE } from '@/lib/lamp/service';
 
 /** The mockup's card rate. */
 export const PREVIEW_FPS = 12;
@@ -137,7 +138,8 @@ function createPreviewClock(now: () => number = () => Date.now()) {
 export const previewClock = createPreviewClock();
 
 export function useProgramPreview({ program, active, fps = PREVIEW_FPS, segments, params }: UseProgramPreviewOptions): ProgramPreview {
-  const count = segments ?? lamp.profile.segments;
+  const lampProfile = useLampProfile();
+  const count = segments ?? lampProfile.segments;
   const values = useMemo(() => params ?? defaultParamValues(program), [params, program]);
   const still = useMemo(() => stillFrame(program, values, count), [program, values, count]);
   const frame = useSharedValue<RGB[]>(still.colors);

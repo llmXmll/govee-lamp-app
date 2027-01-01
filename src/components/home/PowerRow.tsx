@@ -7,7 +7,7 @@ import { StyleSheet, View } from 'react-native';
 import { Slider } from '@/components/color/Slider';
 import { PressableScale, Icon } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/constants/theme';
-import { useLampState } from '@/hooks/useLamp';
+import { useLampProfile, useLampState } from '@/hooks/useLamp';
 import { lamp } from '@/lib/lamp/service';
 
 const POWER = 56;
@@ -16,6 +16,7 @@ const GLYPH = 26;
 const percent = (v: number) => `${Math.round(v)}%`;
 
 export function PowerRow() {
+  const lampProfile = useLampProfile();
   const state = useLampState();
   return (
     <View style={styles.row}>
@@ -34,8 +35,8 @@ export function PowerRow() {
           testID="home-brightness"
           label="Brightness"
           value={state.brightness}
-          min={lamp.profile.brightness.min}
-          max={lamp.profile.brightness.max}
+          min={lampProfile.brightness.min}
+          max={lampProfile.brightness.max}
           formatValue={percent}
           onChange={(v) => void lamp.setBrightness(v)}
           onChangeEnd={(v) => void lamp.setBrightness(v)}

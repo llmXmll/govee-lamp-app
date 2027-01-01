@@ -136,6 +136,17 @@ describe('shadeRoom', () => {
     expect(Array.from(off)).toEqual(Array.from(out));
   });
 
+  it('the same light gives the same image whatever was shaded before (its scratch buffers are reused)', () => {
+    const first = new Uint8ClampedArray(24 * 30 * 4);
+    shadeRoom(m, linearLights(reds, 100, true), 1, first);
+    const m7 = lightMatrix(7, 24, 30);
+    shadeRoom(m7, linearLights(reds.slice(0, 7), 40, true), 2, new Uint8ClampedArray(24 * 30 * 4));
+    shadeRoom(m, linearLights(black, 100, true), 1, new Uint8ClampedArray(24 * 30 * 4));
+    const again = new Uint8ClampedArray(24 * 30 * 4);
+    shadeRoom(m, linearLights(reds, 100, true), 1, again);
+    expect(Array.from(again)).toEqual(Array.from(first));
+  });
+
   it('red lights make a red-dominant wall', () => {
     shadeRoom(m, linearLights(reds, 100, true), exposureFor(15, 24 / 30), out);
     let r = 0;

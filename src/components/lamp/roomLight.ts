@@ -568,12 +568,14 @@ export function exposureFor(segments: number, aspect: number): number {
  * Paints the room for one lamp frame: `lights` is `linearLights(...)` (segments * 3 numbers),
  * `exposure` from `exposureFor`, `out` is RGBA bytes of the matrix's size.
  */
+/** shadeRoom's per-segment light, reused across calls (it runs for every painted frame). */
+let shadeScratch = { r: new Float32Array(MAX_SEGMENTS), g: new Float32Array(MAX_SEGMENTS), b: new Float32Array(MAX_SEGMENTS) };
+
 export function shadeRoom(m: LightMatrix, lights: Float32Array, exposure: number, out: Uint8ClampedArray): void {
   const n = m.segments;
   const N = m.width * m.height;
-  const Lr = new Float32Array(n);
-  const Lg = new Float32Array(n);
-  const Lb = new Float32Array(n);
+  if (shadeScratch.r.length < n) shadeScratch = { r: new Float32Array(n), g: new Float32Array(n), b: new Float32Array(n) };
+  const { r: Lr, g: Lg, b: Lb } = shadeScratch;
   for (let i = 0; i < n; i++) {
     Lr[i] = lights[i * 3] * exposure;
     Lg[i] = lights[i * 3 + 1] * exposure;

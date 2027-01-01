@@ -11,6 +11,7 @@
  */
 import { AppState, type AppStateStatus, Platform } from 'react-native';
 import { GoveeUdp, type GoveeUdpNativeModule } from '../../../modules/govee-udp';
+import { isUnicastTarget } from '../ip';
 
 /** The port every lamp reply arrives on. */
 export const UDP_LISTEN_PORT = 4002;
@@ -46,22 +47,8 @@ export interface UdpSocket {
   onMessage(fn: (m: UdpMessage) => void): () => void;
 }
 
-const IPV4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
-
-/**
- * True only for a dotted IPv4 host address this app may send to: every part 0-255, first part
- * below 224 (no 224.0.0.0/4 multicast such as 239.255.255.250, no 240.0.0.0/4 reserved space,
- * no 255.255.255.255), last part neither 0 nor 255 (no subnet or broadcast address).
- */
-export function isUnicastTarget(host: string): boolean {
-  const m = IPV4.exec(host);
-  if (!m) return false;
-  const parts = m.slice(1).map(Number);
-  if (parts.some((p) => p > 255)) return false;
-  const first = parts[0]!;
-  const last = parts[3]!;
-  return first < 224 && last !== 0 && last !== 255;
-}
+/** The unicast rule lives in ../ip (pure) so the Mac hub's Node socket uses the same one. */
+export { isUnicastTarget };
 
 /** True when this build can talk UDP: iOS with the native module linked. False on web and in jest. */
 export function isUdpAvailable(): boolean {

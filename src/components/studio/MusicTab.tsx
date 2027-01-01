@@ -11,14 +11,13 @@ import { Chip } from '@/components/ui/Chip';
 import { SectionHeader } from '@/components/ui/SectionHeader';
 import { SwitchRow } from '@/components/ui/SwitchRow';
 import { LampSwatchColors, Spacing } from '@/constants/theme';
-import { useLampState } from '@/hooks/useLamp';
-import { usePreviewFrame } from '@/hooks/usePlayer';
+import { useLampProfile, useLampState } from '@/hooks/useLamp';
 import { parseHex, toHex, type RGB } from '@/lib/color';
 import type { MusicOptions } from '@/lib/govee/types';
 import { haptic } from '@/lib/haptics';
 import { lamp } from '@/lib/lamp/service';
 
-import { PreviewCard } from './PreviewCard';
+import { LivePreviewCard } from './LivePreviewCard';
 
 const DEFAULT_COLOR: RGB = parseHex(LampSwatchColors.red)!;
 
@@ -27,9 +26,9 @@ const DEFAULT_COLOR: RGB = parseHex(LampSwatchColors.red)!;
  * Start sends the mode; while it runs, every change is sent as it happens.
  */
 export function MusicTab() {
+  const lampProfile = useLampProfile();
   const state = useLampState();
-  const preview = usePreviewFrame();
-  const modes = lamp.profile.musicModes;
+  const modes = lampProfile.musicModes;
   const active = state.music;
 
   const [mode, setMode] = useState(active?.mode ?? modes[0]?.id ?? 1);
@@ -72,10 +71,7 @@ export function MusicTab() {
 
   return (
     <View style={styles.root}>
-      <PreviewCard
-        colors={preview.colors}
-        brightness={preview.brightness}
-        on={preview.on}
+      <LivePreviewCard
         name={active ? `Music · ${modes.find((m) => m.id === active.mode)?.name ?? active.mode}` : 'Music'}
         description={active ? 'Reacting to sound' : 'The lamp listens with its own microphone'}
         tag={active ? 'Listening' : state.on ? 'Live' : 'Off'}

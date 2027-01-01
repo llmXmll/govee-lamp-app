@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 
 import { DEFAULT_CAPABILITIES, type LampCapabilities } from '@/lib/govee/capabilities';
-import { isLanAvailable } from '@/lib/govee/discovery';
+import { isLanAvailable } from '@/lib/govee/discoveryApp';
 import { LAB_ORDER, startLampLab, type LabProgress, type LampLabDeps, type LampLabRun } from '@/lib/govee/lampLab';
 import { getLanClient, holdSuspend } from '@/lib/govee/lanShared';
 import { vecBytes } from '@/lib/govee/vectors.testutil';
@@ -16,7 +16,7 @@ const mockStopStreaming = jest.fn(async () => undefined);
 const mockRest = jest.fn();
 
 jest.mock('@/lib/govee/lanShared', () => ({ getLanClient: jest.fn(), holdSuspend: jest.fn() }));
-jest.mock('@/lib/govee/discovery', () => ({ isLanAvailable: jest.fn(() => true) }));
+jest.mock('@/lib/govee/discoveryApp', () => ({ isLanAvailable: jest.fn(() => true) }));
 jest.mock('@/lib/govee/lampLab', () => ({
   ...jest.requireActual('@/lib/govee/lampLab'),
   startLampLab: jest.fn(),

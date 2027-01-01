@@ -1,4 +1,10 @@
-/** Settings on web: Claude key saved and masked across a reload, effort persists, export/import, reconnect, Lamp Lab. */
+/**
+ * Settings in hub mode, as the owner (the page comes from the Mac's loopback): the lamp row says
+ * "Connected via Mac hub"; the rows that drive a lamp directly (Segments, Connection / Reconnect,
+ * Check my lamp) are intentionally away; there is no AI section; the Govee key saves to the Mac and
+ * stays set across a reload; the GitHub repo persists on the hub; Haptics is away (web); export /
+ * import still work.
+ */
 export default async (t) => {
   await t.page.emulateMedia({ reducedMotion: 'reduce' });
   await t.step('open Settings', async () => {
@@ -6,42 +12,50 @@ export default async (t) => {
     await t.expectVisible('settings-screen');
   });
 
-  await t.step('lamp group shows the segment count and a Lamp Lab row', async () => {
-    await t.expectVisible('settings-segments');
-    const n = await t.page.getByTestId('settings-segments-value').innerText();
-    if (!/^\d+$/.test(n.trim())) throw new Error(`segments value is not a number: ${n}`);
-    await t.page.getByTestId('settings-lamp-lab').waitFor({ state: 'visible' });
+  await t.step('the lamp row says it is reached through the Mac hub', async () => {
+    const row = t.page.getByTestId('settings-lamp-row');
+    await row.waitFor({ state: 'visible' });
+    for (let i = 0; i < 100 && !(await row.innerText()).includes('Connected via Mac hub'); i++) await t.page.waitForTimeout(100);
+    const text = await row.innerText();
+    if (!text.includes('Connected via Mac hub') || !text.includes('Live')) throw new Error(`lamp row reads: ${text}`);
   });
 
-  await t.step('save a Claude key', async () => {
-    await t.page.getByTestId('settings-anthropic-key-row').click();
-    await t.page.getByTestId('settings-anthropic-key').fill('sk-ant-api03-test-key-9f2');
-    await t.page.getByTestId('settings-anthropic-key-save').click();
-    await t.page.getByText('Key saved', { exact: false }).first().waitFor({ state: 'visible' });
+  await t.step('hub mode: no Segments, Connection or Lamp Lab rows', async () => {
+    for (const id of ['settings-segments', 'settings-connection-row', 'settings-reconnect', 'settings-lamp-lab']) {
+      if ((await t.page.getByTestId(id).count()) !== 0) throw new Error(`${id} shown in hub mode`);
+    }
   });
 
-  await t.step('pick the high effort', async () => {
-    await t.page.getByTestId('settings-model-row').click();
-    await t.page.getByTestId('settings-effort-high').click();
-    await t.page.getByText('Opus · High', { exact: true }).waitFor({ state: 'visible' });
+  await t.step('no AI section: no Claude key or model rows', async () => {
+    for (const id of ['settings-anthropic-key-row', 'settings-model-row']) {
+      if ((await t.page.getByTestId(id).count()) !== 0) throw new Error(`${id} still shown`);
+    }
+    if ((await t.page.getByText(/Claude/).count()) !== 0) throw new Error('Settings still mentions Claude');
   });
 
-  await t.step('reload: the key is masked and the effort kept', async () => {
+  await t.step('save a Govee key (to the Mac) and a GitHub repo (on the hub)', async () => {
+    await t.page.getByTestId('settings-advanced-row').click();
+    await t.page.getByTestId('settings-govee-key').fill('gv-test-key-9f2');
+    await t.page.getByTestId('settings-govee-key-save').click();
+    await t.page.getByTestId('settings-govee-key-remove').waitFor({ state: 'visible' });
+    await t.page.getByTestId('settings-github-repo').fill('apurv/lamp-ideas');
+  });
+
+  await t.step('reload: the key is set on the Mac and the repo is kept', async () => {
+    await t.page.waitForTimeout(300); // the repo write reaches the hub
     await t.page.reload();
     await t.expectVisible('settings-screen');
-    await t.page.getByText('Key saved', { exact: false }).first().waitFor({ state: 'visible' });
-    const masked = await t.page.getByTestId('settings-anthropic-key-row-value').innerText();
-    if (masked.includes('test-key')) throw new Error(`key not masked: ${masked}`);
-    if (!masked.includes('9f2')) throw new Error(`mask lost the tail: ${masked}`);
-    await t.page.getByText('Opus · High', { exact: true }).waitFor({ state: 'visible' });
-    await t.page.getByTestId('settings-model-row').click();
-    const selected = await t.page.getByTestId('settings-effort-high').getAttribute('aria-selected');
-    if (selected !== 'true') throw new Error(`effort not persisted: aria-selected=${selected}`);
+    await t.page.getByTestId('settings-advanced-row').click();
+    await t.page.getByTestId('settings-govee-key-remove').waitFor({ state: 'visible' });
+    const field = t.page.getByTestId('settings-govee-key');
+    if ((await field.inputValue()) !== '') throw new Error('the key came back to the page');
+    const repo = t.page.getByTestId('settings-github-repo');
+    for (let i = 0; i < 50 && (await repo.inputValue()) !== 'apurv/lamp-ideas'; i++) await t.page.waitForTimeout(100);
+    if ((await repo.inputValue()) !== 'apurv/lamp-ideas') throw new Error(`repo not persisted: ${await repo.inputValue()}`);
   });
 
-  await t.step('haptics switch is a switch', async () => {
-    const sw = t.page.getByRole('switch', { name: 'Haptics' });
-    await sw.waitFor({ state: 'visible' });
+  await t.step('no Haptics switch in the browser (it has no haptics)', async () => {
+    if ((await t.page.getByTestId('settings-haptics').count()) !== 0) throw new Error('Haptics offered in the browser');
   });
   await t.screenshot('settings');
 
@@ -57,22 +71,5 @@ export default async (t) => {
     await t.page.getByTestId('settings-import').fill('{not json');
     await t.page.getByTestId('settings-import-apply').click();
     await t.page.getByTestId('settings-import-error').waitFor({ state: 'visible' });
-  });
-
-  await t.step('reconnect shows the banner status', async () => {
-    await t.page.getByTestId('settings-connection-row').click();
-    await t.page.getByTestId('settings-reconnect').click();
-    await t.page.getByTestId('connection-banner').waitFor({ state: 'visible' });
-    const text = await t.page.getByTestId('connection-banner').innerText();
-    if (!/demo|connect/i.test(text)) throw new Error(`unexpected banner: ${text}`);
-  });
-
-  await t.step('Check my lamp opens Lamp Lab', async () => {
-    await t.page.getByTestId('settings-lamp-lab').click();
-    await t.page.waitForURL(/\/lab$/);
-    await t.expectVisible('lab-screen');
-    await t.page.getByText('What your lamp can really do', { exact: true }).waitFor({ state: 'visible' });
-    await t.page.getByTestId('lab-close').click();
-    await t.page.waitForURL(/\/settings$/);
   });
 };

@@ -16,6 +16,7 @@ import { ActionRow, ConfirmSheet, Empty, EVERYDAY_PROGRAMS, groupTitleOf, JsonSh
 import { favoriteFor, HowItsMade, neighbour, PlayerHeader, SetlistCard } from '@/components/player';
 import { AppText, Card, Screen, SwitchRow } from '@/components/ui';
 import { Colors, gutter, Radius, Spacing } from '@/constants/theme';
+import { useLampProfile } from '@/hooks/useLamp';
 import { usePlayerState } from '@/hooks/usePlayer';
 import { useProgramPreview } from '@/hooks/useProgramPreview';
 import { COLLECTIONS } from '@/lib/collections';
@@ -58,7 +59,8 @@ function setlistOf(program: LightProgram, stored: LightProgram[]): { id: string;
 }
 
 function ProgramDetail({ program, isUser }: { program: LightProgram; isUser: boolean }) {
-  const segments = lamp.profile.segments;
+  const lampProfile = useLampProfile();
+  const segments = lampProfile.segments;
   const playerState = usePlayerState();
   const active = playerState.programId === program.id;
   const stored = useAppStore((s) => s.programs);

@@ -1,7 +1,14 @@
 /**
- * Home: the lamp hero, power, brightness, the Red collection row, colours, white, scenes, Ask AI.
- * Runs against the demo lamp (no IP, no cloud key), so the status pill says "Demo lamp".
+ * Home: the lamp hero, power, brightness, the Red collection row, colours, white; no AI or Govee scenes.
+ * Runs in hub mode against the e2e hub and its fake lamp: with the hub's lamp connected, the
+ * people chip stands where the status pill is in direct mode.
  */
+/**
+ * The hub starts from the real lamp's measured capabilities (its own default: razer confirmed, 14
+ * ICs), so the hero and its "N segments" pill both say 14: the profile reaches the screen from the
+ * hub's capabilities (useLampProfile), not frozen at the 7 of the first render.
+ */
+
 export default async (t) => {
   await t.page.emulateMedia({ reducedMotion: 'reduce' });
   const label = (id) => t.page.getByTestId(id).getAttribute('aria-label');
@@ -12,22 +19,17 @@ export default async (t) => {
     await t.expectVisible('lamp-preview');
   });
 
-  await t.step('the status pill says Demo lamp', async () => {
-    const pill = t.page.getByTestId('connection-banner');
-    await pill.waitFor({ state: 'visible' });
-    for (let i = 0; i < 50; i++) {
-      if ((await pill.textContent())?.includes('Demo lamp')) break;
-      await t.page.waitForTimeout(100);
-    }
-    const text = await pill.textContent();
-    if (!text?.includes('Demo lamp')) throw new Error(`pill says: ${text}`);
+  await t.step('hub mode: the people chip, not the status pill, once the hub has the lamp', async () => {
+    await t.page.locator('[aria-label="1 person here"]').waitFor({ state: 'visible', timeout: 15000 });
+    if ((await t.page.getByTestId('connection-banner').count()) !== 0) throw new Error('status pill shown beside the people chip');
   });
 
-  await t.step('the hero shows the lamp with the profile segment count', async () => {
+  await t.step('the hero shows the lamp with the hub profile\'s 14 segments', async () => {
+    await t.page.getByTestId('home-segments').filter({ hasText: '14 segments' }).waitFor({ state: 'visible', timeout: 10000 });
     const segs = await t.page.locator('[data-testid^="lamp-preview-seg-"]').count();
-    if (segs < 7) throw new Error(`hero has ${segs} segments`);
+    if (segs !== 14) throw new Error(`hero has ${segs} segments`);
     const count = await t.page.getByTestId('home-segments').textContent();
-    if (!count?.includes(`${segs} segments`)) throw new Error(`segment pill says: ${count}`);
+    if (!count?.includes('14 segments')) throw new Error(`segment pill says: ${count}`);
   });
 
   await t.step('power off darkens every segment, power on lights them', async () => {
@@ -131,11 +133,8 @@ export default async (t) => {
     await t.page.waitForTimeout(300);
   });
 
-  await t.step('six quick scenes and a scene plays', async () => {
-    const scenes = await t.page.locator('[data-testid^="home-scene-"]').count();
-    if (scenes !== 6) throw new Error(`${scenes} quick scenes`);
-    await t.page.locator('[data-testid^="home-scene-"]').first().click();
-    await t.page.waitForTimeout(150);
+  await t.step('no Lamp scenes section (Govee scenes are gone)', async () => {
+    if ((await t.page.locator('[data-testid^="home-scene"]').count()) !== 0) throw new Error('Lamp scenes still on Home');
   });
 
   await t.step('See all opens the Red collection', async () => {
@@ -145,8 +144,7 @@ export default async (t) => {
     await t.expectVisible('home-screen');
   });
 
-  await t.step('Ask AI goes to the AI tab', async () => {
-    await t.page.getByTestId('home-ask-ai').click();
-    await t.page.waitForURL(/\/ai$/);
+  await t.step('no Ask AI row (the AI is gone)', async () => {
+    if ((await t.page.getByTestId('home-ask-ai').count()) !== 0) throw new Error('Ask AI still on Home');
   });
 };

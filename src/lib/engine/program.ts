@@ -2,13 +2,13 @@
  * Light Program DSL.
  *
  * A light program is a small JSON recipe that the app renders into frames (one color per
- * segment) and streams to the lamp. Programs are what the built-in AI writes when the user
- * describes an idea, and what the Studio "Effects" editor saves.
+ * segment) and streams to the lamp. Programs are what the Studio "Effects" editor saves, and what
+ * backups and imports carry.
  *
- * Design rules (keep them, the AI depends on them):
- *  - Non-recursive (no nested layers inside layers) so it works with Claude structured outputs.
+ * Design rules (keep them, saved and imported programs depend on them):
+ *  - Non-recursive (no nested layers inside layers), so a program stays a flat JSON recipe.
  *  - Lenient on input: numbers are not range-checked by the schema; `normalizeProgram`
- *    clamps everything into range. An AI typo should degrade gracefully, not fail.
+ *    clamps everything into range. A typo in a hand-written program degrades gracefully, not fail.
  *  - Deterministic: the same program + time + params always renders the same frame
  *    (randomness comes from `seed`).
  *
@@ -130,7 +130,7 @@ export const NativeProgramSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
-/** The part of a program the AI (or the editor) writes. */
+/** The part of a program the editor (or an import) writes. */
 export const ProgramSpecSchema = z.object({
   name: z.string().describe('Short catchy name, 1-4 words.'),
   emoji: z.string().optional().describe('One emoji that represents the program.'),

@@ -65,6 +65,16 @@ export const Colors = {
   scrimBottom: 'rgba(5,2,3,0.85)',
   /** The filled part of a knob card (Speed, Intensity): a faint red wash. */
   knobFill: 'rgba(255,48,64,0.26)',
+  /** The activity toast (hub): dark glass over whatever is behind it, its edge and its dimmer words. */
+  toastGlass: 'rgba(14,9,11,0.74)',
+  toastEdge: 'rgba(255,255,255,0.14)',
+  toastText: 'rgba(255,255,255,0.82)',
+  /** The reconnect banner's spinner track. */
+  spinnerTrack: 'rgba(255,255,255,0.18)',
+  /** The invite QR code's ink, on white paper (accentText): a camera needs the contrast. */
+  qrInk: '#0B0B10',
+  /** The name prompt's scrim starts clear over the room and ends in the background. */
+  backgroundClear: 'rgba(5,5,7,0)',
 } as const;
 
 export type ColorToken = keyof typeof Colors;

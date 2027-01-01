@@ -2,7 +2,7 @@ import { lampLevels, maxSwingsInWindow } from '../engine/flash';
 import type { RGB } from '../color';
 import { DEFAULT_CAPABILITIES, type LampCapabilities } from './capabilities';
 import type { FrameEaser, FrameEaserOptions } from './easing';
-import { createLanTransport, lanCapabilities, type LanTransportOptions } from './lan';
+import { ARMED_ELSEWHERE, createLanTransport, lanCapabilities, LAN_TRANSPORT_TIMING, type ArmCheck, type LanTransportOptions } from './lan';
 import type { LanClient, SendOptions } from './lanClient';
 import { a3Upload, brightness as brightnessFrame, encodeLan, fromBase64, razerColors, scene as sceneFrame, segColor, toBase64, toHex, white as whiteFrame, type LanDatagram } from './packets';
 import { LampError, type DiscoveredLamp, type Frame, type LampTransport, type TransportCapabilities } from './types';
@@ -49,6 +49,8 @@ interface FakeClientOptions {
   probe?: (ip: string) => DiscoveredLamp | null;
   /** devStatus reply bodies, one per request; null or missing = no reply (resolves null at timeoutMs). */
   devStatus?: (Record<string, unknown> | null)[];
+  /** `status` reply bodies, one per status request; null or missing = no reply. */
+  status?: (Record<string, unknown> | null)[];
 }
 
 function fakeClient(opts: FakeClientOptions = {}) {
@@ -56,6 +58,7 @@ function fakeClient(opts: FakeClientOptions = {}) {
   const requests: Requested[] = [];
   const cancelled: object[] = [];
   const replies = [...(opts.devStatus ?? [])];
+  const statusReplies = [...(opts.status ?? [])];
   const state = { failSends: false, sendDelayMs: 0 };
   const client: LanClient = {
     send: jest.fn((ip: string, d: LanDatagram, o: SendOptions = {}) => {
@@ -71,9 +74,10 @@ function fakeClient(opts: FakeClientOptions = {}) {
     }),
     request: jest.fn((_ip: string, d: LanDatagram, timeoutMs: number) => {
       requests.push({ d, timeoutMs, at: Date.now() });
-      const body = replies.shift() ?? null;
+      const cmd = d.cmd === 'status' ? 'status' : 'devStatus';
+      const body = (cmd === 'status' ? statusReplies : replies).shift() ?? null;
       return new Promise<LanDatagram | null>((resolve) => {
-        if (body) setTimeout(() => resolve({ cmd: 'devStatus', data: body }), 10);
+        if (body) setTimeout(() => resolve({ cmd, data: body }), 10);
         else setTimeout(() => resolve(null), timeoutMs);
       });
     }),
@@ -248,6 +252,7 @@ interface Setup {
   device?: string | null;
   createEaser?: (o: FrameEaserOptions) => FrameEaser;
   setTimer?: typeof setTimeout;
+  armCheck?: ArmCheck;
 }
 
 function build(s: Setup = {}) {
@@ -262,6 +267,7 @@ function build(s: Setup = {}) {
     fallback: s.fallback ?? null,
     createEaser: s.createEaser,
     setTimer: s.setTimer,
+    armCheck: s.armCheck,
   });
   return { t, caps, ...c };
 }
@@ -1310,6 +1316,24 @@ describe('razer streaming (caps.razer confirmed)', () => {
     expect(razers(b.sent).map((s) => ({ at: s.at, pt: pt(s) }))).toEqual(handed);
   });
 
+  test('a frame the lamp already shows is not sent again; the next changed frame leaves the moment it is handed over', async () => {
+    // A program that holds its colours for a while (Plasma Blade's first ~150 ms) hands the
+    // transport the same frame on every tick: the lamp keeps showing it, so nothing goes out until
+    // the colours move, and then at once (no catch-up delay, no stall behind the repeats).
+    const b = await open({}, { createEaser: undefined });
+    await b.t.frame!(frameOf(solid(RED, 14)));
+    await jest.advanceTimersByTimeAsync(120);
+    b.sent.length = 0;
+    for (let i = 0; i < 6; i++) {
+      await jest.advanceTimersByTimeAsync(25);
+      await b.t.frame!(frameOf(solid(RED, 14)));
+    }
+    expect(razers(b.sent)).toEqual([]);
+    await jest.advanceTimersByTimeAsync(25);
+    await b.t.frame!(frameOf(solid(BLUE, 14)));
+    expect(razers(b.sent).map((s) => ({ at: s.at, pt: pt(s) }))).toEqual([{ at: 120 + 7 * 25, pt: b0(solid(BLUE, 14)) }]);
+  });
+
   test('frames handed over while the channel arms: only the newest one is sent after the settle', async () => {
     const b = await open({}, { createEaser: undefined });
     await b.t.frame!(frameOf(solid(RED, 14)));
@@ -1413,6 +1437,115 @@ describe('razer streaming (caps.razer confirmed)', () => {
     await b.t.frame!(frameOf(solid(BLUE, 14)));
     expect(razers(b.sent).map(pt)).toEqual([ARM, b0(solid(BLUE, 14))]);
     expect(b.sent[1].at).toBe(b.sent[0].at); // already armed: no second wait
+  });
+
+  describe('direct mode reads the arm state before its first arm (armCheck)', () => {
+    const statusPt = (armed: boolean) => ({ onOff: 1, brightness: 100, pt: toBase64(Uint8Array.from([0xbb, 0x00, 0x01, 0xb2, armed ? 1 : 0, 0xbb ^ 0x01 ^ 0xb2 ^ (armed ? 1 : 0)])) });
+    const check = (armedHere = false) => {
+      const c = { here: armedHere, refused: 0, active: true };
+      const armCheck: ArmCheck = {
+        active: () => c.active,
+        armedHere: () => c.here,
+        setArmedHere: (v) => {
+          c.here = v;
+        },
+        onArmedElsewhere: () => {
+          c.refused++;
+        },
+      };
+      return { c, armCheck };
+    };
+
+    test('armed by someone else (the Mac hub): no arm, no frame, onArmedElsewhere; asked again only after a pause', async () => {
+      const { c, armCheck } = check();
+      const client = fakeClient({ status: [statusPt(true), statusPt(true), statusPt(false)] });
+      const b = await open({}, { client, armCheck });
+      void b.t.frame!(frameOf(solid(BLUE, 14), 80));
+      await jest.advanceTimersByTimeAsync(200);
+      expect(b.requests.map((r) => r.d.cmd)).toEqual(['status']);
+      expect(razers(b.sent)).toEqual([]);
+      expect(c.refused).toBe(1);
+      expect(ARMED_ELSEWHERE).toBe('The Mac hub is driving the lamp.');
+      // the player keeps handing frames at 40/s: no status flood, still nothing sent
+      for (let i = 0; i < 40; i++) {
+        void b.t.frame!(frameOf(solid(RED, 14), 80));
+        await jest.advanceTimersByTimeAsync(25);
+      }
+      expect(b.requests.filter((r) => r.d.cmd === 'status')).toHaveLength(1);
+      expect(razers(b.sent)).toEqual([]);
+      // after the pause it asks again: still armed, still refused
+      await jest.advanceTimersByTimeAsync(LAN_TRANSPORT_TIMING.armCheckRetryMs);
+      void b.t.frame!(frameOf(solid(RED, 14), 80));
+      await jest.advanceTimersByTimeAsync(50);
+      expect(b.requests.filter((r) => r.d.cmd === 'status')).toHaveLength(2);
+      expect(razers(b.sent)).toEqual([]);
+      expect(c.refused).toBe(2);
+      // the hub let go: the next try arms as usual
+      await jest.advanceTimersByTimeAsync(LAN_TRANSPORT_TIMING.armCheckRetryMs);
+      void b.t.frame!(frameOf(solid(RED, 14), 80));
+      await jest.advanceTimersByTimeAsync(200);
+      expect(razers(b.sent).map(pt)).toEqual([ARM, b0(solid(RED, 14))]);
+      expect(c.here).toBe(true);
+    });
+
+    test('not armed: the arm follows the reply, then the usual 120 ms settle; the app marks it armed here', async () => {
+      const { c, armCheck } = check();
+      const client = fakeClient({ status: [statusPt(false)] });
+      const b = await open({}, { client, armCheck });
+      void b.t.frame!(frameOf(solid(BLUE, 14), 80));
+      await jest.advanceTimersByTimeAsync(10);
+      expect(razers(b.sent).map((s) => [pt(s), s.at])).toEqual([[ARM, 10]]);
+      await jest.advanceTimersByTimeAsync(120);
+      expect(razers(b.sent).map((s) => [pt(s), s.at])).toEqual([[ARM, 10], [b0(solid(BLUE, 14)), 130]]);
+      expect(c.here).toBe(true);
+      // leaving the channel clears the mark
+      await b.t.stopStreaming!();
+      expect(c.here).toBe(false);
+    });
+
+    test('no hub known (inactive): a lamp that reports armed is armed at once, no status asked', async () => {
+      const { c, armCheck } = check();
+      c.active = false;
+      const client = fakeClient({ status: [statusPt(true)] });
+      const b = await open({}, { client, armCheck });
+      void b.t.frame!(frameOf(solid(BLUE, 14), 80));
+      await jest.advanceTimersByTimeAsync(0);
+      expect(b.requests).toEqual([]);
+      expect(razers(b.sent).map(pt)).toEqual([ARM]);
+      expect(c.refused).toBe(0);
+    });
+
+    test('this app armed it (a reconnect inside the app): no status asked, it arms at once', async () => {
+      const { armCheck } = check(true);
+      const b = await open({}, { armCheck });
+      void b.t.frame!(frameOf(solid(BLUE, 14), 80));
+      await jest.advanceTimersByTimeAsync(0);
+      expect(b.requests).toEqual([]);
+      expect(razers(b.sent).map(pt)).toEqual([ARM]);
+    });
+
+    test('no answer to status (unknown on this lamp, or a reply skipped mid-stream): asked 3 times, then it arms', async () => {
+      const { c, armCheck } = check();
+      const b = await open({}, { armCheck });
+      void b.t.frame!(frameOf(solid(BLUE, 14), 80));
+      const waited = 3 * LAN_TRANSPORT_TIMING.verifyReplyMs + 2 * LAN_TRANSPORT_TIMING.armCheckGapMs;
+      await jest.advanceTimersByTimeAsync(waited - 1);
+      expect(razers(b.sent)).toEqual([]);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(b.requests.map((r) => r.d.cmd)).toEqual(['status', 'status', 'status']);
+      expect(razers(b.sent).map(pt)).toEqual([ARM]);
+      expect(c.refused).toBe(0);
+    });
+
+    test('a skipped reply then "armed": still refused (the second ask answers)', async () => {
+      const { c, armCheck } = check();
+      const client = fakeClient({ status: [null, statusPt(true)] });
+      const b = await open({}, { client, armCheck });
+      void b.t.frame!(frameOf(solid(BLUE, 14), 80));
+      await jest.advanceTimersByTimeAsync(2000);
+      expect(razers(b.sent)).toEqual([]);
+      expect(c.refused).toBe(1);
+    });
   });
 
   test('without the confirmation nothing razer is ever sent', async () => {

@@ -39,7 +39,10 @@ export type IconName =
   | 'pause.fill'
   | 'repeat'
   | 'chevron.down'
-  | 'chevron.up';
+  | 'chevron.up'
+  | 'person.fill'
+  | 'person.2.fill'
+  | 'laptopcomputer';
 
 export type IconProps = {
   name: IconName;
@@ -118,6 +121,29 @@ function Shape({ name, color }: { name: IconName; color: string }) {
       return <Path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01" {...stroke} />;
     case 'cloud.fill':
       return <Path d="M7 18.5a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 10.6-1.2A3.8 3.8 0 0 1 17.5 18.5z" fill={color} />;
+    case 'person.fill':
+      return (
+        <>
+          <Circle cx="12" cy="8" r="4" fill={color} />
+          <Path d="M4.5 20.5a7.5 7.5 0 0 1 15 0z" fill={color} />
+        </>
+      );
+    case 'person.2.fill':
+      return (
+        <>
+          <Circle cx="8.5" cy="8.5" r="3.5" fill={color} />
+          <Path d="M2 20a6.5 6.5 0 0 1 13 0z" fill={color} />
+          <Circle cx="17" cy="9.5" r="2.8" fill={color} opacity={0.7} />
+          <Path d="M16.6 20a8.4 8.4 0 0 0-1.9-5.3A5.2 5.2 0 0 1 22 20z" fill={color} opacity={0.7} />
+        </>
+      );
+    case 'laptopcomputer':
+      return (
+        <>
+          <Rect x="4.5" y="5" width="15" height="10.5" rx="2" {...stroke} />
+          <Path d="M2.5 19h19" {...stroke} />
+        </>
+      );
     case 'key.fill':
       return (
         <>

@@ -14,17 +14,15 @@
  * - Manual IP (`probeLamp`): one unicast probe through the client; it returns any Govee SKU so
  *   the caller can say "not supported" for another model.
  *
- * The LAN client and the phone-IP source are injected (`DiscoveryDeps`) so the sweep is tested
- * with a fake client and fake timers; the defaults are the app's shared client and expo-network.
+ * The LAN client and the phone-IP source are always injected (`DiscoveryDeps`), so this module
+ * loads in plain Node (the Mac hub) and the sweep is tested with a fake client and fake timers.
+ * The app's wiring (its shared client, expo-network, the "UDP available" check) is
+ * discoveryApp.ts.
  */
-import { getIpAddressAsync } from 'expo-network';
-
 import { LAN_PORTS, type LanClient } from './lanClient';
-import { getLanClient } from './lanShared';
 import { lan, parseScanReply } from './packets';
 import { isSupportedSku } from './profile';
 import { LampError, type DiscoveredLamp } from './types';
-import { isUdpAvailable } from './udp';
 
 export const SWEEP = {
   /** Between two scan datagrams of the sweep. */
@@ -78,18 +76,6 @@ export function sweepTargets(phoneIp: string): string[] {
   return targets;
 }
 
-/** True when this build can talk UDP (native iOS build). False on web and in tests. */
-export function isLanAvailable(): boolean {
-  return isUdpAvailable();
-}
-
-function defaultDeps(): DiscoveryDeps {
-  return {
-    client: getLanClient(),
-    getPhoneIp: () => getIpAddressAsync(),
-  };
-}
-
 /** True for an address the sweep can start from: a routable IPv4 of the phone, not `0.0.0.0`. */
 function isUsablePhoneIp(ip: string | null): ip is string {
   return ip !== null && isUnicastIpv4(ip);
@@ -100,9 +86,8 @@ function isUsablePhoneIp(ip: string | null): ip is string {
  * that answered, at `timeoutMs` or when `signal` aborts. Rejects `unreachable` without a Wi-Fi
  * IPv4 and `permission_denied` when Local Network access is refused.
  */
-export function discoverLamps(options: DiscoverOptions & { deps?: DiscoveryDeps } = {}): Promise<DiscoveredLamp[]> {
-  if (!options.deps && !isLanAvailable()) return Promise.resolve([]);
-  const deps = options.deps ?? defaultDeps();
+export function discoverLamps(options: DiscoverOptions & { deps: DiscoveryDeps }): Promise<DiscoveredLamp[]> {
+  const { deps } = options;
   const { client } = deps;
   const budgetMs = options.timeoutMs ?? SWEEP.budgetMs;
   const signal = options.signal;
@@ -172,12 +157,10 @@ export function discoverLamps(options: DiscoverOptions & { deps?: DiscoveryDeps 
 
 /**
  * Asks one IP directly whether it is a Govee device (any SKU: the caller decides whether it is a
- * supported lamp). Resolves null when nothing answers within `timeoutMs`, for an address that is
- * not a unicast IPv4, and on web and in tests.
+ * supported lamp). Resolves null when nothing answers within `timeoutMs` and for an address that
+ * is not a unicast IPv4.
  */
-export async function probeLamp(ip: string, timeoutMs = 1500, deps?: DiscoveryDeps): Promise<DiscoveredLamp | null> {
+export async function probeLamp(ip: string, timeoutMs: number, deps: Pick<DiscoveryDeps, 'client'>): Promise<DiscoveredLamp | null> {
   if (!isUnicastIpv4(ip)) return null;
-  if (!deps && !isLanAvailable()) return null;
-  const { client } = deps ?? defaultDeps();
-  return client.probe(ip, timeoutMs);
+  return deps.client.probe(ip, timeoutMs);
 }
