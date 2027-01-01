@@ -11,10 +11,12 @@ import { createFakeHubClient, IDLE_WIRE_PLAYER, SHARED_DATA, welcomeMessage } fr
 import { BUILTIN_PROGRAMS } from '../engine/builtins';
 
 const fav = (id: string): Favorite => ({ id, name: id, action: { kind: 'power', on: true } }) as unknown as Favorite;
+const chat = { id: 'm1', role: 'user' as const, text: 'hi', createdAt: 1 };
 
 describe('bindStoreToHub', () => {
-  test('a welcome replaces shared keys and keeps onboarding, connection and haptics', () => {
+  test('a welcome replaces shared keys and keeps chat, onboarding, connection and haptics', () => {
     const store = createAppStore(null);
+    store.getState().appendChat(chat);
     store.getState().setOnboardingDone(true);
     store.getState().setConnection({ ip: '192.168.1.66' });
     store.getState().setSettings({ haptics: false, githubRepo: 'local/repo' });
@@ -24,6 +26,7 @@ describe('bindStoreToHub', () => {
 
     hub.emit(welcomeMessage({ data: { ...SHARED_DATA, favorites: [fav('shared')], settings: { ...SHARED_DATA.settings, githubRepo: 'hub/repo' } } }));
     const s = store.getState();
+    expect(s.chat).toEqual([chat]);
     expect(s.onboardingDone).toBe(true);
     expect(s.connection.ip).toBe('192.168.1.66');
     expect(s.settings.haptics).toBe(false);
@@ -46,6 +49,7 @@ describe('bindStoreToHub', () => {
     const store = createAppStore(null);
     const hub = createFakeHubClient();
     bindStoreToHub(store, hub);
+    store.getState().appendChat(chat);
     store.getState().setConnection({ ip: '1.2.3.4' });
     store.getState().setOnboardingDone(true);
     store.getState().setSettings({ haptics: false });
@@ -140,7 +144,7 @@ describe('hub restart', () => {
     try {
       const client = createHubClient({ url: 'ws://mac:8080/ws', name: () => 'Apurv', clientId: 'c1', WebSocketImpl: FakeWS as unknown as typeof WebSocket });
       const store = createAppStore(null);
-      store.getState().setOnboardingDone(true);
+      store.getState().appendChat(chat);
       bindStoreToHub(store, client);
       const lamp = createRemoteLamp(client, H8076_PROFILE);
       const player = createRemotePlayer(client);
@@ -174,7 +178,7 @@ describe('hub restart', () => {
       );
       expect(client.getInfo().connected).toBe(true);
       expect(store.getState().favorites.map((f) => f.id)).toEqual(['after']);
-      expect(store.getState().onboardingDone).toBe(true);
+      expect(store.getState().chat).toEqual([chat]);
       expect(lamp.getState().brightness).toBe(65);
       expect(lamp.getStatus().connecting).toBe(true);
       expect(player.getState().programId).toBeNull();

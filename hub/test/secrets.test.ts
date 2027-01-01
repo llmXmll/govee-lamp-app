@@ -25,30 +25,30 @@ afterEach(() => {
 test('secrets: set, has, get, survive a restart, mode 0600', () => {
   const dir = path.join(tmp(), 'nested');
   const secrets = createSecretsFile(dir);
-  expect(secrets.has('goveeApiKey')).toBe(false);
-  expect(secrets.get('goveeApiKey')).toBeNull();
+  expect(secrets.has('anthropicApiKey')).toBe(false);
+  expect(secrets.get('anthropicApiKey')).toBeNull();
 
-  secrets.set('goveeApiKey', '  gv-123  ');
-  expect(secrets.has('goveeApiKey')).toBe(true);
-  expect(secrets.get('goveeApiKey')).toBe('gv-123');
+  secrets.set('anthropicApiKey', '  sk-ant-123  ');
+  expect(secrets.has('anthropicApiKey')).toBe(true);
+  expect(secrets.get('anthropicApiKey')).toBe('sk-ant-123');
   expect(mode(path.join(dir, SECRETS_FILE))).toBe(0o600);
 
   const again = createSecretsFile(dir);
-  expect(again.get('goveeApiKey')).toBe('gv-123');
+  expect(again.get('anthropicApiKey')).toBe('sk-ant-123');
   expect(again.has('githubToken')).toBe(false);
 
-  again.set('goveeApiKey', null);
-  expect(again.has('goveeApiKey')).toBe(false);
+  again.set('anthropicApiKey', null);
+  expect(again.has('anthropicApiKey')).toBe(false);
   again.set('githubToken', '   ');
   expect(again.has('githubToken')).toBe(false);
-  expect(createSecretsFile(dir).has('goveeApiKey')).toBe(false);
+  expect(createSecretsFile(dir).has('anthropicApiKey')).toBe(false);
 });
 
 test('secrets: a file that is not JSON reads as empty; unknown names are refused', () => {
   const dir = tmp();
   fs.writeFileSync(path.join(dir, SECRETS_FILE), 'not json', { mode: 0o644 });
   const secrets = createSecretsFile(dir);
-  expect(secrets.has('goveeApiKey')).toBe(false);
+  expect(secrets.has('anthropicApiKey')).toBe(false);
   expect(() => secrets.set('password' as never, 'x')).toThrow();
   secrets.set('goveeApiKey', 'g');
   expect(mode(path.join(dir, SECRETS_FILE))).toBe(0o600);

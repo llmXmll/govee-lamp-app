@@ -5,23 +5,12 @@
  */
 import { FLASH_RULE, lampLevels, maxSwingsInWindow } from './flash';
 import { FLAME_CLOCK, blackbody, flameHeat, type FlameParams } from './fire';
+import { EXAMPLE_PROGRAM } from '../ai/prompt';
 import { luminance, rgbToHsv } from '../color';
 import { FIRE_COLLECTION } from './fireCollection';
 import { defaultParamValues } from './normalize';
 import type { ProgramSpec } from './program';
 import { renderFrame } from './render';
-
-/** The Ember Glow example the removed AI prompt carried: a gradient under a fire with its own palette. */
-const EMBER_GLOW = {
-  name: 'Ember Glow',
-  description: 'Warm embers flickering up from the bottom.',
-  kind: 'animated',
-  layers: [
-    { effect: 'gradient', colors: ['#300800', '#a02800'] },
-    { effect: 'fire', colors: ['#ff3000', '#ff7a00', '#ffc040'], speed: '$speed', intensity: 60, blend: 'max' },
-  ],
-  params: [{ key: 'speed', label: 'Flicker', type: 'number', default: 40, min: 10, max: 80 }],
-};
 
 const base: FlameParams = { intensity: 0.6, height: 0.7, ember: 0.4, seed: 7 };
 
@@ -246,9 +235,9 @@ describe('fix round 1', () => {
     );
 
   test.each([1, 7, 14, 15])(
-    'a fire with its own palette (Ember Glow) keeps its brightness fall-off on %i segments: flame from the bottom, flash-safe at speed 100',
+    'a fire with its own palette (the prompt\'s Ember Glow) keeps its brightness fall-off on %i segments: flame from the bottom, flash-safe at speed 100',
     (count) => {
-      const p = { ...EMBER_GLOW, layers: [EMBER_GLOW.layers[1]] } as unknown as ProgramSpec;
+      const p = { ...EXAMPLE_PROGRAM, layers: [EXAMPLE_PROGRAM.layers[1]] } as unknown as ProgramSpec;
       const fast = sample(p, count, 33, { speed: 100 });
       const lamp = fast.map((f, i) => ({ t: i * 33, ...lampLevels(f) }));
       expect(worstSwings(lamp)).toBeLessThanOrEqual(3);

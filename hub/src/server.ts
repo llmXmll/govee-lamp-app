@@ -3,13 +3,13 @@
  * per client on `/ws`. A client says `hello` and gets `welcome` (the whole snapshot); from then on
  * its `call`s go through dispatch.ts and are always answered with a `result`. A later hello with the
  * same client id (after pairing) welcomes again; one with a different id is refused (a result with
- * id 0), so a connection keeps the identity it started with.
+ * id 0), so a connection cannot shed its id to get a fresh AI allowance.
  *
  * Live broadcast to every welcomed client:
  * - `player` and `status` on every change; `lamp` at most PREVIEW_FPS times a second (frames change
  *   the lamp state at the engine rate), always ending on the latest state.
- * - `data`: the changed top-level shared keys, coalesced per 50 ms. Per-device keys
- *   (connection, onboarding, haptics) never leave the hub.
+ * - `data`: the changed top-level shared keys, coalesced per 50 ms. Per-device keys (chat,
+ *   connection, onboarding, haptics) never leave the hub.
  * - `frame`: the latest frame the player showed, PREVIEW_FPS times a second, skipped for a socket
  *   with more than 256 KB still buffered (a slow link must not slow the lamp or anyone else). Such
  *   a socket skips `lamp` too and gets the latest lamp state once it drains; one past 4 MB is closed.
@@ -43,10 +43,11 @@ import {
   type WirePlayerState,
 } from '../../src/lib/hub/protocol';
 import type { AppStore } from '../../src/lib/store/storeCore';
-import { createDispatcher, DISPATCH_COPY, memoryPairTokens, type Caller, type HubSecrets, type PairTokens } from './dispatch';
+import { createDispatcher, DISPATCH_COPY, memoryPairTokens, type AiHandler, type Caller, type HubSecrets, type PairTokens } from './dispatch';
 import type { HubLamp } from './lampCore';
 import { isLocalAddress, isLocalHost } from './owner';
 
+export type { AiHandler } from './dispatch';
 
 /** A socket with more than this still buffered gets no preview frames. */
 export const SLOW_SOCKET_BYTES = 256 * 1024;
@@ -94,6 +95,7 @@ export interface HubServerOptions {
   pairCode: string;
   /** The Mac's own addresses: a client from one of them (or loopback) is owner. */
   ownerAddresses: () => string[];
+  ai?: AiHandler;
   secrets?: HubSecrets;
   /** Where hub.pair keeps the tokens it hands out. Default: in memory. */
   pairTokens?: PairTokens;
@@ -258,6 +260,7 @@ export async function startHubServer(o: HubServerOptions): Promise<HubServer> {
     pairCode: o.pairCode,
     pairTokens,
     newToken: () => randomBytes(16).toString('hex'),
+    ai: o.ai,
     secrets: o.secrets,
     starting: (name) => {
       starter = name;
@@ -423,7 +426,7 @@ export async function startHubServer(o: HubServerOptions): Promise<HubServer> {
       return;
     }
     if (msg.t === 'hello') {
-      // a connection keeps the client id of its first hello (one identity per connection)
+      // a connection keeps the client id of its first hello (the AI limit counts by it)
       if (c.caller !== null && msg.clientId !== c.caller.clientId) {
         send(c.ws, { t: 'result', id: 0, ok: false, error: DISPATCH_COPY.idChanged });
         return;

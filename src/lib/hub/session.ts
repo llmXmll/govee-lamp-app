@@ -15,7 +15,7 @@
  *   connection is replaced (the lamp stays remote throughout).
  * - leaveHub(): the local lamp and player come back; nothing connects here (mode.ts does that).
  * - A lost hub is never left by itself: the client keeps reconnecting and the banner shows it.
- * - For the screens: onHubActivity (who did what, from the others), callHub (hub.pair,
+ * - For the screens: onHubActivity (who did what, from the others), callHub (hub.pair, ai.ask,
  *   secrets.*) and getHubOrigin (the invite link); they follow whichever hub is active.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';

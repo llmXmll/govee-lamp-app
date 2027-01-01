@@ -66,7 +66,9 @@ describe('Settings, a friend in the browser', () => {
     await render(<SettingsScreen />);
     expect(screen.getByText('Lamp, friends and you')).toBeOnTheScreen();
     expect(screen.queryByTestId('settings-data-row')).toBeNull();
+    expect(screen.queryByTestId('settings-anthropic-key-row')).toBeNull();
     expect(screen.queryByTestId('settings-advanced-row')).toBeNull();
+    expect(screen.queryByTestId('settings-model-row')).toBeNull();
     expect(screen.queryByTestId('settings-lamp-lab')).toBeNull();
     expect(screen.queryByTestId('settings-connection-row')).toBeNull();
     expect(screen.queryByTestId('settings-use-hub')).toBeNull();
@@ -123,20 +125,19 @@ describe('Settings and the Mac\'s keys', () => {
     mockHub.info = { ...FRIEND, owner: true, connected: false };
     const view = await render(<SettingsScreen />);
     expect(mockMode.callHub).not.toHaveBeenCalled();
+    expect(screen.getByTestId('settings-anthropic-key-row-value')).toHaveTextContent('Not set');
 
     mockHub.info = { ...FRIEND, owner: true };
     await view.rerender(<SettingsScreen />);
-    await fireEvent.press(screen.getByTestId('settings-advanced-row'));
-    expect(await screen.findByTestId('settings-govee-key-remove')).toBeOnTheScreen();
-    expect(mockMode.callHub).toHaveBeenCalledWith('secrets.has', 'goveeApiKey');
-    const once = mockMode.callHub.mock.calls.length;
+    expect(await screen.findByText('On your Mac')).toBeOnTheScreen();
+    expect(mockMode.callHub).toHaveBeenCalledTimes(1);
 
     mockHub.info = { ...FRIEND, owner: true, connected: false };
     await view.rerender(<SettingsScreen />);
     mockHub.info = { ...FRIEND, owner: true };
     await view.rerender(<SettingsScreen />);
-    expect(await screen.findByTestId('settings-govee-key-remove')).toBeOnTheScreen();
-    expect(mockMode.callHub).toHaveBeenCalledTimes(once * 2);
+    expect(await screen.findByText('On your Mac')).toBeOnTheScreen();
+    expect(mockMode.callHub).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -153,18 +154,17 @@ describe('Settings, the owner in the browser', () => {
   it('keeps the key rows and Import, and the keys go to the Mac', async () => {
     mockMode.callHub.mockImplementation(async (method: string) => (method === 'secrets.has' ? true : undefined));
     await render(<SettingsScreen />);
-    expect(screen.getByText('Lamp and the app')).toBeOnTheScreen();
+    expect(screen.getByText('Lamp, Claude and the app')).toBeOnTheScreen();
     expect(screen.getByTestId('settings-data-row')).toBeOnTheScreen();
     expect(screen.getByTestId('settings-advanced-row')).toBeOnTheScreen();
+    expect(await screen.findByText('On your Mac')).toBeOnTheScreen();
+    expect(mockMode.callHub).toHaveBeenCalledWith('secrets.has', 'anthropicApiKey');
     expect(screen.queryByTestId('settings-lamp-lab')).toBeNull();
-    expect(screen.queryByText(/Claude/)).toBeNull();
 
-    await fireEvent.press(screen.getByTestId('settings-advanced-row'));
-    expect(await screen.findByTestId('settings-govee-key-remove')).toBeOnTheScreen();
-    expect(mockMode.callHub).toHaveBeenCalledWith('secrets.has', 'goveeApiKey');
-    await fireEvent.changeText(screen.getByTestId('settings-govee-key'), 'gv-new');
-    await fireEvent.press(screen.getByTestId('settings-govee-key-save'));
-    expect(mockMode.callHub).toHaveBeenCalledWith('secrets.set', 'goveeApiKey', 'gv-new');
+    await fireEvent.press(screen.getByTestId('settings-anthropic-key-row'));
+    await fireEvent.changeText(screen.getByTestId('settings-anthropic-key'), 'sk-ant-new');
+    await fireEvent.press(screen.getByTestId('settings-anthropic-key-save'));
+    expect(mockMode.callHub).toHaveBeenCalledWith('secrets.set', 'anthropicApiKey', 'sk-ant-new');
 
     await fireEvent.press(screen.getByTestId('settings-data-row'));
     expect(screen.getByTestId('settings-import')).toBeOnTheScreen();
@@ -180,8 +180,7 @@ describe('Settings on the iPhone', () => {
     expect(screen.getByText('Off: Direct, phone to lamp')).toBeOnTheScreen();
     expect(screen.getByTestId('settings-lamp-lab')).toBeOnTheScreen();
     expect(screen.getByTestId('settings-connection-row')).toBeOnTheScreen();
-    expect(screen.getByTestId('settings-advanced-row')).toBeOnTheScreen();
-    expect(screen.queryByText(/Claude/)).toBeNull();
+    expect(screen.getByTestId('settings-anthropic-key-row')).toBeOnTheScreen();
     expect(screen.queryByTestId('pair-code')).toBeNull();
     expect(screen.queryByTestId('invite-card')).toBeNull();
     expect(screen.queryByTestId('settings-name-row')).toBeNull();
@@ -198,8 +197,7 @@ describe('Settings on the iPhone', () => {
     expect(screen.getByTestId('settings-use-hub')).toBeOnTheScreen();
     expect(screen.queryByTestId('settings-lamp-lab')).toBeNull();
     expect(screen.queryByTestId('settings-connection-row')).toBeNull();
-    expect(screen.getByTestId('settings-advanced-row')).toBeOnTheScreen();
-    expect(screen.queryByText(/Claude/)).toBeNull();
+    expect(screen.getByTestId('settings-anthropic-key-row')).toBeOnTheScreen();
     expect(screen.getByTestId('settings-haptics')).toBeOnTheScreen();
     expect(screen.getByText('http://192.168.1.40:8080')).toBeOnTheScreen();
 

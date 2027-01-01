@@ -3,7 +3,7 @@
  *
  * Flags: --port 8080, --lamp-ip 192.168.1.66, --data-dir ~/.lamp-studio, --web <folder of this
  * file>/web (else ./dist-web when run from the repo). It starts the lamp core on the data dir, the
- * web server with the secrets file, and the saved pairing tokens, then prints the link, a QR
+ * web server with the secrets file, the saved pairing tokens and the AI, then prints the link, a QR
  * code of it and the pairing code. On macOS `caffeinate -i -w <pid>` keeps the Mac awake while the
  * hub runs. Ctrl+C, closing the window or a kill stops the hub (one disarm when it armed the lamp),
  * writes the data and exits (lifecycle.ts).
@@ -18,8 +18,10 @@ import { parseArgs } from 'node:util';
 
 import qrcode from 'qrcode-generator';
 
+import { buildSnapshotFrom } from '../../src/lib/ai/snapshotCore';
 import { HUB_PORT } from '../../src/lib/hub/protocol';
 import { isUnicastTarget } from '../../src/lib/ip';
+import { createAiHandler } from './ai';
 import { createFileStorage } from './fileStorage';
 import { createHubLamp } from './lampCore';
 import { createStop, LIFECYCLE_COPY, nodeTooOld, onStopSignals } from './lifecycle';
@@ -101,6 +103,12 @@ async function main() {
     ...(testPorts ? { ports: testPorts } : {}),
   });
   const secrets = createSecretsFile(dataDir);
+  const ai = createAiHandler({
+    getKey: async () => secrets.get('anthropicApiKey'),
+    getStore: () => hub.store.getState(),
+    snapshot: () => buildSnapshotFrom({ lamp: hub.lamp, player: hub.player, data: hub.store.getState(), now: new Date() }),
+    now: () => Date.now(),
+  });
 
   const shortName = localHostName();
   const pairCode = String(randomInt(0, 1_000_000)).padStart(6, '0');
@@ -113,6 +121,7 @@ async function main() {
     hubName: shortName,
     pairCode,
     ownerAddresses: interfaceAddresses,
+    ai,
     secrets,
     pairTokens: filePairTokens(dataDir),
   }).catch(async (e: NodeJS.ErrnoException) => {

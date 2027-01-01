@@ -44,8 +44,8 @@ export default async (t) => {
     await t.goto('/');
     await t.expectVisible('home-screen');
     await noOverflow('home');
-    const n = await onGutter('home card/row', t.page.locator('[data-testid="home-hero"], [data-testid="home-studio"]'));
-    if (n < 2) throw new Error(`home rows found: ${n}`);
+    const n = await onGutter('home card/row', t.page.locator('[data-testid="home-hero"], [data-testid="home-studio"], [data-testid="home-ask-ai"]'));
+    if (n < 3) throw new Error(`home rows found: ${n}`);
   });
 
   await t.step('Library: the Red grid is symmetric', async () => {
@@ -81,9 +81,10 @@ export default async (t) => {
     if (Math.abs(first.x - GUTTER) > 0.5) throw new Error(`setlist row starts at ${first.x}`);
   });
 
-  await t.step('Studio, Settings: no overflow', async () => {
+  await t.step('Studio, Ideas, Settings: no overflow', async () => {
     for (const [path, id] of [
       ['/studio', 'studio-screen'],
+      ['/ai', 'ai-screen'],
       ['/settings', 'settings-screen'],
     ]) {
       await t.goto(path);

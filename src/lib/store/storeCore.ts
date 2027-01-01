@@ -1,13 +1,12 @@
 /**
  * The app's data store, free of React Native and AsyncStorage so the Mac hub can run it in plain
- * Node: programs, panels, favorites, ideas, settings, lamp connection. `createAppStore`
+ * Node: programs, panels, favorites, ideas, chat, settings, lamp connection. `createAppStore`
  * builds the zustand store over any `StateStorage` (persist key "lamp-studio"), or with none
  * (null: memory only). The app's instance over AsyncStorage is `useAppStore` in store.ts.
  * Secrets are NOT here (see secrets.ts).
  *
  * Data from disk or an import goes through `sanitize` (defaults for missing fields, bad items
- * dropped), so another app version's data loads and a bad import changes nothing. Fields an older
- * version kept (chat, settings.aiModel and aiEffort from the removed AI) are dropped the same way.
+ * dropped), so another app version's data loads and a bad import changes nothing.
  */
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
@@ -24,6 +23,8 @@ import {
   DEFAULT_SETTINGS,
   MAX_FPS_RANGE,
   type AppData,
+  type ChatActionResult,
+  type ChatMessage,
   type Idea,
   type LampConnection,
   type LampLabProbeResult,
@@ -68,6 +69,10 @@ export interface AppActions {
   addIdea(i: Idea): void;
   updateIdea(id: string, patch: Partial<Idea>): void;
   deleteIdea(id: string): void;
+  /** Keeps at most MAX_CHAT_MESSAGES (oldest dropped). */
+  appendChat(m: ChatMessage): void;
+  updateChat(id: string, patch: Partial<ChatMessage>): void;
+  clearChat(): void;
   setConnection(patch: Partial<LampConnection>): void;
   /** maxFps is clamped into MAX_FPS_RANGE; engine and engineProfiles are cleaned into their ranges. */
   setSettings(patch: Partial<Settings>): void;
@@ -86,6 +91,7 @@ export interface AppActions {
 
 export type AppStore = AppData & AppActions;
 
+export const MAX_CHAT_MESSAGES = 200;
 /** MAX_FPS_RANGE (types.ts) as the two numbers the Settings slider takes. */
 export const MIN_FPS: number = MAX_FPS_RANGE.min;
 export const MAX_FPS: number = MAX_FPS_RANGE.max;
@@ -100,6 +106,7 @@ export const INITIAL_DATA: AppData = {
   programs: [],
   panels: [],
   ideas: [],
+  chat: [],
   recentColors: [],
   onboardingDone: false,
 };
@@ -147,6 +154,7 @@ const defined = <T extends object>(o: T): T =>
 const orBase = <T>(v: T | undefined, base: T): T => (v === undefined ? base : v);
 
 const TRANSPORTS = ['auto', 'lan', 'cloud', 'ble', 'demo'] as const;
+const EFFORTS = ['low', 'medium', 'high', 'xhigh'] as const;
 
 const clampFps = (fps: number): number => Math.min(MAX_FPS_RANGE.max, Math.max(MAX_FPS_RANGE.min, fps));
 
@@ -154,6 +162,8 @@ const clampFps = (fps: number): number => Math.min(MAX_FPS_RANGE.max, Math.max(M
 function cleanSettings(v: Record<string, unknown>, base: Settings): Settings {
   const fps = num(v.maxFps);
   return {
+    aiModel: str(v.aiModel)?.trim() ? (v.aiModel as string) : base.aiModel,
+    aiEffort: oneOf(v.aiEffort, EFFORTS) ?? base.aiEffort,
     transportPreference: oneOf(v.transportPreference, TRANSPORTS) ?? base.transportPreference,
     maxFps: fps === undefined ? base.maxFps : clampFps(fps),
     engine: cleanEngineValues(v.engine, base.engine),
@@ -174,6 +184,42 @@ function cleanConnection(v: Record<string, unknown>, base: LampConnection): Lamp
     hubAddress: orBase(strOrNull(v.hubAddress), base.hubAddress),
     directArmed: bool(v.directArmed) ?? base.directArmed,
   };
+}
+
+function cleanAction(x: unknown): ChatActionResult | undefined {
+  if (!isObject(x) || !str(x.type) || str(x.label) === undefined || bool(x.ok) === undefined) {
+    return undefined;
+  }
+  return defined({
+    type: x.type as ChatActionResult['type'],
+    label: x.label as string,
+    ok: x.ok as boolean,
+    error: str(x.error),
+    refId: str(x.refId),
+    autoOpen: bool(x.autoOpen),
+  });
+}
+
+function cleanChat(x: unknown): ChatMessage | undefined {
+  if (!isObject(x)) return undefined;
+  const role = oneOf(x.role, ['user', 'assistant'] as const);
+  const id = str(x.id);
+  const text = str(x.text);
+  const createdAt = num(x.createdAt);
+  if (!role || id === undefined || text === undefined || createdAt === undefined) return undefined;
+  return defined({
+    id,
+    role,
+    text,
+    createdAt,
+    actions: Array.isArray(x.actions)
+      ? x.actions.flatMap((a) => cleanAction(a) ?? [])
+      : undefined,
+    suggestions: Array.isArray(x.suggestions)
+      ? x.suggestions.filter((s): s is string => typeof s === 'string')
+      : undefined,
+    error: str(x.error),
+  });
 }
 
 function cleanIdea(x: unknown): Idea | undefined {
@@ -275,6 +321,8 @@ export function sanitize(
   if (panels) out.panels = panels;
   const ideas = list('ideas', (v) => v.flatMap((x) => cleanIdea(x) ?? []));
   if (ideas) out.ideas = ideas;
+  const chat = list('chat', (v) => v.flatMap((x) => cleanChat(x) ?? []));
+  if (chat) out.chat = chat.slice(-MAX_CHAT_MESSAGES);
   const colors = list('recentColors', (v) => [
     ...new Set(
       v.filter((x): x is string => typeof x === 'string' && HEX.test(x)).map((x) => x.toLowerCase()),
@@ -294,11 +342,12 @@ const pickData = (s: AppData): AppData => ({
   programs: s.programs,
   panels: s.panels,
   ideas: s.ideas,
+  chat: s.chat,
   recentColors: s.recentColors,
   onboardingDone: s.onboardingDone,
 });
 
-/** Fields an import may replace (never the lamp connection or onboarding state); capabilities and lampLab arrive sanitized. */
+/** Fields an import may replace (never the lamp connection, chat or onboarding state); capabilities and lampLab arrive sanitized. */
 const IMPORT_KEYS = ['settings', 'capabilities', 'lampLab', 'favorites', 'programs', 'panels', 'ideas', 'recentColors'] as const;
 
 const initializer: StateCreator<AppStore> = (set, get) => ({
@@ -316,6 +365,9 @@ const initializer: StateCreator<AppStore> = (set, get) => ({
   addIdea: (i) => set((s) => ({ ideas: upsert(s.ideas, i) })),
   updateIdea: (id, patch) => set((s) => ({ ideas: patchItem(s.ideas, id, patch) })),
   deleteIdea: (id) => set((s) => ({ ideas: without(s.ideas, id) })),
+  appendChat: (m) => set((s) => ({ chat: [...s.chat, m].slice(-MAX_CHAT_MESSAGES) })),
+  updateChat: (id, patch) => set((s) => ({ chat: patchItem(s.chat, id, patch) })),
+  clearChat: () => set({ chat: [] }),
   setConnection: (patch) => set((s) => ({ connection: { ...s.connection, ...patch } })),
   setSettings: (patch) =>
     set((s) => {

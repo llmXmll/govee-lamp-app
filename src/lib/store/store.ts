@@ -1,5 +1,5 @@
 /**
- * The app's persisted data: programs, panels, favorites, ideas, settings, lamp connection.
+ * The app's persisted data: programs, panels, favorites, ideas, chat, settings, lamp connection.
  * The store itself is built in storeCore.ts (no React Native there, so the Mac hub can reuse it);
  * here it is persisted to AsyncStorage (key "lamp-studio"). Secrets are NOT here (see secrets.ts).
  *
@@ -12,6 +12,7 @@ import { createAppStore } from './storeCore';
 
 export {
   INITIAL_DATA,
+  MAX_CHAT_MESSAGES,
   MAX_FPS,
   MAX_RECENT_COLORS,
   MIN_FPS,

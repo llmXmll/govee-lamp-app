@@ -17,9 +17,9 @@ import type { PairTokens } from './dispatch';
 export const SECRETS_FILE = 'secrets.json';
 export const PAIR_TOKENS_FILE = 'pair-tokens.json';
 
-export const SECRET_NAMES = ['goveeApiKey', 'githubToken'] as const satisfies readonly SecretName[];
+export const SECRET_NAMES = ['anthropicApiKey', 'goveeApiKey', 'githubToken'] as const satisfies readonly SecretName[];
 // Fails the typecheck when the app adds a SecretName this list misses.
-const _allNames: Record<SecretName, true> = { goveeApiKey: true, githubToken: true };
+const _allNames: Record<SecretName, true> = { anthropicApiKey: true, goveeApiKey: true, githubToken: true };
 void _allNames;
 
 export const isSecretName = (name: string): name is SecretName => (SECRET_NAMES as readonly string[]).includes(name);

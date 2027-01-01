@@ -1,10 +1,10 @@
 /**
- * SETTINGS. Direct mode on the iPhone: lamp, app and advanced rows, as before, under "Lamp
+ * SETTINGS. Direct mode on the iPhone: lamp, AI, app and advanced rows, as before, under "Lamp
  * connection" with the "Use the Mac hub" switch. Hub mode (docs/design/hub-mockup.html):
  * - the lamp row says how the lamp is reached ("Connected via Mac hub" in the browser, "Via Mac hub"
  *   in the app); Lamp Lab, Segments and the transport row are away (they drive a lamp directly);
  * - Friends (the invite card) and You (your name, people here) appear;
- * - in the browser the hub's own things (API keys, the engine, export and import) show
+ * - in the browser the hub's own things (API keys, the model, the engine, export and import) show
  *   only for the owner, and the keys are the Mac's (secrets.* on the hub);
  * - in the iPhone app the phone's own rows stay; "Pair as owner" shows until the phone is paired,
  *   and Import (owner only on the hub) with it; a paired phone's key saves reach the Mac too.
@@ -20,7 +20,7 @@ import { InviteCard } from '@/components/hub/InviteCard';
 import { PairCode } from '@/components/hub/PairCode';
 import { ConnectionBanner } from '@/components/lamp/ConnectionBanner';
 import { SettingsGroup, SettingsRow, SettingsSwitchRow, type TileIcon } from '@/components/settings/SettingsGroup';
-import { directLampSummary, engineSummary, hubLampSummary, runSecretSave, type LampTone } from '@/components/settings/settingsLogic';
+import { directLampSummary, EFFORT_OPTIONS, engineSummary, hubLampSummary, maskSecret, MODEL_OPTIONS, modelSummary, runSecretSave, type LampTone } from '@/components/settings/settingsLogic';
 import { AppText, Button, Screen, SegmentedControl, TextField } from '@/components/ui';
 import { Spacing, type ColorToken } from '@/constants/theme';
 import { useHubInfo, useHubName } from '@/hooks/useHubInfo';
@@ -39,6 +39,8 @@ const ICONS = {
   segments: { symbol: 'rectangle.split.3x1.fill', fallback: '≡', tint: 'tileIndigo' },
   connection: { symbol: 'antenna.radiowaves.left.and.right', fallback: '◉', tint: 'tileTeal' },
   lab: { symbol: 'waveform.path.ecg', fallback: '~', tint: 'success' },
+  key: { symbol: 'key.fill', fallback: '⚷', tint: 'magic', fg: 'magicText' },
+  model: { symbol: 'brain.head.profile', fallback: '◎', tint: 'tileOrange' },
   haptics: { symbol: 'iphone.radiowaves.left.and.right', fallback: '≋', tint: 'tileTeal' },
   engine: { symbol: 'dial.medium.fill', fallback: '◐', tint: 'tileIndigo' },
   developer: { symbol: 'hammer.fill', fallback: '⌗', tint: 'tileGrayDark' },
@@ -60,7 +62,7 @@ const TRANSPORTS: { value: TransportPreference; label: string }[] = [
   { value: 'demo', label: 'Demo' },
 ];
 
-type Section = 'connection' | 'data' | 'advanced' | 'name' | 'people';
+type Section = 'connection' | 'key' | 'model' | 'data' | 'advanced' | 'name' | 'people';
 
 /** Where a key row keeps its value: this device, the Mac hub, or both (a paired iPhone). */
 type KeyHome = 'device' | 'hub' | 'both';
@@ -146,8 +148,10 @@ export default function SettingsScreen() {
   /** The browser shows the hub's rows to the owner only; the iPhone app keeps its own rows. */
   const ownRows = web ? owner : true;
   const keyHome: KeyHome = !remote ? 'device' : web ? 'hub' : hub.owner ? 'both' : 'device';
+  const anthropicKey = useSecret('anthropicApiKey');
   /** Whether the Mac's keys can be asked about: its owner, connected (asked again after each reconnect). */
   const askMac = keyHome === 'hub' && hub.connected && hub.owner;
+  const macKey = useHubSecret('anthropicApiKey', askMac);
   const [open, setOpen] = useState<Section | null>(null);
   const [exported, setExported] = useState('');
   const [importText, setImportText] = useState('');
@@ -156,8 +160,10 @@ export default function SettingsScreen() {
   const toggle = (s: Section) => setOpen((cur) => (cur === s ? null : s));
   const summary = remote ? hubLampSummary(status, hub, web) : directLampSummary(status, connection);
   const version = Constants.expoConfig?.version ?? '1.0';
+  const masked = keyHome === 'hub' ? (macKey.set ? 'On your Mac' : null) : maskSecret(anthropicKey.value);
   const inviteUrl = remote ? (web ? (globalThis.location?.origin ?? null) : getHubOrigin()) : null;
   const about = <SettingsRow testID="settings-about" icon={ICONS.about} title="About" value={`Lamp Studio ${version}`} />;
+  const keyNote = keyHome === 'hub' ? 'Kept on your Mac, never in exports.' : keyHome === 'both' ? 'Stored in the iPhone Keychain and on your Mac, never in exports.' : 'Stored in the phone’s secure keystore, never in exports.';
 
   const doExport = async () => {
     const json = exportData();
@@ -199,7 +205,7 @@ export default function SettingsScreen() {
   ) : null;
 
   return (
-    <Screen testID="settings-screen" title="Settings" subtitle={ownRows ? 'Lamp and the app' : 'Lamp, friends and you'}>
+    <Screen testID="settings-screen" title="Settings" subtitle={ownRows ? 'Lamp, Claude and the app' : 'Lamp, friends and you'}>
       <View style={styles.stack}>
         <SettingsGroup title={web ? 'Lamp' : 'Lamp connection'}>
           <SettingsRow first testID="settings-lamp-row" icon={ICONS.lamp} title={`Govee ${lamp.profile.sku}`} subtitle={summary.subtitle} value={summary.value} dot={DOT_TONE[summary.tone]} onPress={remote ? undefined : () => router.push('/connect')} />
@@ -229,6 +235,21 @@ export default function SettingsScreen() {
 
       {web ? friends : null}
       {web ? you : null}
+
+      {ownRows ? (
+        <SettingsGroup title="AI">
+          <SettingsRow first testID="settings-anthropic-key-row" icon={ICONS.key} title="Claude API key" subtitle={masked && keyHome !== 'hub' ? 'Key saved' : undefined} value={masked ?? 'Not set'} valueMono={!!masked && keyHome !== 'hub'} onPress={() => toggle('key')} expanded={open === 'key'}>
+            <SecretEditor name="anthropicApiKey" label="Claude API key" placeholder="sk-ant-…" home={keyHome} askMac={askMac} testID="settings-anthropic-key" />
+            <AppText variant="caption" color="textDim">
+              {keyNote}
+            </AppText>
+          </SettingsRow>
+          <SettingsRow testID="settings-model-row" icon={ICONS.model} title="Model" value={modelSummary(settings.aiModel, settings.aiEffort)} onPress={() => toggle('model')} expanded={open === 'model'}>
+            <SegmentedControl testID="settings-model" options={MODEL_OPTIONS} value={settings.aiModel} onChange={(aiModel) => setSettings({ aiModel })} />
+            <SegmentedControl testID="settings-effort" options={EFFORT_OPTIONS} value={settings.aiEffort} onChange={(aiEffort) => setSettings({ aiEffort })} />
+          </SettingsRow>
+        </SettingsGroup>
+      ) : null}
 
       {ownRows ? (
         <SettingsGroup title="App">

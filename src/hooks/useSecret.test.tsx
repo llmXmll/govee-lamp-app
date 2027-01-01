@@ -30,16 +30,16 @@ describe('useHubSecret', () => {
   it("a save through one copy updates every copy of that name (Settings' row follows its editor)", async () => {
     mockCallHub.mockImplementation(async (method: string) => (method === 'secrets.has' ? false : undefined));
     const { result } = await renderHook(() => ({
-      row: useHubSecret('goveeApiKey', true),
-      editor: useHubSecret('goveeApiKey', true),
+      row: useHubSecret('anthropicApiKey', true),
+      editor: useHubSecret('anthropicApiKey', true),
       other: useHubSecret('githubToken', true),
     }));
     await waitFor(() => expect(result.current.row.set).toBe(false));
 
     await act(async () => {
-      await result.current.editor.save(' gv-key ');
+      await result.current.editor.save(' sk-ant-key ');
     });
-    expect(mockCallHub).toHaveBeenCalledWith('secrets.set', 'goveeApiKey', 'gv-key');
+    expect(mockCallHub).toHaveBeenCalledWith('secrets.set', 'anthropicApiKey', 'sk-ant-key');
     expect(result.current.editor.set).toBe(true);
     expect(result.current.row.set).toBe(true);
     expect(result.current.other.set).toBe(false);

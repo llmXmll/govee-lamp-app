@@ -14,11 +14,13 @@ export const HUB_PORT = 8080;
 export const HUB_WS_PATH = '/ws';
 /** Preview frames per second sent to clients (the lamp itself runs at the engine rate). */
 export const PREVIEW_FPS = 10;
+/** Assistant calls per rolling hour for each non-owner client. */
+export const AI_PER_HOUR = 20;
 /** Raw messages larger than this are dropped before JSON.parse (2 MB: an iPhone export fits store.importData). */
 export const MAX_RAW_BYTES = 2 * 1024 * 1024;
 
 /** Store actions that stay on each device; never valid hub methods. */
-type PerDeviceAction = 'setConnection' | 'setOnboardingDone' | 'exportData';
+type PerDeviceAction = 'appendChat' | 'updateChat' | 'clearChat' | 'setConnection' | 'setOnboardingDone' | 'exportData';
 type StoreAction = Exclude<keyof AppActions, PerDeviceAction>;
 
 export type HubMethod =
@@ -41,6 +43,7 @@ export type HubMethod =
   | `store.${StoreAction}`
   | 'secrets.set'
   | 'secrets.has'
+  | 'ai.ask'
   | 'hub.pair'
   | 'hub.release';
 
@@ -85,6 +88,7 @@ export const HUB_METHODS: readonly HubMethod[] = [
   ...(Object.keys(STORE_METHODS) as StoreAction[]).map((k): HubMethod => `store.${k}`),
   'secrets.set',
   'secrets.has',
+  'ai.ask',
   'hub.pair',
   'hub.release',
 ];

@@ -1,9 +1,8 @@
 /**
  * Settings in hub mode, as the owner (the page comes from the Mac's loopback): the lamp row says
  * "Connected via Mac hub"; the rows that drive a lamp directly (Segments, Connection / Reconnect,
- * Check my lamp) are intentionally away; there is no AI section; the Govee key saves to the Mac and
- * stays set across a reload; the GitHub repo persists on the hub; Haptics is away (web); export /
- * import still work.
+ * Check my lamp) are intentionally away; the Claude key saves to the Mac and reads "On your Mac"
+ * across a reload; the effort persists on the hub; Haptics is away (web); export / import still work.
  */
 export default async (t) => {
   await t.page.emulateMedia({ reducedMotion: 'reduce' });
@@ -26,32 +25,33 @@ export default async (t) => {
     }
   });
 
-  await t.step('no AI section: no Claude key or model rows', async () => {
-    for (const id of ['settings-anthropic-key-row', 'settings-model-row']) {
-      if ((await t.page.getByTestId(id).count()) !== 0) throw new Error(`${id} still shown`);
-    }
-    if ((await t.page.getByText(/Claude/).count()) !== 0) throw new Error('Settings still mentions Claude');
+  await t.step('save a Claude key (to the Mac)', async () => {
+    await t.page.getByTestId('settings-anthropic-key-row').click();
+    await t.page.getByTestId('settings-anthropic-key').fill('sk-ant-api03-test-key-9f2');
+    await t.page.getByTestId('settings-anthropic-key-save').click();
+    // In hub mode the row names where the key is, never its tail (no "Key saved" subtitle).
+    await t.page.getByTestId('settings-anthropic-key-row-value').getByText('On your Mac').waitFor({ state: 'visible' });
   });
 
-  await t.step('save a Govee key (to the Mac) and a GitHub repo (on the hub)', async () => {
-    await t.page.getByTestId('settings-advanced-row').click();
-    await t.page.getByTestId('settings-govee-key').fill('gv-test-key-9f2');
-    await t.page.getByTestId('settings-govee-key-save').click();
-    await t.page.getByTestId('settings-govee-key-remove').waitFor({ state: 'visible' });
-    await t.page.getByTestId('settings-github-repo').fill('apurv/lamp-ideas');
+  await t.step('pick the high effort', async () => {
+    await t.page.getByTestId('settings-model-row').click();
+    await t.page.getByTestId('settings-effort-high').click();
+    await t.page.getByText('Opus · High', { exact: true }).waitFor({ state: 'visible' });
   });
 
-  await t.step('reload: the key is set on the Mac and the repo is kept', async () => {
-    await t.page.waitForTimeout(300); // the repo write reaches the hub
+  await t.step('reload: the key reads On your Mac and the effort is kept', async () => {
     await t.page.reload();
     await t.expectVisible('settings-screen');
-    await t.page.getByTestId('settings-advanced-row').click();
-    await t.page.getByTestId('settings-govee-key-remove').waitFor({ state: 'visible' });
-    const field = t.page.getByTestId('settings-govee-key');
-    if ((await field.inputValue()) !== '') throw new Error('the key came back to the page');
-    const repo = t.page.getByTestId('settings-github-repo');
-    for (let i = 0; i < 50 && (await repo.inputValue()) !== 'apurv/lamp-ideas'; i++) await t.page.waitForTimeout(100);
-    if ((await repo.inputValue()) !== 'apurv/lamp-ideas') throw new Error(`repo not persisted: ${await repo.inputValue()}`);
+    const value = t.page.getByTestId('settings-anthropic-key-row-value');
+    await value.waitFor({ state: 'visible' });
+    for (let i = 0; i < 100 && !(await value.innerText()).includes('On your Mac'); i++) await t.page.waitForTimeout(100);
+    const shown = await value.innerText();
+    if (!shown.includes('On your Mac')) throw new Error(`key row reads: ${shown}`);
+    if (shown.includes('test-key')) throw new Error(`key not masked: ${shown}`);
+    await t.page.getByText('Opus · High', { exact: true }).waitFor({ state: 'visible' });
+    await t.page.getByTestId('settings-model-row').click();
+    const selected = await t.page.getByTestId('settings-effort-high').getAttribute('aria-selected');
+    if (selected !== 'true') throw new Error(`effort not persisted: aria-selected=${selected}`);
   });
 
   await t.step('no Haptics switch in the browser (it has no haptics)', async () => {

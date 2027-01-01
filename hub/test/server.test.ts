@@ -295,30 +295,62 @@ test('player.play takes a whole program', async () => {
   await b.next('activity', (m) => m.what === 'played Mine');
 });
 
-test('secrets go to the secrets file (owner only, value never sent back); ai.ask is gone', async () => {
+test('secrets go to the secrets file (owner only, value never sent back); ai.ask goes to the AI handler', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lamp-hub-data-'));
   dirs.push(dir);
   const secrets = createSecretsFile(dir);
-  const s = await start({ secrets });
+  const asked: { userText: string; owner: boolean; clientId: string }[] = [];
+  const s = await start({
+    secrets,
+    ai: async ({ userText, owner, clientId }) => {
+      asked.push({ userText, owner, clientId });
+      if (!secrets.has('anthropicApiKey')) throw new Error("The AI needs Apurv's key on the Mac.");
+      return { reply: 'Hi.', actions: [] };
+    },
+  });
   const mac = await connect(s.port, { clientId: 'mac', name: 'Apurv' });
-  expect(await mac.call(1, 'secrets.has', 'goveeApiKey')).toMatchObject({ ok: true, value: false });
-  expect(await mac.call(2, 'secrets.set', 'goveeApiKey', 'gv-1')).toEqual({ t: 'result', id: 2, ok: true });
-  expect(await mac.call(3, 'secrets.has', 'goveeApiKey')).toMatchObject({ ok: true, value: true });
-  expect(secrets.get('goveeApiKey')).toBe('gv-1');
-  expect(await mac.call(4, 'secrets.set', 'password', 'x')).toMatchObject({ ok: false, error: 'The hub cannot use those values.' });
-  expect(await mac.call(5, 'secrets.has', 'anthropicApiKey')).toMatchObject({ ok: false, error: 'The hub cannot use those values.' });
-  // an older app asking the removed AI gets a plain answer, not a hang
-  expect(await mac.call(6, 'ai.ask', [], 'hi')).toMatchObject({ ok: false, error: 'The hub does not know that request.' });
+  expect(await mac.call(1, 'secrets.has', 'anthropicApiKey')).toMatchObject({ ok: true, value: false });
+  expect(await mac.call(2, 'ai.ask', [], 'hi')).toMatchObject({ ok: false, error: "The AI needs Apurv's key on the Mac." });
+  expect(await mac.call(3, 'secrets.set', 'anthropicApiKey', 'sk-ant-1')).toEqual({ t: 'result', id: 3, ok: true });
+  expect(await mac.call(4, 'secrets.has', 'anthropicApiKey')).toMatchObject({ ok: true, value: true });
+  expect(secrets.get('anthropicApiKey')).toBe('sk-ant-1');
+  expect(await mac.call(5, 'secrets.set', 'password', 'x')).toMatchObject({ ok: false, error: 'The hub cannot use those values.' });
+  expect(await mac.call(6, 'secrets.has', 'password')).toMatchObject({ ok: false });
+  expect(await mac.call(7, 'ai.ask', [], 'make it red')).toMatchObject({ ok: true, value: { reply: 'Hi.', actions: [] } });
+  expect(asked.at(-1)).toEqual({ userText: 'make it red', owner: true, clientId: 'mac' });
+
+  // size caps for everyone, owner too: the message, the number of earlier ones, each earlier one
+  const tooLong = { ok: false, error: 'That message is too long.' };
+  const msg = (text: string, i = 0) => ({ id: `m${i}`, role: i % 2 ? 'assistant' : 'user', text, createdAt: 1 });
+  const before = asked.length;
+  expect(await mac.call(8, 'ai.ask', [], 'x'.repeat(4001))).toMatchObject(tooLong);
+  expect(await mac.call(9, 'ai.ask', Array.from({ length: 21 }, (_, i) => msg('hi', i)), 'hi')).toMatchObject(tooLong);
+  expect(await mac.call(10, 'ai.ask', [msg('y'.repeat(4001))], 'hi')).toMatchObject(tooLong);
+  expect(asked.length).toBe(before);
+  expect(await mac.call(11, 'ai.ask', Array.from({ length: 20 }, (_, i) => msg('z'.repeat(4000), i)), 'x'.repeat(4000))).toMatchObject({ ok: true });
 
   await server!.close();
-  server = await startHubServer({ hub: hub!, port: 0, webDir: null, hubName: 'Test Mac', pairCode: '123456', ownerAddresses: () => [], secrets, isLocal: () => false });
+  server = await startHubServer({ hub: hub!, port: 0, webDir: null, hubName: 'Test Mac', pairCode: '123456', ownerAddresses: () => [], secrets, isLocal: () => false, ai: async ({ owner, clientId }) => {
+    asked.push({ userText: '', owner, clientId });
+    return { reply: 'Hi.', actions: [] };
+  } });
   const friend = await connect(server.port, { clientId: 'f', name: 'Rahul' });
-  expect(await friend.call(1, 'secrets.set', 'goveeApiKey', 'mine')).toMatchObject({ ok: false, error: 'Only the Mac can do that.' });
-  expect(secrets.get('goveeApiKey')).toBe('gv-1');
+  expect(await friend.call(1, 'secrets.set', 'anthropicApiKey', 'mine')).toMatchObject({ ok: false, error: 'Only the Mac can do that.' });
+  expect(await friend.call(2, 'ai.ask', [], 'hi')).toMatchObject({ ok: true });
+  expect(await friend.call(3, 'ai.ask', [], 'x'.repeat(4001))).toMatchObject({ ok: false, error: 'That message is too long.' });
+  expect(asked.at(-1)).toEqual({ userText: '', owner: false, clientId: 'f' });
+  expect(secrets.get('anthropicApiKey')).toBe('sk-ant-1');
 });
 
-test('a hello that changes the client id after welcome is refused', async () => {
-  const s = await start({ isLocal: () => false });
+test('a hello that changes the client id after welcome is refused; the AI handler gets the caller address', async () => {
+  const asked: { clientId: string; address: string }[] = [];
+  const s = await start({
+    isLocal: () => false,
+    ai: async ({ clientId, address }) => {
+      asked.push({ clientId, address });
+      return { reply: 'Hi.', actions: [] };
+    },
+  });
   const friend = await connect(s.port, { clientId: 'f', name: 'Rahul' });
   const welcomes = () => friend.messages.filter((m) => m.t === 'welcome').length;
   // the same id again (a reconnect hello, or after pairing) is fine
@@ -327,7 +359,9 @@ test('a hello that changes the client id after welcome is refused', async () => 
   friend.send({ t: 'hello', clientId: 'someone-else', name: 'Rahul' });
   await friend.next('result', (m) => m.id === 0 && m.ok === false);
   expect(welcomes()).toBe(2);
-  expect(await friend.call(1, 'lamp.power', true)).toMatchObject({ t: 'result', id: 1 });
+  expect(await friend.call(1, 'ai.ask', [], 'hi')).toMatchObject({ ok: true });
+  expect(asked.at(-1)?.clientId).toBe('f');
+  expect(asked.at(-1)?.address).toMatch(/127\.0\.0\.1/);
 });
 
 test('a paired phone stays owner after a hub restart (tokens in the data dir)', async () => {

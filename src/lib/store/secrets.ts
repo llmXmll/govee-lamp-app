@@ -6,7 +6,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
-export type SecretName = 'goveeApiKey' | 'githubToken';
+export type SecretName = 'anthropicApiKey' | 'goveeApiKey' | 'githubToken';
 
 const keyOf = (name: SecretName) => `lampstudio.${name}`;
 const cache = new Map<SecretName, string | null>();

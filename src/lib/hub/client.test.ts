@@ -128,6 +128,23 @@ describe('hub client', () => {
     await assertion;
   });
 
+  it('gives ai.ask two minutes: Claude answers long after 5 seconds', async () => {
+    const c = setup();
+    c.connect();
+    last().open();
+    last().recv(welcome());
+    const p = c.call<{ reply: string }>('ai.ask', [], 'make it red');
+    jest.advanceTimersByTime(60_000);
+    const { id } = JSON.parse(last().sent[1]) as { id: number };
+    last().recv({ t: 'result', id, ok: true, value: { reply: 'Done.' } });
+    await expect(p).resolves.toEqual({ reply: 'Done.' });
+
+    const late = c.call('ai.ask', [], 'again');
+    const assertion = expect(late).rejects.toThrow('The lamp hub did not answer.');
+    jest.advanceTimersByTime(120_000);
+    await assertion;
+  });
+
   it('rejects pending calls when the socket closes', async () => {
     const c = setup();
     c.connect();

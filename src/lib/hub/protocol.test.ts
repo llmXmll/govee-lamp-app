@@ -1,5 +1,6 @@
 /** @jest-environment node */
 import {
+  AI_PER_HOUR,
   HUB_PORT,
   HUB_WS_PATH,
   HUB_METHODS,
@@ -13,7 +14,7 @@ import {
 
 describe('hub protocol', () => {
   it('exports the constants', () => {
-    expect([HUB_PORT, HUB_WS_PATH, PREVIEW_FPS, MAX_RAW_BYTES]).toEqual([8080, '/ws', 10, 2 * 1024 * 1024]);
+    expect([HUB_PORT, HUB_WS_PATH, PREVIEW_FPS, AI_PER_HOUR, MAX_RAW_BYTES]).toEqual([8080, '/ws', 10, 20, 2 * 1024 * 1024]);
   });
 
   it('parses hello and call', () => {

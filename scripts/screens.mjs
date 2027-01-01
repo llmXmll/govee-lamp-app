@@ -29,6 +29,7 @@ const SCREENS = [
   ['program', '/program/builtin-red-blood-moon', async (page) => page.getByTestId('program-play').click()],
   ['studio-effects', '/studio', async (page) => page.getByTestId('studio-tab-effects').click()],
   ['studio-segments', '/studio', null],
+  ['ideas', '/ai', null],
   ['library', '/library', null],
   ['panel', '/panel/panel-screens-movie', null],
   ['settings', '/settings', null],

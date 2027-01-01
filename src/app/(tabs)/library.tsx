@@ -122,7 +122,7 @@ function PanelsTab({
         <Empty
           icon="grid"
           title="No panels yet"
-          body="Panels you import in Settings show up here."
+          body="Ask the AI for a remote, like a movie-night panel."
         />
       ) : (
         <Card padded={false}>
@@ -161,7 +161,7 @@ function FavoritesTab({
         <Empty
           icon="bolt"
           title="No favorites yet"
-          body="Save a look from Home to keep it here."
+          body="Save a look from Home or ask the AI to remember one."
         />
       ) : (
         <Card padded={false}>
@@ -268,7 +268,7 @@ function IdeasTab({
         <Empty
           icon="bulb"
           title="No ideas yet"
-          body="Jot one down above, or send it to GitHub."
+          body="Jot one down above; the AI can turn it into a program later."
         />
       ) : (
         <Card padded={false}>
