@@ -65,7 +65,8 @@
     "hub": "node hub/build.mjs && node hub/dist/lamp-hub.mjs",
     "hub:build": "node hub/build.mjs",
     "hub:package": "npm run web:build && npm run hub:build && bash scripts/package-hub.sh",
-    "perf:web": "node scripts/perf-web.mjs"
+    "perf:web": "node scripts/perf-web.mjs",
+    "mac:build": "bash mac/build.sh"
   },
   "private": true,
   "jest": {
