@@ -1,5 +1,5 @@
 /**
- * The floating glass tab bar for platforms without NativeTabs (web): a pill above the bottom safe
+ * The floating glass tab bar for platforms without NativeTabs (web and Android): a pill above the bottom safe
  * area, four equal items, the active one tinted red (docs/design/mockup.html). iOS uses NativeTabs.
  */
 import { LinearGradient } from 'expo-linear-gradient';

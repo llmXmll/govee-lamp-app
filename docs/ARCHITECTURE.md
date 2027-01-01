@@ -9,8 +9,10 @@ Owner: Apurv (GitHub `llmXmll`). Repo: private `llmXmll/govee-lamp-app`.
 
 ## Hard constraints
 
-- **iOS only target**, installed for free: GitHub Actions (macOS runner) builds an **unsigned .ipa**,
+- **iOS first**, installed for free: GitHub Actions (macOS runner) builds an **unsigned .ipa**,
   the owner installs it with **Sideloadly + a free Apple ID** (re-install every 7 days).
+- **Android too** (since 2026-12-04, for the owner's docked Nothing Phone): the same app, the UDP
+  module has a Kotlin side, the tab bar is the floating one from web, the APK is sideloaded.
   - No paid Apple capabilities: no push, no app groups, no iCloud, and **no multicast entitlement**.
     LAN discovery must use **unicast** (manual IP and a unicast sweep of the /24), never multicast.
   - Info.plist needs `NSLocalNetworkUsageDescription` (UDP to the lamp) and
@@ -299,6 +301,10 @@ parse), lamp service (optimistic state, frame diffing). `npm run typecheck` must
 - `.github/workflows/ios.yml`: macOS runner, `npx expo prebuild -p ios`, `xcodebuild archive` with
   signing disabled, package `Payload/*.app` into `LampStudio.ipa`, upload as artifact and attach to a
   GitHub Release. Manual trigger + on tags `v*`.
+- `.github/workflows/android.yml`: ubuntu, JDK 17 + Android SDK, `npx expo prebuild -p android`,
+  `gradlew :app:assembleRelease` (Expo's template signs release with the debug key, so the APK
+  sideloads), upload `LampStudio.apk` as artifact. Manual trigger + on `build/android/**` branches.
+- Android install guide: `docs/INSTALL-ANDROID.md`.
 - Install guide for the owner: `docs/INSTALL.md` (Sideloadly, free Apple ID, Developer Mode on iPhone,
   trust the developer profile, Local Network permission, LAN Control on in the Govee app, 7-day refresh).
 

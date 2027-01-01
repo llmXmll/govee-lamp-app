@@ -1,6 +1,9 @@
 {
-  "platforms": ["apple"],
+  "platforms": ["apple", "android"],
   "apple": {
     "modules": ["GoveeUdpModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.goveeudp.GoveeUdpModule"]
   }
 }

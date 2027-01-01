@@ -134,7 +134,7 @@ export const LAB_COPY: {
   questions: QUESTIONS,
   confirmStreaming:
     'DreamView streaming is undocumented on this lamp. Lamp Lab will arm it for about ten seconds and turn it off again. If the lamp gets stuck, switch it off and on at the wall.',
-  webOnly: 'Lamp Lab needs the iPhone app and your lamp on Wi-Fi.',
+  webOnly: 'Lamp Lab needs the phone app and your lamp on Wi-Fi.',
   footer: 'Results are saved. The engine tunes itself to the measured ceiling.',
 };
 

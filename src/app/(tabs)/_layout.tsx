@@ -1,6 +1,6 @@
 /**
  * The tab bar (iOS): NativeTabs with SF Symbols, the liquid-glass bar, tinted the owner's red.
- * Home, Studio, Library, Settings. Web uses _layout.web.tsx (the floating glass bar).
+ * Home, Studio, Library, Settings. Web and Android use _layout.web.tsx / _layout.android.tsx (the floating glass bar).
  * HubOverlays floats over the tabs in hub mode: the activity toast and the name prompt.
  */
 import { NativeTabs } from 'expo-router/unstable-native-tabs';

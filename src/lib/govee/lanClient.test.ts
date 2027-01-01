@@ -304,12 +304,12 @@ test('an open that fails rejects every queued call with unreachable; the next se
   expect(socket.open).toHaveBeenCalledTimes(2);
 });
 
-test('makeSocket() returning null -> rejects native_module_missing "Wi-Fi control needs the iPhone app."', async () => {
+test('makeSocket() returning null -> rejects native_module_missing "Wi-Fi control needs the phone app, not the browser."', async () => {
   const c = createLanClient(() => null);
   const p = track(c.send(LAMP, lan.brightness(50)));
   await jest.advanceTimersByTimeAsync(0);
   expectLampError(p.error, 'native_module_missing');
-  expect((p.error as LampError).message).toBe('Wi-Fi control needs the iPhone app.');
+  expect((p.error as LampError).message).toBe('Wi-Fi control needs the phone app, not the browser.');
   expect(c.pending(LAMP)).toBe(0);
   const q = track(c.probe(LAMP));
   await jest.advanceTimersByTimeAsync(0);

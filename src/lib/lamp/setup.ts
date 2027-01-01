@@ -28,9 +28,9 @@ import { connectLamp } from './connection';
 import { lamp, type ConnectionStatus } from './service';
 
 export const SETUP_COPY = {
-  web: 'Scanning works in the iPhone app.',
+  web: 'Scanning works in the phone app, not in the browser.',
   noWifi: 'Connect your phone to your home Wi-Fi first.',
-  permission: 'Allow Local Network for Lamp Studio in iPhone Settings, then tap Retry.',
+  permission: 'Allow Local Network for Lamp Studio in the iPhone Settings app, then tap Retry.',
   noneFound: 'No lamp answered. Turn on LAN Control for the lamp in the Govee Home app, and check that your phone is on the same Wi-Fi.',
   badIp: 'That is not an IP address. It looks like 192.168.1.42.',
   noAnswer: (ip: string) => `Nothing answered at ${ip}. Check the address and that LAN Control is on.`,

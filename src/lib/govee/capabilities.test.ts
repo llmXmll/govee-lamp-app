@@ -1,14 +1,17 @@
 import {
   applyCapabilities,
   DEFAULT_CAPABILITIES,
+  INITIAL_CAPABILITIES,
   MIN_RAZER_GAP_MS,
   paintedSegments,
+  RAZER_SMOOTH_MAX_HZ,
   ptRealGapMs,
   razerOpen,
   razerZones,
   streamGapMs,
   streamHz,
   sanitizeCapabilities,
+  upgradeUnmeasured,
   wholeLampSegments,
   type LampCapabilities,
 } from './capabilities';
@@ -42,6 +45,28 @@ describe('DEFAULT_CAPABILITIES', () => {
     expect(DEFAULT_CAPABILITIES.segments).toBe(H8076_PROFILE.segments);
     expect(DEFAULT_CAPABILITIES.kelvin).toEqual(H8076_PROFILE.kelvin);
     expect(DEFAULT_CAPABILITIES.minBrightness).toBe(H8076_PROFILE.brightness.min);
+  });
+});
+
+describe('INITIAL_CAPABILITIES', () => {
+  test('a fresh install starts from what the real H8076A showed: razer open on 14 ICs at 40/s; ptReal still unknown (the green check asks); never counts as measured', () => {
+    expect(INITIAL_CAPABILITIES).toEqual({ ...DEFAULT_CAPABILITIES, razer: 'confirmed', icCount: 14, razerMaxHz: RAZER_SMOOTH_MAX_HZ });
+    expect(INITIAL_CAPABILITIES.lanPtReal).toBe('unknown');
+    expect(INITIAL_CAPABILITIES.measuredAt).toBeNull();
+    expect(paintedSegments(INITIAL_CAPABILITIES)).toBe(14);
+  });
+});
+
+describe('upgradeUnmeasured', () => {
+  test('never-measured defaults become INITIAL_CAPABILITIES; anything measured or already decided on razer/icCount is returned as is', () => {
+    expect(upgradeUnmeasured(DEFAULT_CAPABILITIES)).toEqual(INITIAL_CAPABILITIES);
+    expect(upgradeUnmeasured({ ...DEFAULT_CAPABILITIES, lanPtReal: 'confirmed' })).toEqual({ ...INITIAL_CAPABILITIES, lanPtReal: 'confirmed' });
+    const measured = { ...DEFAULT_CAPABILITIES, measuredAt: 1 };
+    expect(upgradeUnmeasured(measured)).toBe(measured);
+    const sevenIcs = { ...DEFAULT_CAPABILITIES, razer: 'confirmed' as const, icCount: 7 };
+    expect(upgradeUnmeasured(sevenIcs)).toBe(sevenIcs);
+    const denied = { ...DEFAULT_CAPABILITIES, razer: 'unlikely' as const };
+    expect(upgradeUnmeasured(denied)).toBe(denied);
   });
 });
 

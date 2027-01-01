@@ -65,6 +65,30 @@ test('isUdpAvailable is true on iOS with the native module present', () => {
   expect(createNativeUdpSocket()).not.toBeNull();
 });
 
+test('isUdpAvailable is true on Android with the native module present, false on web', () => {
+  const platform = jest.requireActual<typeof import('react-native')>('react-native').Platform;
+  const original = platform.OS;
+  try {
+    platform.OS = 'android';
+    expect(isUdpAvailable()).toBe(true);
+    platform.OS = 'web';
+    expect(isUdpAvailable()).toBe(false);
+  } finally {
+    platform.OS = original;
+  }
+});
+
+test('a datagram the native side hands over as a plain array still reaches listeners as a Uint8Array', async () => {
+  const socket = createNativeUdpSocket()!;
+  await socket.open();
+  const seen: UdpMessage[] = [];
+  socket.onMessage((m) => seen.push(m));
+  mockNative!.emit({ data: [1, 2, 3] as unknown as Uint8Array, host: '192.168.1.66', port: 4002 });
+  expect(seen).toHaveLength(1);
+  expect(seen[0]!.data).toBeInstanceOf(Uint8Array);
+  expect(Array.from(seen[0]!.data)).toEqual([1, 2, 3]);
+});
+
 test('isUnicastTarget: 192.168.1.42 true; 192.168.1.255, 192.168.1.0, 255.255.255.255, 239.255.255.250, 224.0.0.1, "lamp", "" false', () => {
   expect(isUnicastTarget('192.168.1.42')).toBe(true);
   expect(isUnicastTarget('10.0.0.1')).toBe(true);

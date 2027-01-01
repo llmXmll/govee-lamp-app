@@ -355,7 +355,7 @@ describe('setupMessage', () => {
   });
 
   test('SETUP_COPY carries the exact wizard strings', () => {
-    expect(SETUP_COPY.web).toBe('Scanning works in the iPhone app.');
+    expect(SETUP_COPY.web).toBe('Scanning works in the phone app, not in the browser.');
     expect(SETUP_COPY.noAnswer('1.2.3.4')).toBe('Nothing answered at 1.2.3.4. Check the address and that LAN Control is on.');
     expect(SETUP_COPY.otherSku('H6199')).toBe('That is a Govee H6199. Lamp Studio supports the H8076 floor lamp.');
     expect(SETUP_COPY.greenCheck).toBe('One quick check: is the whole lamp green right now?');

@@ -90,6 +90,31 @@ export const paintedSegments = (caps: LampCapabilities): 7 | 14 =>
  */
 export const RAZER_SMOOTH_MAX_HZ = 40;
 
+/**
+ * What a fresh install starts from: the owner's real H8076A showed (Lamp Lab, the 60/120 fps
+ * videos) that DreamView razer paints its 14 ICs and that 40 frames a second looks best, so a new
+ * phone animates on all 14 zones at once instead of 7 until Lamp Lab runs. ptReal stays unknown
+ * (the connect wizard's green check settles it) and measuredAt stays null, so Lamp Lab and an
+ * Import still overwrite everything.
+ */
+export const INITIAL_CAPABILITIES: LampCapabilities = {
+  ...DEFAULT_CAPABILITIES,
+  razer: 'confirmed',
+  icCount: 14,
+  razerMaxHz: RAZER_SMOOTH_MAX_HZ,
+};
+
+/**
+ * Stored capabilities that were never measured (no Lamp Lab run, razer and icCount still at
+ * their "unknown" defaults from an older build) are lifted to INITIAL_CAPABILITIES' razer
+ * facts, so a phone that installed before those defaults existed also animates on 14 zones.
+ * Anything measured, or already touched on those fields, is returned as is.
+ */
+export function upgradeUnmeasured(caps: LampCapabilities): LampCapabilities {
+  if (caps.measuredAt !== null || caps.razer !== 'unknown' || caps.icCount !== null) return caps;
+  return { ...caps, razer: 'confirmed', icCount: 14, razerMaxHz: RAZER_SMOOTH_MAX_HZ };
+}
+
 /** The most frames a second on the frame path in use: razer's smooth ceiling when it is open, else ptReal's. */
 export const streamHz = (caps: LampCapabilities): number =>
   Math.max(1, razerOpen(caps) ? RAZER_SMOOTH_MAX_HZ : caps.maxFrameHz);

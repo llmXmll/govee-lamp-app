@@ -1,6 +1,6 @@
 /**
  * The UDP socket the LAN client uses: a thin wrapper over the local Expo module `GoveeUdp`
- * (modules/govee-udp, Swift, iOS only).
+ * (modules/govee-udp: Swift on iOS, Kotlin on Android).
  *
  * - One socket per app, bound to 0.0.0.0:4002 (`UDP_LISTEN_PORT`); scans go to <ip>:4001 and
  *   commands to <ip>:4003, every reply comes back on 4002.
@@ -50,9 +50,14 @@ export interface UdpSocket {
 /** The unicast rule lives in ../ip (pure) so the Mac hub's Node socket uses the same one. */
 export { isUnicastTarget };
 
-/** True when this build can talk UDP: iOS with the native module linked. False on web and in jest. */
+/** True when this build can talk UDP: iOS or Android with the native module linked. False on web and in jest. */
 export function isUdpAvailable(): boolean {
-  return Platform.OS === 'ios' && GoveeUdp !== null;
+  return (Platform.OS === 'ios' || Platform.OS === 'android') && GoveeUdp !== null;
+}
+
+/** The datagram bytes as a Uint8Array, whichever shape the native bridge handed over. */
+function toBytes(data: Uint8Array | ArrayLike<number>): Uint8Array {
+  return data instanceof Uint8Array ? data : Uint8Array.from(data);
 }
 
 function toUdpError(e: unknown, fallback: UdpErrorCode): UdpError {
@@ -86,7 +91,7 @@ class NativeUdpSocket implements UdpSocket {
     this.unsubscribe();
     this.subscriptions = [
       this.native.addListener('onMessage', (event) => {
-        const message: UdpMessage = { data: event.data, host: event.host, port: event.port };
+        const message: UdpMessage = { data: toBytes(event.data), host: event.host, port: event.port };
         for (const fn of this.listeners) fn(message);
       }),
       // The native receive loop died and native closed its socket: the next open() rebuilds it.
