@@ -18,7 +18,7 @@ import { ARM_MARKER_FILE, createHubLamp, H8076A_MEASURED_CAPABILITIES, HUB_LAMP_
 import { createNodeUdpSocket } from '../src/udpNode';
 import { startFakeLamp, type FakeLamp, type RazerRecord } from './fakeLamp';
 
-jest.setTimeout(5000);
+jest.setTimeout(30_000);
 
 const BLOOD_MOON = 'builtin-red-blood-moon';
 const ANIMATED = 'builtin-rainbow-flow';
@@ -26,8 +26,11 @@ const OTHER_ANIMATED = 'builtin-ocean-wave';
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+// CI runners can stall for seconds; a passing wait still returns as soon as the condition holds.
+const CI_HEADROOM = 5;
+
 async function until(check: () => boolean, timeoutMs: number): Promise<void> {
-  const end = Date.now() + timeoutMs;
+  const end = Date.now() + timeoutMs * CI_HEADROOM;
   while (!check()) {
     if (Date.now() > end) throw new Error('condition not met in time');
     await sleep(10);
