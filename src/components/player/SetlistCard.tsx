@@ -10,6 +10,7 @@ import { StyleSheet, View } from 'react-native';
 import { RoomLamp } from '@/components/lamp/RoomLamp';
 import { AppText, Icon, PressableScale } from '@/components/ui';
 import { Colors, HitTarget, Radius, Spacing } from '@/constants/theme';
+import { useInViewport } from '@/hooks/useInViewport';
 import { useProgramPreview } from '@/hooks/useProgramPreview';
 import type { LightProgram } from '@/lib/engine/program';
 
@@ -39,7 +40,8 @@ const PILL_HIT_SLOP = { top: (HitTarget - PILL_HEIGHT) / 2, bottom: (HitTarget -
 
 /** Memoised: the collection grid holds a dozen of these and the screen re-renders on player state. */
 export const SetlistCard = memo(function SetlistCard({ program, width, segments, playing, active, onPress, onPill, testID, lampTestID, pillTestID }: SetlistCardProps) {
-  const preview = useProgramPreview({ program, active, segments });
+  const viewport = useInViewport();
+  const preview = useProgramPreview({ program, active: active && viewport.inView, segments });
   return (
     <PressableScale
       testID={testID}
@@ -49,7 +51,9 @@ export const SetlistCard = memo(function SetlistCard({ program, width, segments,
       onPress={onPress}
       scaleTo={0.97}
       style={[styles.card, { width }, playing && styles.playing]}>
-      <RoomLamp testID={lampTestID} colors={preview.colors} brightness={preview.brightness} on size="md" animatedFrame={preview.frame} />
+      <View ref={viewport.ref} onLayout={viewport.onLayout} collapsable={false}>
+        <RoomLamp testID={lampTestID} colors={preview.colors} brightness={preview.brightness} on size="md" animatedFrame={preview.frame} />
+      </View>
       <View style={styles.body}>
         <AppText variant="callout" numberOfLines={2} style={styles.name}>
           {program.name}

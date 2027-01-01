@@ -7,6 +7,7 @@ import { ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 
 import { AppText, PressableScale, Icon, type IconName } from '@/components/ui';
 import { Colors, gutter, HitTarget, Radius, Spacing } from '@/constants/theme';
+import { scrollPulse } from '@/lib/viewport';
 
 export type LookChipProps = {
   label: string;
@@ -43,6 +44,9 @@ export function ChipRow({ children, testID }: { children: ReactNode; testID?: st
     <ScrollView
       testID={testID}
       horizontal
+      onScroll={scrollPulse.emit}
+      onMomentumScrollEnd={scrollPulse.emit}
+      scrollEventThrottle={100}
       showsHorizontalScrollIndicator={false}
       style={{ marginRight: -g }}
       contentContainerStyle={[styles.row, { paddingRight: g }]}>
